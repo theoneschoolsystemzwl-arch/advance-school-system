@@ -1,0 +1,47 @@
+{
+  "source_repository": "theoneschoolsystemzwl-arch/the-one-school-system-zafarwal",
+  "source_commit": "2d60a94bda6e38a3e179f2d706a7fec87bb64cee",
+  "status": "partial; not a verified full release",
+  "files": [
+    {
+      "path": "public/auth/index.html",
+      "original_sha": "0b09b098bdc021804ec7518140153b98d8395ffe"
+    },
+    {
+      "path": "public/visitor/app.js",
+      "original_sha": "49981be9b451f344c561e10bfe1eabaa0177fe54"
+    },
+    {
+      "path": "public/visitor/index.html",
+      "original_sha": "7949d60edef94be29741c743f16d2b15096159f8"
+    },
+    {
+      "path": "public/manifest.webmanifest",
+      "original_sha": "ac695982b2e0c04c2e8918cf8e6f60016b62d027"
+    },
+    {
+      "path": "public/modules/firebase.js",
+      "original_sha": "29ac0b757cc2a9f80cb1d9abcaeda3571635eaa1"
+    },
+    {
+      "path": "public/vendor/firebase-app.js",
+      "original_sha": "1d57fbf3e9acf9951b05eeaf933ad1cdc5e3e8ae"
+    },
+    {
+      "path": "public/vendor/firebase-auth.js",
+      "original_sha": "599069ca7556db5de8f881949f4238d56ab39a4c"
+    },
+    {
+      "path": "public/vendor/firebase-firestore.js",
+      "original_sha": "9f9c31482ce44967c526b101031ce93409131ec8"
+    },
+    {
+      "path": "public/vendor/firebase-storage.js",
+      "original_sha": "4ce6872c0c90f37862157d69ddcb6e41984598b1"
+    },
+    {
+      "path": "public/sw.js",
+      "original_sha": "bb61d16b399d35509b7a8dcb928b26cd024507fc"
+    }
+  ]
+}
