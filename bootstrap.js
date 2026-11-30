@@ -9,7 +9,7 @@ function script(src){return new Promise((resolve,reject)=>{let s=document.create
 async function main(){let raw=sessionStorage.getItem(TICKET);sessionStorage.removeItem(TICKET);if(raw){try{if(!/^[a-f0-9]{64}$/.test(raw))throw Error('Invalid unlock ticket');key=await crypto.subtle.importKey('raw',bytes(raw),'AES-GCM',false,['encrypt','decrypt']);raw='';let stored=localStorage.getItem(VAULT);if(stored){let p=JSON.parse(stored),plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(p.iv),additionalData:new TextEncoder().encode(VAULT)},key,bytes(p.data));initial=JSON.parse(new TextDecoder().decode(plain))}mode='owner'}catch(e){document.getElementById('root').textContent='Owner workspace could not be unlocked. Existing encrypted data has not been changed.';return}}
 window.__advanceBoot={mode,initial,persist,flush};
 window.addEventListener('beforeunload',e=>{if(mode==='owner'&&(pending||failed)){e.preventDefault();e.returnValue=''}});
-await script('/app.js?v=ur-en-1');await script('/academic.js?v=ur-en-1');
+await script('/app.js?v=admission-1');await script('/academic.js?v=admission-1');
 }
 main().catch(()=>{document.getElementById('root').textContent='School application could not start. Refresh to retry.'});
 })();
