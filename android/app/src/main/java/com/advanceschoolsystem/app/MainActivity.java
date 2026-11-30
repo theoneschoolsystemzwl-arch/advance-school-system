@@ -13,7 +13,7 @@ import android.view.Gravity;
 public class MainActivity extends Activity {
     // Enable only after the independent Firebase Hosting site is verified.
     private static final boolean HOSTING_VERIFIED = false;
-    private static final String HOST = "advance-school-system.web.app";
+    private static final String HOST = "advance-school-system-zwl-2026.web.app";
     private WebView web;
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);

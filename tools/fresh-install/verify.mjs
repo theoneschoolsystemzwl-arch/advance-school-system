@@ -2,7 +2,7 @@ import { applicationDefault, initializeApp, deleteApp } from 'firebase-admin/app
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 
-const expected = 'advance-school-system';
+const expected = 'advance-school-system-zwl-2026';
 if (process.env.ADVANCE_FIREBASE_PROJECT !== expected) {
   throw new Error('Explicit new-school project confirmation required.');
 }
