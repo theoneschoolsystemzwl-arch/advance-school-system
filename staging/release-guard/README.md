@@ -1,0 +1,3 @@
+# Temporary deny-all rules (not deployed)
+
+These are conservative staging rules for the independent new project only. They are not the final application's rules and will block normal client operations, including owner access. Never apply them to the original project. Do not publish the application until the original feature inventory is recovered and the new application's per-role authorization rules are designed and tested.
