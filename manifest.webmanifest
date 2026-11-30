@@ -15,9 +15,11 @@
     },
     {
       "src": "/icon.svg?v=2",
-      "sizes": "any",
+      "sizes": "512x512 any",
       "type": "image/svg+xml",
       "purpose": "any"
     }
-  ]
+  ],
+  "id": "/",
+  "lang": "en"
 }
