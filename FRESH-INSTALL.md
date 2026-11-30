@@ -1,0 +1,9 @@
+# Fresh installation acceptance criteria
+
+Scope: Advance School System only. Never delete, copy, import or modify records or accounts in The One School System Zafarwal.
+
+Before release, verify a dedicated Firebase project (tentative ID advance-school-system) and its Spark plan. Initialize the new database empty, not from a backup. No students, teachers, staff, parents, admissions, classes, fees, payroll, transactions, attendance, results, user profiles, old admin accounts, demo data or original branding records may be migrated. Keep all software role modules available for future use, but create exactly one authentication account: the new Owner. No other admin or role accounts may exist at handover. If an unexpected existing account or data is found, stop and investigate; never perform a blanket deletion on an unverified Firebase project.
+
+Owner login alias: admin. Requested demo password: admin (local mock preview only). Firebase's minimum password length is six characters, so do not implement a production bypass or store a password in repository source. Use a privately supplied strong password and a dedicated owner email; grant owner permissions through audited backend security rules and owner UID, not just the UI alias. The staging login now displays admin for the Owner tab and maps it to the configured new-project email. This is not a provisioned account.
+
+Verification checklist: inspect Auth user count (exactly 1 after owner provisioning), inspect Firestore for zero business records, verify owner-only initial privileges, confirm old credentials cannot sign in to the new project, and test each role as empty until new records are created. Report actual verification results before live deployment. Firebase access and full source recovery remain blocked; none of these live checks has been performed.
