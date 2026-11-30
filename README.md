@@ -5,3 +5,6 @@ Phase 2: Tabs 01–05 now contain session history and status, default/empty crea
 
 
 Family transfer demo: persistent lifetime parent account numbers and AD identifiers, per-session parent/child membership and class roll sequences. Create new session first, then manually transfer each selected parent, children and optionally signed opening balance. No automatic transfer; source unchanged, target records and transfer journal only. Test data entry until Admission and Fees modules exist. Opening month is the actual target session start month. No real Firebase/fee ledger integration.
+
+
+Dual workspace: demo/demo uses independent local demo data, DAC/DST. Owner admin or ANJUM is authenticated by server-side scrypt verifier configured only in encrypted deployment environment. Owner local data uses AES-GCM with a random server-held key, AC/ST IDs, and locks on refresh/logout. No demo reset or demo seeding in owner workspace. This is a device-only owner preview, not a production database. Shared rate limiting, Firebase data access controls and full multi-user auth remain required. Do not enter actual personal records yet.
