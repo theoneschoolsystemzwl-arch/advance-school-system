@@ -1,8 +1,8 @@
 import { initializeApp } from '/vendor/firebase-app.js';
 import { getAuth,onAuthStateChanged } from '/vendor/firebase-auth.js';
 import { getFirestore,collection as rawCollection,doc as rawDoc,getDoc,onSnapshot,getDocs,query,where,setDoc,serverTimestamp } from '/vendor/firebase-firestore.js';
-const cfg={apiKey:'AIzaSyAPl_jPrJLNXrpw5UK77xn8Ak8dQcSN7fY',authDomain:'advance-school-system-zwl-2026.firebaseapp.com',projectId:'advance-school-system-zwl-2026',storageBucket:'advance-school-system-zwl-2026.firebasestorage.app',messagingSenderId:'593201780780',appId:'1:593201780780:web:948a0d3ac078caebaad989'};
-const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app),OWNER_UID='3SKHeeWhs5O62lLBO5PbctO42i03',OWNER_EMAIL='';
+import { firebaseConfig, ownerUid, ownerEmail } from '/modules/advance-config.js';
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),OWNER_UID=ownerUid,OWNER_EMAIL=ownerEmail;
 const q=new URLSearchParams(location.search),rawSchool=String(q.get('school')||localStorage.getItem('toss:active-school-id')||'SCH-001').toUpperCase(),schoolId=/^SCH-\d{3,}$/.test(rawSchool)?rawSchool:'SCH-001';localStorage.setItem('toss:active-school-id',schoolId);const scoped=p=>schoolId==='SCH-001'?p:['schools',schoolId,...p];const doc=(base,...ids)=>rawDoc(db,...scoped([base,...ids]));const collection=(base,...ids)=>rawCollection(db,...scoped([base,...ids]));
 let access={owner:false,view:false,manage:false},tab='visitors',search='',visitors=[],profiles=[],jobs=[],admissions=[],messages=[],resets=[],selected=null;
 const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const txt=v=>{if(v==null||v==='')return '—';if(v?.toDate)return v.toDate().toLocaleString();if(Number.isFinite(v?.seconds))return new Date(v.seconds*1000).toLocaleString();return String(v)};const field=(l,v)=>`<div class="field"><span class="field-label">${esc(l)}</span><span class="field-value">${esc(txt(v))}</span></div>`;
