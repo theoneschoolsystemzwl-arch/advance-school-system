@@ -1,0 +1,39 @@
+/* Compact mobile/app view: no CSS zoom, preserves full viewport and form usability. */
+html[data-app] body{font-size:13px}
+html[data-app] .wrap{padding:9px 8px 69px}
+html[data-app] :is(.panel,.banner,.ad-block){padding:10px;border-radius:10px}
+html[data-app] .hero{padding:15px;gap:8px}
+html[data-app] .smallhero{padding:10px;gap:5px}
+html[data-app] h1{font-size:clamp(19px,4vw,28px)}
+html[data-app] h2{font-size:17px}
+html[data-app] h3{font-size:14px}
+html[data-app] .form{gap:9px}
+html[data-app] .formgrid{gap:6px}
+html[data-app] .section{margin-top:15px}
+html[data-app] .grid{gap:6px}
+html[data-app] .banner{min-height:82px;gap:4px}
+html[data-app] button{padding:6px 9px;font-size:12px;min-height:34px}
+html[data-app] :is(input,select,textarea){padding:6px 7px;font-size:13px;min-height:34px;border-radius:7px}
+html[data-app] label{font-size:12px;gap:3px}
+@media(max-width:700px){
+body{font-size:13px}.wrap,html[data-app] .wrap{padding:8px 7px 67px}
+:is(.panel,.banner,.ad-block){padding:10px;border-radius:10px}
+.hero{padding:15px;gap:8px}.smallhero{padding:10px;gap:5px}.owner{padding:8px;gap:8px}.owner .avatar{width:44px;height:44px}.smallhero .avatar{width:34px;height:34px}
+h1,html[data-app] h1{font-size:21px}h2,html[data-app] h2{font-size:17px}h3,html[data-app] h3{font-size:14px}
+.apply h2{font-size:15px}.panel p{margin:3px 0}.hero p{margin-top:6px}.section{margin-top:14px}.section-head,.page-head{margin-bottom:8px}
+.grid,.formgrid{gap:6px}.form{gap:8px}.banner{min-height:82px;gap:4px}
+button,html[data-app] button{padding:6px 8px;font-size:12px;min-height:34px;border-radius:7px}
+:is(input,select,textarea),html[data-app] :is(input,select,textarea){padding:6px 7px;font-size:13px;min-height:34px;border-radius:7px}
+label,html[data-app] label{font-size:12px;gap:3px}
+small,.muted{font-size:11px}.eyebrow{font-size:10px}
+.dialog-head{padding:9px 11px;gap:5px}.dialog-body{padding:10px}.dialog-head button{min-width:34px;min-height:34px}.dialog-body .form{gap:8px}
+.icon-strip{gap:3px;padding:8px 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible}
+.icon-strip button{white-space:normal;min-width:0;justify-content:center;padding:5px 2px;font-size:10px;min-height:34px;overflow-wrap:normal}
+.row{gap:6px;padding:6px 0}.actions{gap:5px}.top{padding:5px 7px;gap:5px}.top button{font-size:10px;min-height:30px;padding:4px 6px}
+.sticky-tabs .navgroups button,.sticky-tabs .subnav button,html[data-app] .sticky-tabs button,html[data-language="ur"] .sticky-tabs button{min-height:35px!important;font-size:10px!important;line-height:1.4!important;padding:4px 2px;overflow-wrap:normal}
+.ad-grid label,html[data-language="ur"] .ad-grid label{font-size:10px;line-height:1.4}.ad-grid input,.ad-grid select,html[data-app] .ad-grid input,html[data-app] .ad-grid select{min-height:30px;font-size:12px;padding:4px 3px}
+.ad-block{gap:5px;padding:7px}.ad-family{padding:7px;margin:7px 0}.ad-family .ad-parent{flex-basis:215px;min-width:215px}.ad-family-children .ad-student{width:145px;flex-basis:145px}
+.ad-preview .ad-photo{width:30px;height:30px}.ad-photo{width:32px;height:32px}.ad-class-filters button{min-width:45px}
+.bottom button,html[data-app] .bottom button{font-size:10px;min-height:32px;padding:3px 1px;gap:2px}.bottom button b{font-size:15px}
+}
+html[data-language="ur"] .icon-strip button{font-family:"Noto Naskh Arabic",Arial,sans-serif}

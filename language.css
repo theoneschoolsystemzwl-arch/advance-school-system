@@ -1,13 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;500;600;700&display=swap');
-html[data-language="ur"]{font-family:"Noto Nastaliq Urdu","Jameel Noori Nastaleeq","Noto Naskh Arabic",serif}
-html[data-language="ur"] :is(button,label,p,h1,h2,h3,small,summary,th,td,.pill,.muted,.notice,.eyebrow){line-height:2.05;letter-spacing:0;word-break:normal;overflow-wrap:break-word}
-html[data-language="ur"] :is(h1,h2,h3){line-height:2.15;font-weight:700}
-html[data-language="ur"] :is(input,textarea,select){font-family:inherit;line-height:1.95;text-align:start;min-height:39px}
+@import url('https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap');
+html[data-language="ur"]{font-family:"Noto Naskh Arabic","Noto Sans Arabic",Arial,sans-serif}
+html[data-language="ur"] :is(button,label,p,h1,h2,h3,small,summary,th,td,.pill,.muted,.notice,.eyebrow){line-height:1.5;letter-spacing:0;word-break:normal;overflow-wrap:break-word}
+html[data-language="ur"] :is(h1,h2){font-family:"Noto Nastaliq Urdu","Noto Naskh Arabic",serif;line-height:1.85;font-weight:600}
+html[data-language="ur"] :is(input,textarea,select){font-family:inherit;line-height:1.45;text-align:start}
 html[data-language="ur"] :is(input[type=email],input[type=tel],input[type=number],input[type=date],input[type=time],input[type=password],input[name=account],input[name=id],input[name^=st_],input[name^=roll_],input[name^=bform_],input[name$=_cnic],input[name=code]){direction:ltr;text-align:left;font-family:Arial,sans-serif}
-html[data-language="ur"] .sticky-tabs button{font-size:12px!important;line-height:1.9;min-height:44px;white-space:normal;overflow-wrap:normal;padding:4px 2px}
-html[data-language="ur"] .ad-grid label{font-size:12px;line-height:2}
-html[data-language="ur"] .ad-grid input,html[data-language="ur"] .ad-grid select{font-size:13px;min-height:40px}
 html[data-language="ur"] .ad-family .ad-parent{border-right:0;border-left:1px solid #c6dfd2}
 html[data-language="ur"] .top .actions{margin-left:0;margin-right:auto}
 html[data-language="ur"] .ac-table td,html[data-language="ur"] .ac-table th{text-align:right}
-@media(max-width:700px){html[data-language="ur"] .sticky-tabs button{font-size:11px!important;min-height:48px}html[data-language="ur"] .ad-grid label{font-size:11px}}
+.profile-photo-preview{display:flex;align-items:center;min-height:35px}.profile-photo-preview .profile-img{width:64px;height:64px;object-fit:cover;border:2px solid #d8b468}
