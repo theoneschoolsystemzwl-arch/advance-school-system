@@ -1,5 +1,0 @@
-# Non-deployable migration staging
-
-Contains 13 recovered original web source files: homepage, authentication, visitor portal, stylesheet, Firebase runtime and adapters, manifest and service worker. The homepage has been rebranded and original hard-coded contact details removed; the Firebase config and original owner email were removed from the recovered auth and visitor code. The two large runtime/CSS blobs match their source Git hashes. Internal legacy filenames and some identifiers remain for compatibility. Static branding assets, referenced birthday modules, additional routes and full release inventory are not recovered; source review is incomplete. No original database export, account list or logo was copied.
-
-Do not publish this staging directory. It requires an independently verified Firebase project, web app configuration, owner identity, security rules, all missing modules/assets, and functional/security testing. Target ID advance-school-system-zwl-2026 was created; Firebase activation and live deployment remain unverified. No live release or APK has been built.
