@@ -2,6 +2,7 @@ import { cp, readFile, writeFile, access, mkdir, readdir, mkdtemp } from 'node:f
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
+import { generateBranding } from './generate-branding.mjs';
 
 const source = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const project = 'advance-school-system-zwl-2026';
@@ -12,8 +13,7 @@ const required = [
   'styles.css','manifest.webmanifest','sw.js','modules/main.js','modules/App.js',
   'modules/firebase.js','modules/advance-config.js','vendor/toss-vendor-runtime.js',
   'toss-whatsapp-birthday.js','toss-birthday-admin-permission.js',
-  'toss-whatsapp-birthday.css','toss-birthday-admin-permission.css',
-  'assets/toss-mark.png','assets/toss-icon-192.png','assets/toss-icon-512.png'
+  'toss-whatsapp-birthday.css','toss-birthday-admin-permission.css'
 ];
 const missing = [];
 for (const name of required) {
@@ -38,6 +38,7 @@ if (out === source || out.startsWith(source + '/')) throw new Error('Output must
 const temporary = await mkdtemp(join(tmpdir(), 'advance-release-'));
 const staged = join(temporary,'public');
 await cp(source, staged, { recursive: true });
+await generateBranding(staged);
 const config = JSON.stringify({firebase,ownerEmail,ownerUid});
 await writeFile(join(staged,'advance-runtime-config.js'),'globalThis.ADVANCE_SCHOOL_CONFIG = Object.freeze(' + config + ');\n');
 async function inject(dir) {
