@@ -2,7 +2,7 @@
 const settings = globalThis.ADVANCE_SCHOOL_CONFIG;
 if (!settings || !settings.firebase || !settings.ownerEmail || !settings.ownerUid) throw new Error('Advance School System is not configured. Deployment blocked.');
 const f = settings.firebase;
-if (f.projectId !== 'advance-school-system-zwl-2026' || f.authDomain !== 'advance-school-system-zwl-2026.firebaseapp.com' || !f.apiKey || !f.appId || !f.messagingSenderId || (f.storageBucket && !['advance-school-system-zwl-2026.appspot.com','advance-school-system-zwl-2026.firebasestorage.app'].includes(f.storageBucket))) throw new Error('Independent Firebase configuration required.');
+if (f.projectId !== 'advance-school-system-zwl-2026' || f.authDomain !== 'advance-school-system-zwl-2026.firebaseapp.com' || !f.apiKey || !f.appId || String(f.messagingSenderId) !== '175725072379' || !String(f.appId).startsWith('1:175725072379:web:') || (f.storageBucket && !['advance-school-system-zwl-2026.appspot.com','advance-school-system-zwl-2026.firebasestorage.app'].includes(f.storageBucket))) throw new Error('Independent Firebase configuration required.');
 export const firebaseConfig = Object.freeze({...f});
 export const ownerEmail = String(settings.ownerEmail).trim().toLowerCase();
 
