@@ -1,0 +1,3 @@
+# Android development scaffold
+
+Independent application ID: com.advanceschoolsystem.app (proposed). This is a minimal WebView host, not a complete APK or a feature-equivalent copy of the original native application. It deliberately opens no site until the new Firebase Hosting endpoint is verified. It blocks navigation to other hosts, including the original school. External authentication redirects, downloads, file uploads, notifications and original native features still require review and implementation. Build requires Java 17, Gradle 8.9 and Android SDK 35. No signing keys or original data are included. Do not distribute until full application recovery, endpoint validation, security and functional testing, and signing are complete.
