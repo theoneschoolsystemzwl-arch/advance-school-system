@@ -3,7 +3,7 @@ const {onCall,HttpsError}=require('firebase-functions/v2/https');
 const {initializeApp}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
 const {getFirestore,FieldValue}=require('firebase-admin/firestore');
-const {randomBytes}=require('node:crypto');
+const {randomBytes,createHash}=require('node:crypto');
 initializeApp();
 const auth=getAuth(),db=getFirestore(),OWNER='tP8gZ1zpK4bXmF7b51UaO4U4utB2';
 const roleOf=id=>/^A[1-9]\d{0,8}$/.test(id)?'Admin':/^T[1-9]\d{0,8}$/.test(id)?'Teacher':/^AC[1-9]\d{0,8}-[FM]$/.test(id)?'Parent':/^ST[1-9]\d{0,8}$/.test(id)?'Student':null;
@@ -13,6 +13,7 @@ const uidOf=id=>'advance-role-'+id.toLowerCase();
 const alias=id=>id.toLowerCase()+'@advance-school-system-zwl-2026.firebaseapp.com';
 const refOf=id=>db.collection('advanceRoleAccounts').doc(id);
 const temporary=()=>randomBytes(18).toString('base64url')+'!a9';
+const digest=v=>createHash('sha256').update(v).digest('hex');
 const now=()=>Math.floor(Date.now()/1000);
 const clean=(v,n=250)=>String(v??'').trim().slice(0,n);
 const photo=v=>typeof v==='string'&&v.length<=290000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v)?v:'';
@@ -36,13 +37,13 @@ if(['create','reset','block','permissions','profile','status'].includes(action))
   try{
    // Deterministic UID prevents accidental duplicate accounts; never adopt another identity.
    await auth.createUser({uid,email:alias(id),password,displayName:name,disabled:false,emailVerified:false});
-   await finish(ref,op,{id,uid,role,name,photo:photo(d.photo),designation:clean(d.designation),permissions:permissionMap(d.permissions),status:'first-login',minAuthTime:now()-1,expiresAt:now()+86400,createdAt:FieldValue.serverTimestamp()});
+   await finish(ref,op,{id,uid,role,name,photo:photo(d.photo),designation:clean(d.designation),permissions:permissionMap(d.permissions),status:'first-login',minAuthTime:now()-1,expiresAt:now()+86400,temporaryDigest:digest(password),createdAt:FieldValue.serverTimestamp()});
    return {id,password,status:'first-login',expiresHours:24};
   }catch(e){await repair(ref,op);fail('failed-precondition','Account setup incomplete; Owner must use Reset Password to recover after support verifies the identity')}
  }
  if(action==='reset'){
   const password=temporary(),op=await lock(ref,action,a=>{if(!a||a.uid!==uid)fail('not-found','Account not provisioned');if(a.status==='blocked'&&!d.restore)fail('failed-precondition','Blocked account requires explicit restore')});
-  try{await auth.updateUser(uid,{password,disabled:false});await auth.revokeRefreshTokens(uid);await finish(ref,op,{status:'first-login',minAuthTime:now()+1,expiresAt:now()+86400});return {id,password,status:'first-login',expiresHours:24}}catch(e){await repair(ref,op);fail('internal','Password reset not completed; account remains locked')}
+  try{await auth.updateUser(uid,{password,disabled:false});await auth.revokeRefreshTokens(uid);await finish(ref,op,{status:'first-login',minAuthTime:now()+1,expiresAt:now()+86400,temporaryDigest:digest(password)});return {id,password,status:'first-login',expiresHours:24}}catch(e){await repair(ref,op);fail('internal','Password reset not completed; account remains locked')}
  }
  if(action==='block'){
   const op=await lock(ref,action,a=>{if(!a||a.uid!==uid)fail('not-found','Account not provisioned')});
@@ -56,9 +57,9 @@ const id=selfId(t),ref=refOf(id),a=(await ref.get()).data();requireCurrent(a,t);
 if(action==='me'){if(a.status==='first-login'&&a.expiresAt<now())fail('failed-precondition','Temporary password expired; request Owner reset');return {profile:publicProfile(a),mustChange:a.status==='first-login'}}
 if(action==='changePassword'){
  if(a.status!=='first-login')fail('failed-precondition','No temporary password pending');if(a.expiresAt<now()||now()-t.auth_time>300)fail('failed-precondition','Sign in again or request reset');
- const password=String(d.password||'');if(password.length<12||password.length>128||!/[A-Za-z]/.test(password)||!/\d/.test(password))fail('invalid-argument','Use 12–128 characters, including letters and a number');
+ const password=String(d.password||'');if(password.length<12||password.length>128||!/[A-Za-z]/.test(password)||!/\d/.test(password)||digest(password)===a.temporaryDigest)fail('invalid-argument','Use 12–128 characters, including letters and a number');
  const op=await lock(ref,action,x=>{requireCurrent(x,t);if(x.status!=='first-login'||x.expiresAt<now())fail('failed-precondition','Password change not available')});
- try{await auth.updateUser(t.uid,{password});await auth.revokeRefreshTokens(t.uid);await finish(ref,op,{status:'active',minAuthTime:now()+1,expiresAt:FieldValue.delete()});return {status:'active',relogin:true}}catch(e){await repair(ref,op);fail('internal','Password change incomplete; request Owner reset')}
+ try{await auth.updateUser(t.uid,{password});await auth.revokeRefreshTokens(t.uid);await finish(ref,op,{status:'active',minAuthTime:now()+1,expiresAt:FieldValue.delete(),temporaryDigest:FieldValue.delete()});return {status:'active',relogin:true}}catch(e){await repair(ref,op);fail('internal','Password change incomplete; request Owner reset')}
 }
 if(a.status!=='active')fail('permission-denied','Change temporary password first');
 if(action==='attendance'){
