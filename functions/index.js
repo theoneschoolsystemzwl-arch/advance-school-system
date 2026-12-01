@@ -23,17 +23,18 @@ function owner(t){if(t.uid!==OWNER)fail('permission-denied','Owner only')}
 function selfId(t){if(!t.uid.startsWith('advance-role-'))fail('permission-denied','Not a school member');const id=idOf(t.uid.slice(13));if(uidOf(id)!==t.uid)fail('permission-denied','Invalid member account');return id}
 function publicProfile(a){return {id:a.id,role:a.role,name:a.name,photo:a.photo||'',designation:a.designation||'',status:a.status,permissions:a.permissions||{}}}
 function requireCurrent(a,t){if(!a||a.uid!==t.uid||!['active','first-login'].includes(a.status)||t.auth_time<(a.minAuthTime||0))fail('permission-denied','Account blocked or session expired')}
-async function lock(ref,action,check){const op=randomBytes(16).toString('hex');await db.runTransaction(async tx=>{const s=await tx.get(ref),a=s.exists?s.data():null;check(a);if(a?.status==='working')fail('aborted','Account operation in progress; contact support if it persists');tx.set(ref,{status:'working',operation:op,operationType:action,updatedAt:FieldValue.serverTimestamp()},{merge:true})});return op}
+async function lock(ref,action,check,reserve={}){const op=randomBytes(16).toString('hex');await db.runTransaction(async tx=>{const s=await tx.get(ref),a=s.exists?s.data():null;check(a);if(a?.status==='working')fail('aborted','Account operation in progress; contact support if it persists');tx.set(ref,{...reserve,status:'working',operation:op,operationType:action,updatedAt:FieldValue.serverTimestamp()},{merge:true})});return op}
 async function finish(ref,op,fields){await db.runTransaction(async tx=>{const s=await tx.get(ref);if(s.data()?.operation!==op)fail('aborted','Account operation conflict');tx.set(ref,{...fields,operation:FieldValue.delete(),operationType:FieldValue.delete(),updatedAt:FieldValue.serverTimestamp()},{merge:true})})}
 async function repair(ref,op){try{await finish(ref,op,{status:'repair'})}catch{}}
 exports.advanceAccounts=onCall({region:'asia-southeast1',maxInstances:3,timeoutSeconds:60,memory:'256MiB'},async req=>{
 const t=await actor(req),d=req.data||{},action=String(d.action||'');
-if(['create','reset','block','permissions','profile','status'].includes(action)){
+if(['create','reset','block','permissions','profile','status','ownerAttendanceList'].includes(action)){
  owner(t);const id=idOf(d.id),ref=refOf(id),uid=uidOf(id),role=roleOf(id);
+ if(action==='ownerAttendanceList'){const rows=await ref.collection('attendance').orderBy('date','desc').limit(31).get();return {rows:rows.docs.map(s=>{const x=s.data();return {date:x.date,in:x.in?.toDate().toISOString()||'',out:x.out?.toDate().toISOString()||''}})}}
  if(action==='status'){const a=(await ref.get()).data();return {status:a?.status||'not-provisioned'}}
  if(action==='create'){
   const name=clean(d.name,150);if(!name)fail('invalid-argument','Profile name required');
-  const password=temporary(),op=await lock(ref,action,a=>{if(a)fail('already-exists','ID already reserved; use password reset')});
+  const password=temporary(),op=await lock(ref,action,a=>{if(a)fail('already-exists','ID already reserved; use password reset')},{id,uid,role,name,photo:photo(d.photo),designation:clean(d.designation),permissions:permissionMap(d.permissions),createdAt:FieldValue.serverTimestamp()});
   try{
    // Deterministic UID prevents accidental duplicate accounts; never adopt another identity.
    await auth.createUser({uid,email:alias(id),password,displayName:name,disabled:false,emailVerified:false});
@@ -43,7 +44,7 @@ if(['create','reset','block','permissions','profile','status'].includes(action))
  }
  if(action==='reset'){
   const password=temporary(),op=await lock(ref,action,a=>{if(!a||a.uid!==uid)fail('not-found','Account not provisioned');if(a.status==='blocked'&&!d.restore)fail('failed-precondition','Blocked account requires explicit restore')});
-  try{await auth.updateUser(uid,{password,disabled:false});await auth.revokeRefreshTokens(uid);await finish(ref,op,{status:'first-login',minAuthTime:now()+1,expiresAt:now()+86400,temporaryDigest:digest(password)});return {id,password,status:'first-login',expiresHours:24}}catch(e){await repair(ref,op);fail('internal','Password reset not completed; account remains locked')}
+  try{let existing;try{existing=await auth.getUser(uid)}catch(e){if(e.code!=='auth/user-not-found')throw e}if(existing){if(existing.email!==alias(id))throw Error('Identity mismatch');await auth.updateUser(uid,{password,disabled:false})}else{await auth.createUser({uid,email:alias(id),password,disabled:false})}await auth.revokeRefreshTokens(uid);await finish(ref,op,{status:'first-login',minAuthTime:now()+1,expiresAt:now()+86400,temporaryDigest:digest(password)});return {id,password,status:'first-login',expiresHours:24}}catch(e){await repair(ref,op);fail('internal','Password reset not completed; account remains locked')}
  }
  if(action==='block'){
   const op=await lock(ref,action,a=>{if(!a||a.uid!==uid)fail('not-found','Account not provisioned')});
