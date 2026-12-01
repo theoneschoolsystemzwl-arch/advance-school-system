@@ -6,7 +6,7 @@ const {getFirestore,FieldValue}=require('firebase-admin/firestore');
 const {randomBytes,createHash}=require('node:crypto');
 initializeApp();
 const auth=getAuth(),db=getFirestore(),OWNER='tP8gZ1zpK4bXmF7b51UaO4U4utB2';
-const roleOf=id=>/^A[1-9]\d{0,8}$/.test(id)?'Admin':/^T[1-9]\d{0,8}$/.test(id)?'Teacher':/^AC[1-9]\d{0,8}-[FM]$/.test(id)?'Parent':/^ST[1-9]\d{0,8}$/.test(id)?'Student':null;
+const roleOf=id=>/^A[1-9]\d{0,8}$/.test(id)?'Admin':/^T[1-9]\d{0,8}$/.test(id)?'Teacher':/^E[1-9]\d{0,8}$/.test(id)?'Employee':/^AC[1-9]\d{0,8}-[FM]$/.test(id)?'Parent':/^ST[1-9]\d{0,8}$/.test(id)?'Student':null;
 const fail=(code,msg)=>{throw new HttpsError(code,msg)};
 const idOf=x=>{const id=String(x||'').toUpperCase();if(!roleOf(id))fail('invalid-argument','Invalid account number');return id};
 const uidOf=id=>'advance-role-'+id.toLowerCase();
@@ -64,11 +64,11 @@ if(action==='changePassword'){
 }
 if(a.status!=='active')fail('permission-denied','Change temporary password first');
 if(action==='attendance'){
- if(!['Admin','Teacher'].includes(a.role))fail('permission-denied','Employees only');
+ if(!['Admin','Teacher','Employee'].includes(a.role))fail('permission-denied','Employees only');
  const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).reduce((o,p)=>(o[p.type]=p.value,o),{});
  const day=date.year+'-'+date.month+'-'+date.day,ar=ref.collection('attendance').doc(day);
  await db.runTransaction(async tx=>{const member=(await tx.get(ref)).data();requireCurrent(member,t);if(member.status!=='active')fail('permission-denied','Access denied');const s=await tx.get(ar),v=s.data()||{};if(d.kind==='in'){if(v.in)fail('already-exists','Already checked in');tx.set(ar,{date:day,in:FieldValue.serverTimestamp()},{merge:true})}else if(d.kind==='out'){if(!v.in||v.out)fail('failed-precondition','Check in first or already checked out');tx.set(ar,{out:FieldValue.serverTimestamp()},{merge:true})}else fail('invalid-argument','Invalid attendance action')});return {date:day,status:'saved'}
 }
-if(action==='attendanceList'){if(!['Admin','Teacher'].includes(a.role))fail('permission-denied','Employees only');const rows=await ref.collection('attendance').orderBy('date','desc').limit(31).get();return {rows:rows.docs.map(s=>{const x=s.data();return {date:x.date,in:x.in?.toDate().toISOString()||'',out:x.out?.toDate().toISOString()||''}})}}
+if(action==='attendanceList'){if(!['Admin','Teacher','Employee'].includes(a.role))fail('permission-denied','Employees only');const rows=await ref.collection('attendance').orderBy('date','desc').limit(31).get();return {rows:rows.docs.map(s=>{const x=s.data();return {date:x.date,in:x.in?.toDate().toISOString()||'',out:x.out?.toDate().toISOString()||''}})}}
 fail('invalid-argument','Unsupported action');
 });
