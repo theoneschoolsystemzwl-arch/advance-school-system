@@ -28,6 +28,8 @@ jobs:
           BT="$SDK/build-tools/35.0.0"
           PLATFORM="$SDK/platforms/android-35/android.jar"
           mkdir -p build/classes build/dex dist
+          base64 --decode android-app/school-photo-icon.jpg.b64 > android-app/res/drawable/school_icon.jpg
+          rm android-app/res/drawable/school_icon.xml
           "$BT/aapt2" compile --dir android-app/res -o build/resources.zip
           "$BT/aapt2" link -I "$PLATFORM" --manifest android-app/AndroidManifest.xml -o build/base.apk build/resources.zip
           javac -encoding UTF-8 -source 8 -target 8 -classpath "$PLATFORM" -d build/classes $(find android-app/src -name '*.java')
