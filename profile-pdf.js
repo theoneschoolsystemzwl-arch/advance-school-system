@@ -1,0 +1,16 @@
+(()=>{'use strict';
+async function download(r,rows){
+const w=1240,h=1754,m=78,canvases=[];let c,g,y;const img=new Image();img.src=r.photo;await img.decode();
+function page(){c=document.createElement('canvas');c.width=w;c.height=h;g=c.getContext('2d');g.fillStyle='#ffffff';g.fillRect(0,0,w,h);g.fillStyle='#174d43';g.fillRect(0,0,w,110);g.fillStyle='#ffffff';g.font='bold 34px Arial';g.textAlign='center';g.fillText('Employee Agreement · '+r.id,w/2,69);g.textAlign='left';y=150;canvases.push(c)}
+page();let scale=Math.min(220/img.width,220/img.height);g.drawImage(img,(w-img.width*scale)/2,y,img.width*scale,img.height*scale);y+=img.height*scale+26;
+function wrap(value,max){const lines=[];for(const paragraph of String(value??'').split('\n')){let line='';for(const char of paragraph){if(g.measureText(line+char).width>max&&line){lines.push(line);line=''}line+=char}lines.push(line)}return lines}
+for(const [key,value] of rows){if(y+92>h-m)page();g.font='bold 25px Arial';g.fillStyle='#174d43';g.fillText(key,m,y+25);y+=36;g.font='28px Arial';for(const line of wrap(value,w-m*2)){if(y+42>h-m){page();g.font='28px Arial'}g.fillStyle='#202b27';const rtl=/[\u0600-\u06ff]/.test(line);g.direction=rtl?'rtl':'ltr';g.textAlign=rtl?'right':'left';g.fillText(line,rtl?w-m:m,y+30);y+=38}g.direction='ltr';g.textAlign='left';g.strokeStyle='#dbe5df';g.beginPath();g.moveTo(m,y+4);g.lineTo(w-m,y+4);g.stroke();y+=16}
+if(y+100>h-m)page();g.fillStyle='#174d43';g.font='24px Arial';g.fillText('Employee signature: ____________________',m,y+35);g.fillText('Owner signature: ____________________',m,y+75);
+const enc=new TextEncoder(),chunks=[],offsets=[0];let size=0;const write=x=>{const b=typeof x==='string'?enc.encode(x):x;chunks.push(b);size+=b.length};const obj=(n,fn)=>{offsets[n]=size;write(n+' 0 obj\n');fn();write('\nendobj\n')};
+write('%PDF-1.4\n');obj(1,()=>write('<< /Type /Catalog /Pages 2 0 R >>'));obj(2,()=>write('<< /Type /Pages /Count '+canvases.length+' /Kids ['+canvases.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>'));
+for(let i=0;i<canvases.length;i++){const n=3+i*3,b=Uint8Array.from(atob(canvases[i].toDataURL('image/jpeg',.87).split(',')[1]),x=>x.charCodeAt(0));obj(n,()=>write('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 '+(n+1)+' 0 R >> >> /Contents '+(n+2)+' 0 R >>'));obj(n+1,()=>{write('<< /Type /XObject /Subtype /Image /Width '+w+' /Height '+h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+b.length+' >>\nstream\n');write(b);write('\nendstream')});const cmd='q 595 0 0 842 0 0 cm /Im0 Do Q\n';obj(n+2,()=>write('<< /Length '+cmd.length+' >>\nstream\n'+cmd+'endstream'))}
+const xref=size;write('xref\n0 '+offsets.length+'\n0000000000 65535 f \n');for(let i=1;i<offsets.length;i++)write(String(offsets[i]).padStart(10,'0')+' 00000 n \n');write('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+const a=document.createElement('a'),url=URL.createObjectURL(new Blob(chunks,{type:'application/pdf'}));a.href=url;a.download=r.id+'-'+today()+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+window.AdvanceProfilePDF={download};
+})();
