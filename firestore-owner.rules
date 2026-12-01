@@ -79,14 +79,17 @@ service cloud.firestore {
     function canEditRoles(id) {
       let actor = get(adminBinding()).data.id;
       return staffManager() && actor != id && id.matches('A[1-9][0-9]{0,8}') &&
-        exists(authorityDoc(actor)) && get(authorityDoc(actor)).data.canEditRoles == true;
+        exists(authorityDoc(actor)) && get(authorityDoc(actor)).data.canEditRoles == true &&
+        get(authorityDoc(actor)).data.grantedToUid == request.auth.uid;
     }
     match /advanceRoleAuthority/{id} {
       allow get: if owner() || (request.auth != null && activeMember(id));
       allow list: if owner();
       allow create, update: if owner() && id.matches('A[1-9][0-9]{0,8}') &&
-        request.resource.data.keys().hasOnly(['canEditRoles','updatedAt']) &&
-        request.resource.data.canEditRoles is bool && request.resource.data.updatedAt == request.time;
+        request.resource.data.keys().hasOnly(['canEditRoles','grantedToUid','updatedAt']) &&
+        request.resource.data.canEditRoles is bool && request.resource.data.grantedToUid is string &&
+        (!request.resource.data.canEditRoles || (get(roleDoc(id)).data.status == 'active' &&
+          request.resource.data.grantedToUid == get(roleDoc(id)).data.uid)) && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
     match /advanceSparkAccounts/{id} {
