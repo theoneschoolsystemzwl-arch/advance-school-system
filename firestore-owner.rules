@@ -14,31 +14,8 @@ service cloud.firestore {
     }
 
     function fullPermissions(p) {
-      return p['1'] == 'write' &&
-        p['2'] == 'write' &&
-        p['3'] == 'write' &&
-        p['4'] == 'write' &&
-        p['5'] == 'write' &&
-        p['6'] == 'write' &&
-        p['7'] == 'write' &&
-        p['8'] == 'write' &&
-        p['9'] == 'write' &&
-        p['10'] == 'write' &&
-        p['11'] == 'write' &&
-        p['12'] == 'write' &&
-        p['13'] == 'write' &&
-        p['14'] == 'write' &&
-        p['15'] == 'write' &&
-        p['16'] == 'write' &&
-        p['17'] == 'write' &&
-        p['18'] == 'write' &&
-        p['19'] == 'write' &&
-        p['20'] == 'write' &&
-        p['21'] == 'write' &&
-        p['22'] == 'write' &&
-        p['23'] == 'write' &&
-        p['24'] == 'write' &&
-        p['25'] == 'write';
+      return p is map && p.keys().hasAll(['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25']) &&
+        p.values().hasOnly(['write']);
     }
     function adminBinding() {
       return /databases/$(database)/documents/advanceAdminBindings/$(request.auth.uid);
@@ -101,9 +78,10 @@ service cloud.firestore {
       function roleEdit() {
         let a = resource.data;
         let n = request.resource.data;
-        return canEditRoles(id) && a.role == 'Admin' && a.status != 'deleted' &&
+        return a.role == 'Admin' && a.status != 'deleted' &&
           n.diff(a).affectedKeys().hasOnly(['profile','updatedAt']) &&
           n.profile.diff(a.profile).affectedKeys().hasOnly(['permissions']) &&
+          n.profile.diff(a.profile).affectedKeys().hasAll(['permissions']) && canEditRoles(id) &&
           validPermissions(n.profile.permissions) && n.updatedAt == request.time;
       }
       function validPending() {
