@@ -11,6 +11,7 @@ let auth=WORKSPACE==='owner'?{name:S.school.owner,role:'Owner',id:'O1'}:null,gro
 const appMode=new URLSearchParams(location.search).get('view')==='app'||matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 if(appMode)document.documentElement.dataset.app='1';
 const save=()=>{try{if(WORKSPACE==='owner')return BOOT.persist(JSON.stringify(S));return false}catch(e){toast('Storage is full or unavailable. Try again.');return false}};
+window.AdvanceRetrySave=async()=>{if(WORKSPACE!=='owner')return;if(!save())throw Error('Could not queue save');await BOOT.flush();render();toast('Cloud save confirmed');};
 function toast(t){$('#toast').textContent=t;$('#toast').classList.add('show');clearTimeout(flashTimer);flashTimer=setTimeout(()=>$('#toast').classList.remove('show'),3500)}
 function owner(){return auth?.role==='Owner'}
 function allowed(n,mode='view'){return owner()||!!auth?.permissions?.[n]?.[mode]}
