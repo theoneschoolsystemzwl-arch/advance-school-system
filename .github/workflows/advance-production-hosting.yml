@@ -505,6 +505,43 @@ jobs:
           assert.ok(!f.sessionVacationPanel({step1:one,completed:[1]},true).includes('id="session-setup-step3"'));
           console.log('Step 02 vacation ranges, overlap rejection, inclusive day counts and 20% completion verified.');
           JS
+      - name: Move session progress bar to the current incomplete step
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('academic.js')
+          s=p.read_text()
+          def rep(old,new):
+              global s
+              assert s.count(old)==1,old[:100]
+              s=s.replace(old,new,1)
+          rep('function sessionSetupStepTwo(one,values){',"function sessionSetupBar(draft,step){\n const completed=Array.isArray(draft?.completed)?draft.completed:[];\n const next=Array.from({length:10},(_,i)=>i+1).find(n=>!completed.includes(n))||10;\n if(step!==next)return '';\n const pct=sessionSetupProgress(draft);\n return '<div class=\"session-setup-progress\" data-progress-step=\"'+step+'\"><div class=\"row\"><strong>Session Creation Progress</strong><strong>'+pct+'%</strong></div><div class=\"session-setup-track\" role=\"progressbar\" aria-label=\"Session creation progress\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"'+pct+'\"><div style=\"width:'+pct+'%\"></div></div><small>'+pct/10+' of 10 Steps Completed</small></div>';\n}\n"+'\nfunction sessionSetupStepTwo(one,values){')
+          rep("<div class=\"session-setup-progress\"><div class=\"row\"><strong>Session Creation Progress</strong><strong>'+pct+'%</strong></div><div class=\"session-setup-track\" role=\"progressbar\" aria-label=\"Session creation progress\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"'+pct+'\"><div style=\"width:'+pct+'%\"></div></div><small>'+pct/10+' of 10 Steps Completed</small></div><section class=\"panel\"><h3>Step 01 · Session Name & Duration</h3>","<section class=\"panel\" id=\"session-setup-step1\"><h3>Step 01 · Session Name & Duration</h3>'+sessionSetupBar(draft,1)+'")
+          rep("<h3>Step 02 · Winter & Summer Vacation</h3><form","<h3>Step 02 · Winter & Summer Vacation</h3>'+sessionSetupBar(draft,2)+'<form")
+          rep("<h3>Step 03</h3><p class=\"muted\">Next step</p>","<h3>Step 03</h3>'+sessionSetupBar(draft,3)+'<p class=\"muted\">Next step</p>")
+          p.write_text(s)
+          p=Path('academic.css')
+          p.write_text(p.read_text()+'\n.session-setup-progress{position:static;margin:8px 0 12px}\n')
+          PY
+          node --check academic.js
+          node <<'JS'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          const s=fs.readFileSync('academic.js','utf8');
+          const start=s.indexOf('function sessionSetupEnd('),end=s.indexOf("document.addEventListener('submit',async e=>{",start);
+          const a=s.indexOf('function freshSessionSetupPage(){'),b=s.indexOf("document.addEventListener('input'",a);
+          const ctx={A:{},owner:()=>true,WORKSPACE:'owner',editor:()=>true,esc:x=>x,field:()=>''};
+          vm.runInNewContext(s.slice(start,end)+s.slice(a,b)+';globalThis.api={freshSessionSetupPage,sessionSetupStepOne,sessionSetupStepTwo}',ctx);
+          const one=ctx.api.sessionSetupStepOne('2026','2026-01-01');
+          const two=ctx.api.sessionSetupStepTwo(one,{winterStart:'2026-12-20',winterEnd:'2026-12-31',summerStart:'2026-06-01',summerEnd:'2026-08-15'});
+          for(const [draft,step,pct] of [[{},1,0],[{step1:one,completed:[1]},2,10],[{step1:one,step2:two,completed:[1,2]},3,20]]){
+           ctx.A.sessionSetupDraft=draft;const html=ctx.api.freshSessionSetupPage();
+           assert.equal((html.match(/role="progressbar"/g)||[]).length,1);
+           assert.ok(html.includes('data-progress-step="'+step+'"'));
+           assert.ok(html.includes('aria-valuenow="'+pct+'"'));
+           assert.ok(html.indexOf('id="session-setup-step'+step+'"')<html.indexOf('data-progress-step="'+step+'"'));
+          }
+          console.log('One progress bar follows Step 01, Step 02 and Step 03 at 0%, 10% and 20%.');
+          JS
       - name: Validate and stage production assets
         run: |
           set -euo pipefail
@@ -818,7 +855,7 @@ jobs:
           service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
       - name: Ensure live Firebase version is the reviewed baseline
         run: |
-          curl -fsSL -H 'Cache-Control: no-cache' 'https://advance-school-system-zwl-2026.web.app/release-version.json?v=before-session-repair' | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"] in ("6abd1beba12b4ffd72297bbcf27a1714848b49d2","896100a0b577d0da243f74898dba90f1feb1d0d3","ac066f3bcbc34bada6fbc27d208383d444a4773a","c0cf42e1116f3aaf75bdbcfba586d3d05f506f4e","c6ee571f88a2610567bd6a6ffa22e459bd6910ee","12706b7acccae48feab8c687630c01e7a205da19","4a7696d4a0be9c97c9b9d259ae026ea3924df914","761e1fcaef12dab47724b7d7049c1ccea87affcc","d397e47c9dff47ff6631141e9020ca7a8f61975d","1884f67806526a496640c7fea7c53b3a3e50bc8d","c12277cf23c0602e40513a2224ef6dceecabe97e","fea214176b7bd0df8e8eed560e15adade29b1299","68717c715cd6fab045823f73685c2bd491cf18ff","62ddbf783380c2f2e4cb5064e3bb5fd7522fbea6","0b17be7238c1eba12970616beecfb75c2bb87267","1514a3c151407f786f4840e88a979f724bdbfb64","496e2b51fa1d7fe59523e02c4ac8d1d647b5dd1e","6713a57a13506dbf691a8b231f65f3fcb881cc10","625c313827228eb3ce171451b395f7f20641272e","80c65110943483c3a331170a8a3e2649ac5e4ef8","0e3d8e0f3319b322d8f82bcae4c5a74b202c750d","1b82c055436b6934d315fd409ee310ee1d2b720c","9172bb9cc41af895f0c4a8c74782602ad384ca19","a782fe13e8d6a4990a1dd948181df5e74dbe69f2","d5c3114ab00f82ef884bbd5b84098004ffd7b763","0664d03b621ece4cf63975042721d74ac674e416","09f2cf9b83f6c7f6a293e24de1cf3cc9ab249fa4","87187013e05556d075a4d1c2c77cd8572683e514","d429b30779775a1c102a6e33dbe1d23d7fff2b88","1a94fc434582bd192aebb475426f773900896a24","e29c0f5218cfd49e2a7b570d77998d4ae3c9960a","a118b0ee76d9da600ce462363f665432c480725a","d5dd4502ada28ac4a82e5544e56b1359ea35b641","b7cf1d5dcbb32af8c91957de50216fa2027b16e5","869f7d4e6e607b28f70b9e53e0dc0047dd3a2e31","08725f328c320601157405fc0f229531c5baecec","cb86aac51359a944470b211d6986c63815bd8fda","1eef7eb7e8e25962abd53066d49f4f446cf578a3","0bdef6e18ff640219103fe655743a3ff70356e72","05cc44a284e475468f14235ac69c21e6023bddd9","2b99475ed0608e25569c25a1a7aaaacc457b3b1d","0671117473520f3e0b214d59ad714679599e2074","e65c8529c359d9372596072d674b90391b6ce3eb","c5dcdf2077be37b005067f6eb60ff0f418f1c0bd","62b6eb0bc1d143fee935fb15e74f26306d44cad3","dae1604ca210e4e857cfb0abf9e93e67da6f324c","55d3964303e08a18280ea8f2d7fd4f8da4782356","bd4a100df5616a79d373bfef8ed5e5b97ef7335f","896041cc44d0925a885c9e0e7869c12adffd102e","789379a85a7f0a640315b12a9c5847aeb7a51a13","54ce70dfe41898560bd1e0f25f9dcead21c21f7c","600c36d8ed6337714bddf2cbca9732ddc1c4a462"), "Unexpected live version; no deployment performed"'
+          curl -fsSL -H 'Cache-Control: no-cache' 'https://advance-school-system-zwl-2026.web.app/release-version.json?v=before-session-repair' | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"] in ("6abd1beba12b4ffd72297bbcf27a1714848b49d2","896100a0b577d0da243f74898dba90f1feb1d0d3","ac066f3bcbc34bada6fbc27d208383d444a4773a","c0cf42e1116f3aaf75bdbcfba586d3d05f506f4e","c6ee571f88a2610567bd6a6ffa22e459bd6910ee","12706b7acccae48feab8c687630c01e7a205da19","4a7696d4a0be9c97c9b9d259ae026ea3924df914","761e1fcaef12dab47724b7d7049c1ccea87affcc","d397e47c9dff47ff6631141e9020ca7a8f61975d","1884f67806526a496640c7fea7c53b3a3e50bc8d","c12277cf23c0602e40513a2224ef6dceecabe97e","fea214176b7bd0df8e8eed560e15adade29b1299","68717c715cd6fab045823f73685c2bd491cf18ff","62ddbf783380c2f2e4cb5064e3bb5fd7522fbea6","0b17be7238c1eba12970616beecfb75c2bb87267","1514a3c151407f786f4840e88a979f724bdbfb64","496e2b51fa1d7fe59523e02c4ac8d1d647b5dd1e","6713a57a13506dbf691a8b231f65f3fcb881cc10","625c313827228eb3ce171451b395f7f20641272e","80c65110943483c3a331170a8a3e2649ac5e4ef8","0e3d8e0f3319b322d8f82bcae4c5a74b202c750d","1b82c055436b6934d315fd409ee310ee1d2b720c","9172bb9cc41af895f0c4a8c74782602ad384ca19","a782fe13e8d6a4990a1dd948181df5e74dbe69f2","d5c3114ab00f82ef884bbd5b84098004ffd7b763","0664d03b621ece4cf63975042721d74ac674e416","09f2cf9b83f6c7f6a293e24de1cf3cc9ab249fa4","87187013e05556d075a4d1c2c77cd8572683e514","d429b30779775a1c102a6e33dbe1d23d7fff2b88","1a94fc434582bd192aebb475426f773900896a24","e29c0f5218cfd49e2a7b570d77998d4ae3c9960a","a118b0ee76d9da600ce462363f665432c480725a","d5dd4502ada28ac4a82e5544e56b1359ea35b641","b7cf1d5dcbb32af8c91957de50216fa2027b16e5","869f7d4e6e607b28f70b9e53e0dc0047dd3a2e31","08725f328c320601157405fc0f229531c5baecec","cb86aac51359a944470b211d6986c63815bd8fda","1eef7eb7e8e25962abd53066d49f4f446cf578a3","0bdef6e18ff640219103fe655743a3ff70356e72","05cc44a284e475468f14235ac69c21e6023bddd9","2b99475ed0608e25569c25a1a7aaaacc457b3b1d","0671117473520f3e0b214d59ad714679599e2074","e65c8529c359d9372596072d674b90391b6ce3eb","c5dcdf2077be37b005067f6eb60ff0f418f1c0bd","62b6eb0bc1d143fee935fb15e74f26306d44cad3","dae1604ca210e4e857cfb0abf9e93e67da6f324c","55d3964303e08a18280ea8f2d7fd4f8da4782356","bd4a100df5616a79d373bfef8ed5e5b97ef7335f","896041cc44d0925a885c9e0e7869c12adffd102e","789379a85a7f0a640315b12a9c5847aeb7a51a13","54ce70dfe41898560bd1e0f25f9dcead21c21f7c","600c36d8ed6337714bddf2cbca9732ddc1c4a462","c8edcb1871cfb26115219dcb7960b65871389f86"), "Unexpected live version; no deployment performed"'
       - name: Publish production hosting only
         run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project advance-school-system-zwl-2026 --non-interactive
       - name: Verify live release and assets
