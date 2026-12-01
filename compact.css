@@ -37,3 +37,9 @@ small,.muted{font-size:11px}.eyebrow{font-size:10px}
 .bottom button,html[data-app] .bottom button{font-size:10px;min-height:32px;padding:3px 1px;gap:2px}.bottom button b{font-size:15px}
 }
 html[data-language="ur"] .icon-strip button{font-family:"Noto Naskh Arabic",Arial,sans-serif}
+
+/* Keep all scrollable content above the fixed bottom navigation, including Urdu wrapping and safe areas. */
+:root{--bottom-nav-height:0px;scroll-padding-bottom:calc(var(--bottom-nav-height) + 20px)}
+#root:has(> .bottom) > .wrap{padding-bottom:max(90px,calc(var(--bottom-nav-height) + 24px))}
+html[data-app] #root:has(> .bottom) > .wrap{padding-bottom:max(90px,calc(var(--bottom-nav-height) + 24px))}
+#root > .wrap :is(input,select,textarea,button){scroll-margin-bottom:16px}
