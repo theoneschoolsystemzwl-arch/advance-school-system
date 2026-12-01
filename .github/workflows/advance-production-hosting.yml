@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: firebase-owner-fix
+          ref: 63ca5d37711d1eab91c7baceade0e5a6d1fb5d5c
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -41,6 +41,8 @@ jobs:
           test -f hosting-public/bootstrap.js
           test -f hosting-public/app.js
           grep -q 'Registered Owner email' hosting-public/app.js
+          grep -q 'Owner Settings Dashboard' hosting-public/app.js
+          grep -q 'Permission draft saved; live access unchanged' hosting-public/app.js
           grep -q 'AdvanceUpdateReady' hosting-public/bootstrap.js
           grep -q 'release-version.json' hosting-public/install-app.js
           export RELEASE="$(git rev-parse HEAD)"
@@ -67,35 +69,6 @@ jobs:
           token_format: access_token
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
           service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
-      - name: Publish compatible owner-only storage rules
-        env:
-          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: |
-          python3 - <<'PY'
-          import json, os, urllib.request
-          from pathlib import Path
-          root='https://firebaserules.googleapis.com/v1/'
-          project='projects/advance-school-system-zwl-2026'
-          release=project+'/releases/cloud.firestore'
-          previous="rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /advanceOwnerWorkspace/tP8gZ1zpK4bXmF7b51UaO0U4utB2 {\n      function owner() { return request.auth != null && request.auth.uid == 'tP8gZ1zpK4bXmF7b51UaO0U4utB2'; }\n      function valid() { return request.resource.data.keys().hasOnly(['snapshot','revision','updatedAt']) && request.resource.data.snapshot is string && request.resource.data.snapshot.size() <= 900000 && request.resource.data.revision is int && request.resource.data.updatedAt == request.time; }\n      allow get: if owner();\n      allow create: if owner() && valid() && request.resource.data.revision == 1;\n      allow update: if owner() && valid() && request.resource.data.revision == resource.data.revision + 1;\n      allow list, delete: if false;\n    }\n  }\n}\n"
-          desired=Path('firestore-owner.rules').read_text()
-          def call(path,method='GET',body=None):
-              req=urllib.request.Request(root+path,method=method,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'},data=None if body is None else json.dumps(body).encode())
-              with urllib.request.urlopen(req,timeout=45) as r: return json.load(r)
-          active=call(release)
-          files=call(active['rulesetName'])['source']['files']
-          if len(files)!=1: raise RuntimeError('Custom multiple rule files detected; no replacement performed')
-          current=files[0]['content'].strip()
-          if current==desired.strip():
-              print('Compatible rules already active')
-          elif current==previous.strip():
-              result=call(project+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})
-              call(release+'?updateMask=rulesetName','PATCH',{'release':{'name':release,'rulesetName':result['name']}})
-              if call(release)['rulesetName']!=result['name']: raise RuntimeError('Rules publication verification failed')
-              print('Compatible owner-only rules published; prior ruleset retained')
-          else:
-              raise RuntimeError('Existing rules differ from expected previous version; no replacement performed')
-          PY
       - name: Publish production hosting only
         run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project advance-school-system-zwl-2026 --non-interactive
       - name: Verify live release and assets
@@ -110,6 +83,8 @@ jobs:
               grep -q "$RELEASE" /tmp/live-index.html &&
               curl -fsSL "$BASE/install-app.js?v=$RELEASE" -o /tmp/live-update.js &&
               cmp hosting-public/install-app.js /tmp/live-update.js; then
+                curl -fsSL "$BASE/app.js?v=$RELEASE" -o /tmp/live-owner-settings.js
+                cmp hosting-public/app.js /tmp/live-owner-settings.js
                 for img in hosting-public/school-gallery/*.jpg; do
                   curl -fsSL "$BASE/school-gallery/$(basename "$img")?v=$RELEASE" -o /tmp/live-school-photo.jpg
                   cmp "$img" /tmp/live-school-photo.jpg
