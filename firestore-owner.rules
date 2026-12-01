@@ -75,15 +75,41 @@ service cloud.firestore {
         (id.matches('ST[1-9][0-9]{0,8}') && role == 'Student') ||
         (id.matches('AC[1-9][0-9]{0,8}-[FM]') && role == 'Parent');
     }
+    function authorityDoc(id) { return /databases/$(database)/documents/advanceRoleAuthority/$(id); }
+    function canEditRoles(id) {
+      let actor = get(adminBinding()).data.id;
+      return staffManager() && actor != id && id.matches('A[1-9][0-9]{0,8}') &&
+        exists(authorityDoc(actor)) && get(authorityDoc(actor)).data.canEditRoles == true;
+    }
+    match /advanceRoleAuthority/{id} {
+      allow get: if owner() || (request.auth != null && activeMember(id));
+      allow list: if owner();
+      allow create, update: if owner() && id.matches('A[1-9][0-9]{0,8}') &&
+        request.resource.data.keys().hasOnly(['canEditRoles','updatedAt']) &&
+        request.resource.data.canEditRoles is bool && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
     match /advanceSparkAccounts/{id} {
+      function validPermissions(p) {
+        return p is map && p.keys().hasAll(['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25']) &&
+          p.keys().hasOnly(['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25']) &&
+          p.values().hasOnly(['none','read','write']);
+      }
+      function roleEdit() {
+        let a = resource.data;
+        let n = request.resource.data;
+        return canEditRoles(id) && a.role == 'Admin' && a.status != 'deleted' &&
+          n.diff(a).affectedKeys().hasOnly(['profile','updatedAt']) &&
+          n.profile.diff(a.profile).affectedKeys().hasOnly(['permissions']) &&
+          validPermissions(n.profile.permissions) && n.updatedAt == request.time;
+      }
       function validPending() {
         let n = request.resource.data;
         return n.id == id && roleMatches(id,n.role) && n.profile.id == id &&
           n.profile.role == n.role && n.status == 'pending' && n.uid == '' &&
           n.alias is string && n.expiresAt is timestamp && n.expiresAt > request.time &&
           n.expiresAt <= request.time + duration.value(20,'m') &&
-          n.updatedAt == request.time && getAfter(routeDoc(id)).data.alias == n.alias &&
-          (n.role != 'Admin' || fullPermissions(n.profile.permissions));
+          n.updatedAt == request.time && getAfter(routeDoc(id)).data.alias == n.alias;
       }
       function managerUpdate() {
         let a = resource.data;
@@ -93,7 +119,7 @@ service cloud.firestore {
           ((changed.hasOnly(['profile','updatedAt']) && n.updatedAt == request.time &&
             n.profile.diff(a.profile).affectedKeys().hasOnly(['name','photo','designation']) ) ||
            (a.uid != request.auth.uid &&
-             ((validPending() && n.role == a.role && n.alias != a.alias) ||
+             ((validPending() && n.role == a.role && n.alias != a.alias && n.profile.diff(a.profile).affectedKeys().hasOnly(['loginId'])) ||
               (changed.hasOnly(['status','updatedAt']) && n.updatedAt == request.time &&
                n.status in ['blocked','deleted']))));
       }
@@ -109,8 +135,8 @@ service cloud.firestore {
       allow get: if owner() || manageId(id) || (request.auth != null && resource.data.status == 'active' &&
         resource.data.uid == request.auth.uid && resource.data.alias == request.auth.token.email);
       allow list: if owner();
-      allow create: if (owner() && schoolId(id)) || (manageId(id) && validPending());
-      allow update: if owner() || claim() || managerUpdate();
+      allow create: if (owner() && schoolId(id)) || (manageId(id) && validPending() && (request.resource.data.role != 'Admin' || fullPermissions(request.resource.data.profile.permissions)));
+      allow update: if owner() || claim() || managerUpdate() || roleEdit();
       allow delete: if false;
     }
     match /advanceSparkRoutes/{id} {
