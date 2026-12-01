@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e08e7f95628ad99a412749fa805bf376d454b0be
+          ref: firebase-owner-fix
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -35,17 +35,48 @@ jobs:
           test -f hosting-public/bootstrap.js
           test -f hosting-public/app.js
           grep -q 'Registered Owner email' hosting-public/app.js
-          sed -i 's/firebase-owner-2/production-owner-3/g' hosting-public/index.html hosting-public/bootstrap.js
-          printf '%s\n' '{"hosting":{"site":"advance-school-system-zwl-2026","public":"hosting-public","ignore":["**/.*","**/node_modules/**"],"headers":[{"source":"**/*.js","headers":[{"key":"Cache-Control","value":"no-cache"}]},{"source":"**/*.html","headers":[{"key":"Cache-Control","value":"no-cache"}]}]}}' > firebase.json
+          grep -q 'AdvanceUpdateReady' hosting-public/bootstrap.js
+          grep -q 'release-version.json' hosting-public/install-app.js
+          export RELEASE="$(git rev-parse HEAD)"
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          p=Path('hosting-public')
+          release=os.environ['RELEASE']
+          index=p/'index.html'
+          html=index.read_text()
+          html=html.replace('</head>', '<meta name="advance-release" content="'+release+'"></head>', 1)
+          html=re.sub(r'((?:src|href)="/[^"?]+\.(?:js|css|webmanifest))(?:\?[^"]*)?"',lambda m:m[1]+'?v='+release+'"',html)
+          index.write_text(html)
+          bootstrap=p/'bootstrap.js'
+          js=bootstrap.read_text()
+          js=re.sub(r"(/(?:app|academic)\.js)(?:\?[^']*)?'",lambda m:m[1]+'?v='+release+"'",js)
+          bootstrap.write_text(js)
+          (p/'release-version.json').write_text(json.dumps({'version':release})+'\n')
+          PY
+          printf '%s\n' '{"hosting":{"site":"advance-school-system-zwl-2026","public":"hosting-public","ignore":["**/.*","**/node_modules/**"],"headers":[{"source":"**/*.js","headers":[{"key":"Cache-Control","value":"no-cache"}]},{"source":"**/*.css","headers":[{"key":"Cache-Control","value":"no-cache"}]},{"source":"**/*.html","headers":[{"key":"Cache-Control","value":"no-cache"}]},{"source":"/release-version.json","headers":[{"key":"Cache-Control","value":"no-store"}]}]}}' > firebase.json
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
           service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
       - name: Publish production hosting only
         run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project advance-school-system-zwl-2026 --non-interactive
-      - name: Verify production assets
+      - name: Verify live release and assets
         run: |
-          curl -fsSL 'https://advance-school-system-zwl-2026.web.app/index.html' -o /tmp/live-index.html
-          grep -q 'production-owner-3' /tmp/live-index.html
-          curl -fsSL 'https://advance-school-system-zwl-2026.web.app/app.js?v=production-owner-3' -o /tmp/live-app.js
-          cmp hosting-public/app.js /tmp/live-app.js
+          set -euo pipefail
+          RELEASE="$(git rev-parse HEAD)"
+          BASE="https://advance-school-system-zwl-2026.web.app"
+          for attempt in $(seq 1 12); do
+            if curl -fsSL -H 'Cache-Control: no-cache' "$BASE/release-version.json?v=$RELEASE-$attempt" -o /tmp/live-release.json &&
+              cmp hosting-public/release-version.json /tmp/live-release.json &&
+              curl -fsSL -H 'Cache-Control: no-cache' "$BASE/?release=$RELEASE-$attempt" -o /tmp/live-index.html &&
+              grep -q "$RELEASE" /tmp/live-index.html &&
+              curl -fsSL "$BASE/install-app.js?v=$RELEASE" -o /tmp/live-update.js &&
+              cmp hosting-public/install-app.js /tmp/live-update.js; then
+                echo "Live release verified: $RELEASE"
+                exit 0
+            fi
+            sleep 5
+          done
+          echo 'Hosting release verification failed'
+          exit 1
