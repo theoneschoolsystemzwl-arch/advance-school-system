@@ -367,9 +367,9 @@ jobs:
           const create=s.split('\n').find(l=>l.startsWith("if(kind==='create'){"));
           let seq=0;
           const sim={kind:'create',tab:1,editor:()=>true,v:k=>({start:'2027-01-01',end:'2027-12-31',count:'3',setup:'default'}[k]),days:()=>[1],A:{sessions:[]},confirm:()=>true,fiscal:()=>2027,monthCount:()=>12,blank:(start,end,count,setup)=>({id:++seq,start,end,count,setup,status:'Upcoming'}),applyDefaults:x=>x.defaultsApplied=true,active:()=>null,tabs:[0],selected:'',calMonth:'',academicContentOpen:false};
-          vm.runInNewContext(create,sim);
+          vm.runInNewContext('(function(){'+create+'})()',sim);
           assert.equal(sim.A.sessions.length,1);assert.equal(sim.A.sessions[0].status,'Active');assert.equal(sim.A.sessions[0].defaultsApplied,true);assert.equal(sim.tabs[0],1);
-          assert.throws(()=>vm.runInNewContext(create,sim));
+          assert.throws(()=>vm.runInNewContext('(function(){'+create+'})()',sim));
           console.log('Original day-one creation flow and four original module labels restored; current admission and permanent deletion retained.');
           JS
       - name: Validate and stage production assets
