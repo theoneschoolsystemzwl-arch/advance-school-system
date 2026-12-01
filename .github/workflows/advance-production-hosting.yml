@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 038f0089dd0d1538aff7c042fc223d000da721ad
+          ref: a5fca005700eb6b75fb27f0d51a249d2e5eaa679
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -94,6 +94,23 @@ jobs:
               with urllib.request.urlopen(req,timeout=20) as r: result=json.load(r)
               print('Existing Firebase billing enabled:', bool(result.get('billingEnabled')))
           except Exception as e: print('Billing status not accessible:',type(e).__name__,str(e))
+          PY
+      - name: Diagnose permissions for account service without changing access
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request
+          p='advance-school-system-zwl-2026'
+          wanted=['cloudfunctions.functions.create','cloudfunctions.functions.get','cloudfunctions.functions.update','firebaseauth.users.create','firebaseauth.users.update','datastore.entities.get','datastore.entities.create','firebaserules.rulesets.create','firebaserules.releases.update','serviceusage.services.enable','run.services.create','cloudbuild.builds.create']
+          url=f'https://cloudresourcemanager.googleapis.com/v1/projects/{p}:testIamPermissions'
+          req=urllib.request.Request(url,data=json.dumps({'permissions':wanted}).encode(),headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'})
+          try:
+              with urllib.request.urlopen(req,timeout=20) as r: allowed=json.load(r).get('permissions',[])
+              print('Granted:', ', '.join(allowed) or 'none')
+              print('Missing:', ', '.join(x for x in wanted if x not in allowed))
+          except Exception as e: print('Permission test failed:',str(e))
           PY
       - name: Publish production hosting only
         run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project advance-school-system-zwl-2026 --non-interactive
