@@ -17,13 +17,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2fa2eaca0f5860d4a5b6bb323ad5a7d670838950
+          ref: 038f0089dd0d1538aff7c042fc223d000da721ad
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Run isolated academic regression checks
-        run: node audit-academic.cjs
+        run: node audit-academic.cjs && node audit-employee.cjs
       - name: Validate and stage production assets
         run: |
           set -euo pipefail
@@ -42,7 +42,11 @@ jobs:
           test -f hosting-public/app.js
           grep -q 'Registered Owner email' hosting-public/app.js
           grep -q 'Owner Settings Dashboard' hosting-public/app.js
-          grep -q "'Admin','Teacher','Employee','Student','Parent','Visitor'" hosting-public/app.js
+          grep -q "'Admin','Teacher','Employee','Student','Parent','Visitor'" hosting-public/employee.js
+          grep -Fq "NAMES[16]='Employee Folder'" hosting-public/app.js
+          grep -q 'employee-directory-page' hosting-public/app.js
+          grep -q 'Profile complete:' hosting-public/employee.js
+          test -s hosting-public/profile-pdf.js
           grep -q "NAMES\[15\]='Employee Agreement'" hosting-public/app.js
           grep -q 'class="module-strip"' hosting-public/app.js
           grep -q 'visitor-entry' hosting-public/app.js
@@ -66,7 +70,7 @@ jobs:
           index.write_text(html)
           bootstrap=p/'bootstrap.js'
           js=bootstrap.read_text()
-          js=re.sub(r"(/(?:app|academic|employee|role-accounts)\.js)(?:\?[^']*)?'",lambda m:m[1]+'?v='+release+"'",js)
+          js=re.sub(r"(/(?:app|academic|employee|role-accounts|profile-pdf)\.js)(?:\?[^']*)?'",lambda m:m[1]+'?v='+release+"'",js)
           bootstrap.write_text(js)
           (p/'release-version.json').write_text(json.dumps({'version':release})+'\n')
           PY
