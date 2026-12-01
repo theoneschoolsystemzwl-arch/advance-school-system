@@ -112,3 +112,7 @@ html[data-language] .hero.smallhero .owner .avatar{width:clamp(68px,10vw,120px);
 #owner-settings .owner-banner-action button{padding:5px 12px;min-height:30px;font-size:12px;border-radius:7px;background:#e9f5ee;color:#174d43;border:1px solid #b5d9c8}
 #owner-settings button:focus-visible,#owner-settings button:active{outline:2px solid #174d43;outline-offset:1px}
 @media(max-width:700px){.sticky-tabs .navgroups{display:none!important}.sticky-tabs:has(.navgroups:only-child){display:none!important}.sticky-tabs .numbered-tabs{margin-top:6px}.family-global-search{margin-bottom:8px!important}}
+
+.module-strip{margin:8px 0 5px;padding:9px 14px;border:1px solid #c9ac6b;border-radius:10px;background:linear-gradient(110deg,#e2f3e8,#fdf3d6);color:#174d43;text-align:center;font-size:18px;font-weight:800;letter-spacing:.3px;box-shadow:0 2px 0 #d4ddcc}
+#owner-settings .owner-roles button{min-width:0;overflow-wrap:anywhere}
+#owner-settings .owner-roles{grid-template-columns:repeat(3,minmax(0,1fr))}
