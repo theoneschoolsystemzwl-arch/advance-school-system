@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2f0e534ef3e1c5a4f6c601952d37b99e7f8ae64c
+          ref: 8c7c7228146b0ead66583cc77a3b45533b549885
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -42,10 +42,12 @@ jobs:
           test -f hosting-public/app.js
           grep -q 'Registered Owner email' hosting-public/app.js
           grep -q 'Owner Settings Dashboard' hosting-public/app.js
-          grep -q 'owner-five owner-roles' hosting-public/app.js
+          grep -q "'Admin','Teacher','Employee','Student','Visitor'" hosting-public/app.js
+          grep -q "radio.name='employeeRole'" hosting-public/employee.js
+          grep -q "Employee:'E'" hosting-public/employee.js
           grep -q 'academicContentOpen' hosting-public/app.js
-          grep -q 'repeat(5,minmax(0,1fr))' hosting-public/compact.css
-          grep -q 'Permission draft saved; live access unchanged' hosting-public/app.js
+          grep -q 'AdvanceRoles.afterAgreement' hosting-public/employee.js
+          grep -q 'advanceAccounts' hosting-public/role-accounts.js
           grep -q 'AdvanceUpdateReady' hosting-public/bootstrap.js
           grep -q 'release-version.json' hosting-public/install-app.js
           export RELEASE="$(git rev-parse HEAD)"
@@ -61,7 +63,7 @@ jobs:
           index.write_text(html)
           bootstrap=p/'bootstrap.js'
           js=bootstrap.read_text()
-          js=re.sub(r"(/(?:app|academic)\.js)(?:\?[^']*)?'",lambda m:m[1]+'?v='+release+"'",js)
+          js=re.sub(r"(/(?:app|academic|employee|role-accounts)\.js)(?:\?[^']*)?'",lambda m:m[1]+'?v='+release+"'",js)
           bootstrap.write_text(js)
           (p/'release-version.json').write_text(json.dumps({'version':release})+'\n')
           PY
@@ -72,6 +74,20 @@ jobs:
           token_format: access_token
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
           service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
+      - name: Check existing billing status without changing billing
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request
+          url='https://cloudbilling.googleapis.com/v1/projects/advance-school-system-zwl-2026/billingInfo'
+          req=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']})
+          try:
+              with urllib.request.urlopen(req,timeout=20) as r: result=json.load(r)
+              print('Existing Firebase billing enabled:', bool(result.get('billingEnabled')))
+          except Exception as e: print('Billing status not accessible:',type(e).__name__,str(e))
+          PY
       - name: Publish production hosting only
         run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project advance-school-system-zwl-2026 --non-interactive
       - name: Verify live release and assets
@@ -88,6 +104,8 @@ jobs:
               cmp hosting-public/install-app.js /tmp/live-update.js; then
                 curl -fsSL "$BASE/app.js?v=$RELEASE" -o /tmp/live-owner-settings.js
                 cmp hosting-public/app.js /tmp/live-owner-settings.js
+                curl -fsSL "$BASE/employee.js?v=$RELEASE" -o /tmp/live-employee.js
+                cmp hosting-public/employee.js /tmp/live-employee.js
                 for img in hosting-public/school-gallery/*.jpg; do
                   curl -fsSL "$BASE/school-gallery/$(basename "$img")?v=$RELEASE" -o /tmp/live-school-photo.jpg
                   cmp "$img" /tmp/live-school-photo.jpg
