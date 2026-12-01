@@ -100,3 +100,15 @@ html[data-language] input[type=password],html[data-language] .password input,htm
 #news .banner .public-news-photo{display:block;width:100%;height:auto;max-height:none;aspect-ratio:1;object-fit:cover;object-position:center;border:1px solid #dbbf7c;border-radius:12px;}
 html[data-language] input[dir=auto],html[data-language] textarea[dir=auto]{text-align:start;}
 html[data-language] .hero.smallhero .owner .avatar{width:clamp(68px,10vw,120px);height:clamp(68px,10vw,120px);}
+
+/* Compact two-row owner navigation; module panels open only after selection. */
+#owner-settings.owner-compact{padding:10px 8px;margin:8px 0;border:1px solid #b7d9cd;border-radius:13px;background:linear-gradient(145deg,#fff,#eef8f3);box-shadow:0 3px 10px #164e4310}
+#owner-settings h2{font-size:clamp(15px,3.6vw,21px);margin:0 0 8px;color:#174d43;line-height:1.3}
+#owner-settings .owner-five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;direction:ltr;margin:0 0 5px}
+#owner-settings .owner-five button{width:100%;min-width:0;min-height:43px;padding:5px 2px;margin:0;border-radius:7px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;font-size:clamp(10px,2.8vw,14px);font-weight:700;color:#174d43;border:1px solid #b5d9c8;background:linear-gradient(#f8fff9,#d8f0e1);box-shadow:0 2px 0 #c2e0d1}
+#owner-settings .owner-roles button{background:linear-gradient(#fffdf3,#f9edc5);border-color:#e6d59b;box-shadow:0 2px 0 #e9dbaa}
+#owner-settings .owner-roles button:nth-child(2n){background:linear-gradient(#f9fcff,#dcecf9);border-color:#c1d7ee;box-shadow:0 2px 0 #cbdced}
+#owner-settings .owner-banner-action{margin-top:6px;display:flex;justify-content:center}
+#owner-settings .owner-banner-action button{padding:5px 12px;min-height:30px;font-size:12px;border-radius:7px;background:#e9f5ee;color:#174d43;border:1px solid #b5d9c8}
+#owner-settings button:focus-visible,#owner-settings button:active{outline:2px solid #174d43;outline-offset:1px}
+@media(max-width:700px){.sticky-tabs .navgroups{display:none!important}.sticky-tabs:has(.navgroups:only-child){display:none!important}.sticky-tabs .numbered-tabs{margin-top:6px}.family-global-search{margin-bottom:8px!important}}
