@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2483c40158a8f09e8b941364f61b2d346c9753e9
+          ref: c07a1c6357687b855d4db6bdd5ef697e124854b1
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           npm install --no-save --package-lock=false firebase@10.14.1 @firebase/rules-unit-testing@3.0.4
           printf '%s\n' '{"firestore":{"rules":"firestore-owner.rules"},"emulators":{"firestore":{"port":8080},"auth":{"port":9099},"ui":{"enabled":false}}}' > spark-emulator.json
-          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore,auth --project demo-advance-spark --config spark-emulator.json "node audit-spark.cjs && node audit-spark-auth.cjs"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore,auth --project demo-advance-spark --config spark-emulator.json "node audit-spark.cjs && node audit-spark-auth.cjs && node audit-admin-workspace.cjs"
       - name: Validate and stage production assets
         run: |
           set -euo pipefail
@@ -133,6 +133,8 @@ jobs:
           git show FETCH_HEAD:firestore-owner.rules > /tmp/previous-owner.rules
           git fetch --depth=1 origin a5fca005700eb6b75fb27f0d51a249d2e5eaa679
           git show FETCH_HEAD:firestore-owner.rules > /tmp/previous-visitor.rules
+          git fetch --depth=1 origin 2483c40158a8f09e8b941364f61b2d346c9753e9
+          git show FETCH_HEAD:firestore-owner.rules > /tmp/previous-spark.rules
           python3 - <<'PY'
           import json, os, urllib.request
           from pathlib import Path
@@ -143,7 +145,12 @@ jobs:
           visitor=Path('/tmp/previous-visitor.rules').read_text()
           desired=Path('firestore-owner.rules').read_text()
           block=desired[desired.index('    // Spark account activation:'):desired.index('    match /advanceVisitorRequests/')]
+          previous_spark=Path('/tmp/previous-spark.rules').read_text()
+          previous_block=previous_spark[previous_spark.index('    // Spark account activation:'):previous_spark.index('    match /advanceVisitorRequests/')]
+          previous_spark_owner=previous.replace('    match /advanceOwnerWorkspace/',previous_block+'    match /advanceOwnerWorkspace/',1)
           desired_owner=previous.replace('    match /advanceOwnerWorkspace/',block+'    match /advanceOwnerWorkspace/',1)
+          start=desired_owner.index('    match /advanceOwnerWorkspace/')
+          desired_owner=desired_owner[:start]+desired_owner[start:].replace('if owner()', 'if workspaceAccess()')
           assert block and 'advanceSparkAccounts' in block and desired_owner != previous
           def call(path,method='GET',body=None):
               req=urllib.request.Request(root+path,method=method,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'},data=None if body is None else json.dumps(body).encode())
@@ -155,8 +162,8 @@ jobs:
           if current in (desired.strip(),desired_owner.strip()):
               print('Spark rules already active')
           else:
-              if current==previous.strip(): new=desired_owner
-              elif current==visitor.strip(): new=desired
+              if current in (previous.strip(),previous_spark_owner.strip()): new=desired_owner
+              elif current in (visitor.strip(),previous_spark.strip()): new=desired
               else: raise RuntimeError('Existing rules differ from reviewed baseline. No changes made.')
               result=call(project+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':new}]}})
               call(release+'?updateMask=rulesetName','PATCH',{'release':{'name':release,'rulesetName':result['name']}})
