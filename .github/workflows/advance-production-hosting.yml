@@ -56,6 +56,9 @@ jobs:
           p.write_text(s)
           p=Path('bootstrap.js')
           s=p.read_text()
+          for old,new in json.loads(r'''[["async function main(){","async function main(){const splashMinimum=new Promise(resolve=>setTimeout(resolve,4000));"],["await script('/app.js?v=employee-2');","await splashMinimum;await script('/app.js?v=employee-2');"]]'''):
+              assert s.count(old)==1, old[:100]
+              s=s.replace(old,new,1)
           before="main().catch(()=>{document.getElementById('root').textContent='School application could not start. Refresh to retry.'});"
           after="main().then(()=>{const status=document.getElementById('developer-status');if(status)status.textContent='School application did not open. Tap Restart to retry.';}).catch(()=>{const status=document.getElementById('developer-status');if(status)status.textContent='School application could not start. Tap Restart to retry.';else document.getElementById('root').textContent='School application could not start. Refresh to retry.';});"
           assert s.count(before)==1
@@ -340,7 +343,7 @@ jobs:
           service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
       - name: Ensure live Firebase version is the reviewed baseline
         run: |
-          curl -fsSL -H 'Cache-Control: no-cache' 'https://advance-school-system-zwl-2026.web.app/release-version.json?v=before-session-repair' | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"] in ("6abd1beba12b4ffd72297bbcf27a1714848b49d2","896100a0b577d0da243f74898dba90f1feb1d0d3","ac066f3bcbc34bada6fbc27d208383d444a4773a","c0cf42e1116f3aaf75bdbcfba586d3d05f506f4e","c6ee571f88a2610567bd6a6ffa22e459bd6910ee","12706b7acccae48feab8c687630c01e7a205da19","4a7696d4a0be9c97c9b9d259ae026ea3924df914","761e1fcaef12dab47724b7d7049c1ccea87affcc","d397e47c9dff47ff6631141e9020ca7a8f61975d","1884f67806526a496640c7fea7c53b3a3e50bc8d","c12277cf23c0602e40513a2224ef6dceecabe97e","fea214176b7bd0df8e8eed560e15adade29b1299","68717c715cd6fab045823f73685c2bd491cf18ff"), "Unexpected live version; no deployment performed"'
+          curl -fsSL -H 'Cache-Control: no-cache' 'https://advance-school-system-zwl-2026.web.app/release-version.json?v=before-session-repair' | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"] in ("6abd1beba12b4ffd72297bbcf27a1714848b49d2","896100a0b577d0da243f74898dba90f1feb1d0d3","ac066f3bcbc34bada6fbc27d208383d444a4773a","c0cf42e1116f3aaf75bdbcfba586d3d05f506f4e","c6ee571f88a2610567bd6a6ffa22e459bd6910ee","12706b7acccae48feab8c687630c01e7a205da19","4a7696d4a0be9c97c9b9d259ae026ea3924df914","761e1fcaef12dab47724b7d7049c1ccea87affcc","d397e47c9dff47ff6631141e9020ca7a8f61975d","1884f67806526a496640c7fea7c53b3a3e50bc8d","c12277cf23c0602e40513a2224ef6dceecabe97e","fea214176b7bd0df8e8eed560e15adade29b1299","68717c715cd6fab045823f73685c2bd491cf18ff","62ddbf783380c2f2e4cb5064e3bb5fd7522fbea6"), "Unexpected live version; no deployment performed"'
       - name: Publish production hosting only
         run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project advance-school-system-zwl-2026 --non-interactive
       - name: Verify live release and assets
