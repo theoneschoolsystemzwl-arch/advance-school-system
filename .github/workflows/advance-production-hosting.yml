@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 8c7c7228146b0ead66583cc77a3b45533b549885
+          ref: 2fa2eaca0f5860d4a5b6bb323ad5a7d670838950
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -42,7 +42,10 @@ jobs:
           test -f hosting-public/app.js
           grep -q 'Registered Owner email' hosting-public/app.js
           grep -q 'Owner Settings Dashboard' hosting-public/app.js
-          grep -q "'Admin','Teacher','Employee','Student','Visitor'" hosting-public/app.js
+          grep -q "'Admin','Teacher','Employee','Student','Parent','Visitor'" hosting-public/app.js
+          grep -q "NAMES\[15\]='Employee Agreement'" hosting-public/app.js
+          grep -q 'class="module-strip"' hosting-public/app.js
+          grep -q 'visitor-entry' hosting-public/app.js
           grep -q "radio.name='employeeRole'" hosting-public/employee.js
           grep -q "Employee:'E'" hosting-public/employee.js
           grep -q 'academicContentOpen' hosting-public/app.js
