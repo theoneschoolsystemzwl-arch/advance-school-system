@@ -22,6 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Run isolated academic regression checks
+        run: node audit-academic.cjs
       - name: Validate and stage production assets
         run: |
           set -euo pipefail
