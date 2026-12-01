@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 9fe54a45a51c98f2ab5e05a275489a81200aaa27
+          ref: db16ff13c66a833b94e106ec6ccd0894d62ca2e7
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -137,6 +137,8 @@ jobs:
           git show FETCH_HEAD:firestore-owner.rules > /tmp/previous-spark.rules
           git fetch --depth=1 origin c07a1c6357687b855d4db6bdd5ef697e124854b1
           git show FETCH_HEAD:firestore-owner.rules > /tmp/previous-admin.rules
+          git fetch --depth=1 origin 9fe54a45a51c98f2ab5e05a275489a81200aaa27
+          git show FETCH_HEAD:firestore-owner.rules > /tmp/previous-staff.rules
           python3 - <<'PY'
           import json, os, urllib.request
           from pathlib import Path
@@ -151,6 +153,7 @@ jobs:
           previous_block=previous_spark[previous_spark.index('    // Spark account activation:'):previous_spark.index('    match /advanceVisitorRequests/')]
           previous_spark_owner=previous.replace('    match /advanceOwnerWorkspace/',previous_block+'    match /advanceOwnerWorkspace/',1)
           previous_admin=Path('/tmp/previous-admin.rules').read_text()
+          previous_staff=Path('/tmp/previous-staff.rules').read_text()
           admin_block=previous_admin[previous_admin.index('    // Spark account activation:'):previous_admin.index('    match /advanceVisitorRequests/')]
           previous_admin_owner=previous.replace('    match /advanceOwnerWorkspace/',admin_block+'    match /advanceOwnerWorkspace/',1)
           pstart=previous_admin_owner.index('    match /advanceOwnerWorkspace/')
@@ -169,7 +172,7 @@ jobs:
           if current == desired.strip():
               print('Spark rules already active')
           else:
-              if current in (previous.strip(),previous_spark_owner.strip(),previous_admin_owner.strip(),visitor.strip(),previous_spark.strip(),previous_admin.strip(),desired_owner.strip()): new=desired
+              if current in (previous.strip(),previous_spark_owner.strip(),previous_admin_owner.strip(),visitor.strip(),previous_spark.strip(),previous_admin.strip(),previous_staff.strip(),desired_owner.strip()): new=desired
               else: raise RuntimeError('Existing rules differ from reviewed baseline. No changes made.')
               result=call(project+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':new}]}})
               call(release+'?updateMask=rulesetName','PATCH',{'release':{'name':release,'rulesetName':result['name']}})
