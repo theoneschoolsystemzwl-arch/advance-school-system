@@ -94,3 +94,9 @@ html[data-language] input[type=password],html[data-language] .password input,htm
  html[data-language] .hero.smallhero .owner .avatar {width:68px;height:68px;}
  html[data-language] .hero .owner{padding:10px;}
 }
+
+/* School's approved public photographs */
+.public-title-portrait{display:block;width:100%;height:auto;max-height:440px;aspect-ratio:4/3;object-fit:cover;object-position:center 38%;border:2px solid #e4c577;border-radius:14px;margin-top:12px;box-shadow:0 5px 15px #0004}
+#news .banner .public-news-photo{display:block;width:100%;height:auto;max-height:none;aspect-ratio:1;object-fit:cover;object-position:center;border:1px solid #dbbf7c;border-radius:12px;}
+html[data-language] input[dir=auto],html[data-language] textarea[dir=auto]{text-align:start;}
+html[data-language] .hero.smallhero .owner .avatar{width:clamp(68px,10vw,120px);height:clamp(68px,10vw,120px);}
