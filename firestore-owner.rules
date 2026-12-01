@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /advanceOwnerWorkspace/tP8gZ1zpK4bXmF7b51UaO0U4utB2 {
+      function owner() { return request.auth != null && request.auth.uid == 'tP8gZ1zpK4bXmF7b51UaO0U4utB2'; }
+      function valid() { return request.resource.data.keys().hasOnly(['snapshot','revision','updatedAt']) && request.resource.data.snapshot is string && request.resource.data.snapshot.size() <= 900000 && request.resource.data.revision is int && request.resource.data.updatedAt == request.time; }
+      allow get: if owner();
+      allow create: if owner() && valid() && request.resource.data.revision == 1;
+      allow update: if owner() && valid() && request.resource.data.revision == resource.data.revision + 1;
+      allow list, delete: if false;
+    }
+  }
+}
