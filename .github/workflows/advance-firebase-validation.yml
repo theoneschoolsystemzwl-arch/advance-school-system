@@ -1,0 +1,41 @@
+name: Advance Firebase owner validation
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/advance-firebase-validation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7cc7b2ffe0f92f46812c8125ad8615c89102bf69
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate JavaScript and prepare public assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in *.js; do node --check "$f"; done
+          mkdir -p hosting-public
+          for f in *.html *.js *.css *.jpg *.jpeg *.png *.svg *.webp *.ico *.webmanifest; do
+            [ -f "$f" ] || continue
+            cp "$f" hosting-public/
+          done
+          test -f hosting-public/index.html
+          test -f hosting-public/bootstrap.js
+          test -f hosting-public/app.js
+          printf '%s\n' '{"hosting":{"public":"hosting-public","ignore":["**/.*","**/node_modules/**"],"headers":[{"source":"**/*.js","headers":[{"key":"Cache-Control","value":"no-cache"}]},{"source":"**/*.html","headers":[{"key":"Cache-Control","value":"no-cache"}]}]}}' > firebase.json
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
+      - name: Verify hosting authorization and deploy isolated preview
+        run: npx --yes firebase-tools@14.27.0 hosting:channel:deploy owner-login-check --expires 1d --project advance-school-system-zwl-2026 --non-interactive
