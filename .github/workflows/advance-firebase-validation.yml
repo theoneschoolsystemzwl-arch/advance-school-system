@@ -1,4 +1,4 @@
-name: Advance Firebase owner validation
+name: Advance Firebase form preview
 on:
   push:
     branches: [main]
@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
   id-token: write
+concurrency:
+  group: advance-form-preview
+  cancel-in-progress: false
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -14,28 +17,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 54929d74d1523b7b1a0e661f964e25ccec441c9f
+          ref: 3279ba8b15de7fb6bef0a5b21497926f1f98796b
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Validate JavaScript and prepare public assets
+      - name: Stage isolated forms only
         shell: bash
         run: |
           set -euo pipefail
-          for f in *.js; do node --check "$f"; done
           mkdir -p hosting-public
-          for f in *.html *.js *.css *.jpg *.jpeg *.png *.svg *.webp *.ico *.webmanifest; do
-            [ -f "$f" ] || continue
+          for f in app.js academic.js employee.js styles.css academic.css language.css admission.css compact.css language.js; do
             cp "$f" hosting-public/
           done
-          test -f hosting-public/index.html
-          test -f hosting-public/bootstrap.js
-          test -f hosting-public/app.js
-          printf '%s\n' '{"hosting":{"public":"hosting-public","ignore":["**/.*","**/node_modules/**"],"headers":[{"source":"**/*.js","headers":[{"key":"Cache-Control","value":"no-cache"}]},{"source":"**/*.html","headers":[{"key":"Cache-Control","value":"no-cache"}]}]}}' > firebase.json
+          cp form-preview/index.html form-preview/preview.js form-preview/placeholder.svg hosting-public/
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('hosting-public/app.js')
+          s=p.read_text().replace('/school-gallery/main-trio.jpg','/placeholder.svg').replace('/school-gallery/admin-original.jpg','/placeholder.svg')
+          s=s.replace("('/school-gallery/banner-'+String(i+1).padStart(2,'0')+'.jpg')","'/placeholder.svg'")
+          p.write_text(s)
+          PY
+          for f in hosting-public/*.js; do node --check "$f"; done
+          test ! -e hosting-public/bootstrap.js
+          test ! -e hosting-public/role-accounts.js
+          test ! -e hosting-public/functions
+          grep -q 'Live Firebase disabled in form preview' hosting-public/preview.js
+          printf '%s\n' '{"hosting":{"site":"advance-school-system-zwl-2026","public":"hosting-public","ignore":["**/.*","**/node_modules/**"],"headers":[{"source":"**","headers":[{"key":"Cache-Control","value":"no-store"},{"key":"X-Robots-Tag","value":"noindex"}]}]}}' > firebase.json
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
           service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
-      - name: Verify hosting authorization and deploy isolated preview
-        run: npx --yes firebase-tools@14.27.0 hosting:channel:deploy owner-login-check --expires 1d --project advance-school-system-zwl-2026 --non-interactive
+      - name: Deploy form preview to existing Firebase project, not production
+        run: npx --yes firebase-tools@14.27.0 hosting:channel:deploy forms-check --expires 1d --project advance-school-system-zwl-2026 --non-interactive
