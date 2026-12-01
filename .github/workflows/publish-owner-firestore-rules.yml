@@ -1,0 +1,69 @@
+name: Publish Advance owner Firestore rules
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-owner-firestore-rules.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: advance-firestore-rules
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
+          token_format: access_token
+          create_credentials_file: false
+      - name: Inspect, publish and verify restricted owner rules
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.error
+          project = 'advance-school-system-zwl-2026'
+          base = 'https://firebaserules.googleapis.com/v1/'
+          parent = 'projects/' + project
+          release = parent + '/releases/cloud.firestore'
+          rule = "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /advanceOwnerWorkspace/tP8gZ1zpK4bXmF7b51UaO0U4utB2 {\n      function owner() { return request.auth != null && request.auth.uid == 'tP8gZ1zpK4bXmF7b51UaO0U4utB2'; }\n      function valid() { return request.resource.data.keys().hasOnly(['snapshot','revision','updatedAt']) && request.resource.data.snapshot is string && request.resource.data.snapshot.size() <= 900000 && request.resource.data.revision is int && request.resource.data.updatedAt == request.time; }\n      allow get: if owner();\n      allow create: if owner() && valid() && request.resource.data.revision == 1;\n      allow update: if owner() && valid() && request.resource.data.revision == resource.data.revision + 1;\n      allow list, delete: if false;\n    }\n  }\n}\n"
+          def request(url, method='GET', body=None, missing=False):
+              req = urllib.request.Request(url, method=method, headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}, data=None if body is None else json.dumps(body).encode())
+              try:
+                  with urllib.request.urlopen(req, timeout=40) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as exc:
+                  if missing and exc.code == 404: return None
+                  raise RuntimeError(f'{method} {url}: HTTP {exc.code}: {exc.read().decode()[:1000]}') from None
+          db = request('https://firestore.googleapis.com/v1/'+parent+'/databases/(default)')
+          print('Verified default database:', db['name'])
+          old = request(base+release, missing=True)
+          if old:
+              current = request(base+old['rulesetName'])
+              files = current.get('source',{}).get('files',[])
+              old_rule = files[0]['content'] if len(files)==1 else ''
+              if old_rule.strip() == rule.strip():
+                  print('Already published and verified:', old['rulesetName'])
+                  raise SystemExit(0)
+              compact = re.sub(r'\s+', '', re.sub(r'//[^\n]*|/\*[\s\S]*?\*/', '', old_rule))
+              starters = {"rules_version='2';servicecloud.firestore{match/databases/{database}/documents{match/{document=**}{allowread,write:iffalse;}}}", "servicecloud.firestore{match/databases/{database}/documents{match/{document=**}{allowread,write:iffalse;}}}"}
+              if compact not in starters:
+                  raise RuntimeError('Existing custom or non-deny rules detected. No replacement performed; review existing rules before merging.')
+              print('Previous ruleset retained for rollback:', old['rulesetName'])
+          created = request(base+parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':rule}]}})
+          payload = {'name':release,'rulesetName':created['name']}
+          if old:
+              request(base+release+'?updateMask=rulesetName','PATCH',{'release':payload})
+          else:
+              request(base+parent+'/releases','POST',payload)
+          active = request(base+release)
+          if active['rulesetName'] != created['name']: raise RuntimeError('Active ruleset verification failed')
+          print('PUBLISHED AND VERIFIED:', active['rulesetName'])
+          PY
