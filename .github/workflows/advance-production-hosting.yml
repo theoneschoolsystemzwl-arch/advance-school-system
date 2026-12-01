@@ -33,6 +33,10 @@ jobs:
             [ -f "$f" ] || continue
             cp "$f" hosting-public/
           done
+          cp -R school-gallery hosting-public/school-gallery
+          test -s hosting-public/school-gallery/main-trio.jpg
+          test -s hosting-public/school-gallery/admin-original.jpg
+          for i in $(seq -w 1 10); do test -s "hosting-public/school-gallery/banner-$i.jpg"; done
           test -f hosting-public/index.html
           test -f hosting-public/bootstrap.js
           test -f hosting-public/app.js
@@ -106,7 +110,11 @@ jobs:
               grep -q "$RELEASE" /tmp/live-index.html &&
               curl -fsSL "$BASE/install-app.js?v=$RELEASE" -o /tmp/live-update.js &&
               cmp hosting-public/install-app.js /tmp/live-update.js; then
-                echo "Live release verified: $RELEASE"
+                for img in hosting-public/school-gallery/*.jpg; do
+                  curl -fsSL "$BASE/school-gallery/$(basename "$img")?v=$RELEASE" -o /tmp/live-school-photo.jpg
+                  cmp "$img" /tmp/live-school-photo.jpg
+                done
+                echo "Live release and 12 gallery assets verified: $RELEASE"
                 exit 0
             fi
             sleep 5
