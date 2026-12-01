@@ -1,0 +1,51 @@
+name: Advance production hosting
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/advance-production-hosting.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: advance-production-hosting
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e08e7f95628ad99a412749fa805bf376d454b0be
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate and stage production assets
+        run: |
+          set -euo pipefail
+          for f in *.js; do node --check "$f"; done
+          mkdir -p hosting-public
+          for f in *.html *.js *.css *.jpg *.jpeg *.png *.svg *.webp *.ico *.webmanifest; do
+            [ -f "$f" ] || continue
+            cp "$f" hosting-public/
+          done
+          test -f hosting-public/index.html
+          test -f hosting-public/bootstrap.js
+          test -f hosting-public/app.js
+          grep -q 'Registered Owner email' hosting-public/app.js
+          sed -i 's/firebase-owner-2/production-owner-3/g' hosting-public/index.html hosting-public/bootstrap.js
+          printf '%s\n' '{"hosting":{"site":"advance-school-system-zwl-2026","public":"hosting-public","ignore":["**/.*","**/node_modules/**"],"headers":[{"source":"**/*.js","headers":[{"key":"Cache-Control","value":"no-cache"}]},{"source":"**/*.html","headers":[{"key":"Cache-Control","value":"no-cache"}]}]}}' > firebase.json
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
+      - name: Publish production hosting only
+        run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project advance-school-system-zwl-2026 --non-interactive
+      - name: Verify production assets
+        run: |
+          curl -fsSL 'https://advance-school-system-zwl-2026.web.app/index.html' -o /tmp/live-index.html
+          grep -q 'production-owner-3' /tmp/live-index.html
+          curl -fsSL 'https://advance-school-system-zwl-2026.web.app/app.js?v=production-owner-3' -o /tmp/live-app.js
+          cmp hosting-public/app.js /tmp/live-app.js
