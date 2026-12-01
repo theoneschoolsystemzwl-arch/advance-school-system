@@ -4,7 +4,7 @@
 'use strict';
 const meta=document.querySelector('meta[name="advance-release"]');
 const current=meta?.content;
-if(!current)return;
+
 let next=null,busy=false,checking=false;
 const dirty=new WeakSet();
 document.addEventListener('input',e=>{const form=e.target.closest?.('form');if(form)dirty.add(form)},true);
@@ -32,7 +32,7 @@ async function check(){
  }catch{}finally{checking=false;}
 }
 button.addEventListener('click',async()=>{
- if(!next||busy)return;
+ if(busy)return;
  const dirtyForm=Array.from(document.forms).some(form=>dirty.has(form)&&form.getClientRects().length);
  if(dirtyForm||document.querySelector('dialog[open]')){msg.textContent=ur()?'پہلے کھلا فارم محفوظ یا بند کریں۔':'Save or close the open form before refreshing.';return;}
  busy=true;button.disabled=true;msg.textContent=ur()?'محفوظ شدہ ڈیٹا چیک ہو رہا ہے…':'Checking saved data…';
@@ -40,12 +40,13 @@ button.addEventListener('click',async()=>{
   if(typeof window.AdvanceUpdateReady!=='function')throw Error('Application still loading');
   await window.AdvanceUpdateReady();
   if(Array.from(document.forms).some(form=>dirty.has(form)&&form.getClientRects().length)||document.querySelector('dialog[open]'))throw Error('Open form');
-  const url=new URL(location.href);url.searchParams.set('release',next);
+  const url=new URL(location.href);url.searchParams.set('release',next||current||'latest');url.searchParams.set('_refresh',Date.now().toString());
   location.replace(url.href);
  }catch(e){msg.textContent=ur()?'ری فریش نہیں کیا گیا۔ پہلے ڈیٹا محفوظ کریں۔':'Refresh cancelled. Finish saving your data and retry.';busy=false;button.disabled=false;}
 });
 window.addEventListener('online',check);window.addEventListener('focus',check);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
-setInterval(()=>{if(!document.hidden)check()},60000);
+setInterval(()=>{if(!document.hidden)check()},15000);
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-action=restart]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();button.click()},true);
 check();
 })();
