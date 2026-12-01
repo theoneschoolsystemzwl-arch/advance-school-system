@@ -13,17 +13,28 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a5fca005700eb6b75fb27f0d51a249d2e5eaa679
+          ref: 3812ee63dda5f023a8573613c9f3275ad258f98b
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Run isolated academic regression checks
         run: node audit-academic.cjs && node audit-employee.cjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test Spark account rules on isolated Firebase emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save --package-lock=false firebase@10.14.1 @firebase/rules-unit-testing@3.0.4
+          printf '%s\n' '{"firestore":{"rules":"firestore-owner.rules"},"emulators":{"firestore":{"port":8080},"ui":{"enabled":false}}}' > spark-emulator.json
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-advance-spark --config spark-emulator.json "node audit-spark.cjs"
       - name: Validate and stage production assets
         run: |
           set -euo pipefail
@@ -54,7 +65,7 @@ jobs:
           grep -q "Employee:'E'" hosting-public/employee.js
           grep -q 'academicContentOpen' hosting-public/app.js
           grep -q 'AdvanceRoles.afterAgreement' hosting-public/employee.js
-          grep -q 'advanceAccounts' hosting-public/role-accounts.js
+          grep -q 'advanceSparkAccounts' hosting-public/role-accounts.js
           grep -q 'AdvanceUpdateReady' hosting-public/bootstrap.js
           grep -q 'release-version.json' hosting-public/install-app.js
           export RELEASE="$(git rev-parse HEAD)"
@@ -111,6 +122,46 @@ jobs:
               print('Granted:', ', '.join(allowed) or 'none')
               print('Missing:', ', '.join(x for x in wanted if x not in allowed))
           except Exception as e: print('Permission test failed:',str(e))
+          PY
+      - name: Publish verified additive Spark account rules
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin 2f0e534ef3e1c5a4f6c601952d37b99e7f8ae64c
+          git show FETCH_HEAD:firestore-owner.rules > /tmp/previous-owner.rules
+          git fetch --depth=1 origin a5fca005700eb6b75fb27f0d51a249d2e5eaa679
+          git show FETCH_HEAD:firestore-owner.rules > /tmp/previous-visitor.rules
+          python3 - <<'PY'
+          import json, os, urllib.request
+          from pathlib import Path
+          root='https://firebaserules.googleapis.com/v1/'
+          project='projects/advance-school-system-zwl-2026'
+          release=project+'/releases/cloud.firestore'
+          previous=Path('/tmp/previous-owner.rules').read_text()
+          visitor=Path('/tmp/previous-visitor.rules').read_text()
+          desired=Path('firestore-owner.rules').read_text()
+          block=desired[desired.index('    // Spark account activation:'):desired.index('    match /advanceVisitorRequests/')]
+          desired_owner=previous.replace('    match /advanceOwnerWorkspace/',block+'    match /advanceOwnerWorkspace/',1)
+          assert block and 'advanceSparkAccounts' in block and desired_owner != previous
+          def call(path,method='GET',body=None):
+              req=urllib.request.Request(root+path,method=method,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'},data=None if body is None else json.dumps(body).encode())
+              with urllib.request.urlopen(req,timeout=45) as response: return json.load(response)
+          active=call(release)
+          files=call(active['rulesetName'])['source']['files']
+          if len(files)!=1: raise RuntimeError('Unexpected live rules; no changes made')
+          current=files[0]['content'].strip()
+          if current in (desired.strip(),desired_owner.strip()):
+              print('Spark rules already active')
+          else:
+              if current==previous.strip(): new=desired_owner
+              elif current==visitor.strip(): new=desired
+              else: raise RuntimeError('Existing rules differ from reviewed baseline. No changes made.')
+              result=call(project+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':new}]}})
+              call(release+'?updateMask=rulesetName','PATCH',{'release':{'name':release,'rulesetName':result['name']}})
+              if call(release)['rulesetName']!=result['name']: raise RuntimeError('Rules publication verification failed')
+              print('Verified additive Spark account rules published; existing Owner rules preserved; prior ruleset retained.')
           PY
       - name: Publish production hosting only
         run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project advance-school-system-zwl-2026 --non-interactive
