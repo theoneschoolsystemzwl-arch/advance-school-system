@@ -71,3 +71,26 @@ html[data-language="ur"] .icon-strip button{font-family:"Noto Naskh Arabic",Aria
  html:not([data-app]) .numbered-tabs button.active,html:not([data-app]) .ac-subnav button.active{background:linear-gradient(#367e68,#174d43);color:white;border-color:#174d43;box-shadow:0 3px 0 #10382f;}
  @media(prefers-reduced-motion:reduce){html:not([data-app]) .navgroups button{transition:none;transform:none!important}}
 }
+
+
+/* Fixed-position bilingual header and enlarged portrait. */
+html[data-language] .hero {direction:ltr;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:14px;}
+html[data-language] .hero > div:first-child {min-width:0;text-align:left;}
+html[data-language] .hero .owner {direction:ltr;display:flex;align-items:center;gap:12px;min-width:0;text-align:left;border:1px solid #e7c77e;border-radius:15px;background:#ffffff12;padding:12px;}
+html[data-language] .hero .owner > div:last-child {min-width:0;overflow-wrap:anywhere;text-align:left;}
+html[data-language] .hero .owner .avatar {width:clamp(88px,12vw,156px);height:clamp(88px,12vw,156px);flex:0 0 auto;object-fit:cover;border:3px solid #e7c77e;box-shadow:0 5px 12px #0005;}
+html[data-language] .hero h1,html[data-language] .hero .owner strong {color:#ffe4a0;text-shadow:0 1px #a87524,0 2px #865b1e,0 3px #61431b,0 5px 9px #0006;font-weight:800;overflow-wrap:anywhere;}
+html[data-language] .hero h1 {font-size:clamp(24px,4vw,48px);line-height:1.35;}
+html[data-language] .hero .owner strong {font-size:clamp(18px,2.5vw,32px);display:block;line-height:1.35;}
+html[data-language] .hero .owner small {font-size:clamp(12px,1.4vw,16px);line-height:1.5;display:block;}
+html[data-language] .hero .owner small[dir=ltr]{unicode-bidi:isolate;}
+html[data-language] .top,html[data-language] .top .actions {direction:ltr;}
+html[data-language] .top .actions{margin-left:auto;margin-right:0;}
+html[data-language] .password {direction:ltr;}
+html[data-language] input[type=password],html[data-language] .password input,html[data-language] input[type=email],html[data-language] input[type=tel],html[data-language] input[type=number],html[data-language] input[type=date],html[data-language] input[type=time],html[data-language] input[name=id],html[data-language] input[name=account],html[data-language] input[name^=st_],html[data-language] input[name^=roll_],html[data-language] input[name^=bform_],html[data-language] input[name$=_cnic],html[data-language] input[name=code],html[data-language] input[name$=password]{direction:ltr!important;text-align:left!important;font-family:Arial,sans-serif!important;unicode-bidi:isolate;}
+@media(max-width:700px){
+ html[data-language] .hero {grid-template-columns:minmax(0,1fr);gap:10px;}
+ html[data-language] .hero .owner .avatar {width:88px;height:88px;}
+ html[data-language] .hero.smallhero .owner .avatar {width:68px;height:68px;}
+ html[data-language] .hero .owner{padding:10px;}
+}
