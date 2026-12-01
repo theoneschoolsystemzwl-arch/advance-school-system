@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d3019357be0998a20c87bb39f345536898bd1fd3
+          ref: 436d7d6ae4712a6247cc66edfaf8ceafdc2492ae
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -33,8 +33,8 @@ jobs:
         run: |
           set -euo pipefail
           npm install --no-save --package-lock=false firebase@10.14.1 @firebase/rules-unit-testing@3.0.4
-          printf '%s\n' '{"firestore":{"rules":"firestore-owner.rules"},"emulators":{"firestore":{"port":8080},"ui":{"enabled":false}}}' > spark-emulator.json
-          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-advance-spark --config spark-emulator.json "node audit-spark.cjs"
+          printf '%s\n' '{"firestore":{"rules":"firestore-owner.rules"},"emulators":{"firestore":{"port":8080},"auth":{"port":9099},"ui":{"enabled":false}}}' > spark-emulator.json
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore,auth --project demo-advance-spark --config spark-emulator.json "node audit-spark.cjs && node audit-spark-auth.cjs"
       - name: Validate and stage production assets
         run: |
           set -euo pipefail
@@ -181,6 +181,8 @@ jobs:
                 cmp hosting-public/app.js /tmp/live-owner-settings.js
                 curl -fsSL "$BASE/employee.js?v=$RELEASE" -o /tmp/live-employee.js
                 cmp hosting-public/employee.js /tmp/live-employee.js
+                curl -fsSL "$BASE/role-accounts.js?v=$RELEASE" -o /tmp/live-role-accounts.js
+                cmp hosting-public/role-accounts.js /tmp/live-role-accounts.js
                 for img in hosting-public/school-gallery/*.jpg; do
                   curl -fsSL "$BASE/school-gallery/$(basename "$img")?v=$RELEASE" -o /tmp/live-school-photo.jpg
                   cmp "$img" /tmp/live-school-photo.jpg
