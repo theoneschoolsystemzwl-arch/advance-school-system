@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 63ca5d37711d1eab91c7baceade0e5a6d1fb5d5c
+          ref: 2f0e534ef3e1c5a4f6c601952d37b99e7f8ae64c
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -42,6 +42,9 @@ jobs:
           test -f hosting-public/app.js
           grep -q 'Registered Owner email' hosting-public/app.js
           grep -q 'Owner Settings Dashboard' hosting-public/app.js
+          grep -q 'owner-five owner-roles' hosting-public/app.js
+          grep -q 'academicContentOpen' hosting-public/app.js
+          grep -q 'repeat(5,minmax(0,1fr))' hosting-public/compact.css
           grep -q 'Permission draft saved; live access unchanged' hosting-public/app.js
           grep -q 'AdvanceUpdateReady' hosting-public/bootstrap.js
           grep -q 'release-version.json' hosting-public/install-app.js
