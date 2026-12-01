@@ -57,7 +57,48 @@ jobs:
           grep -q 'advanceSparkAccounts' hosting-public/role-accounts.js
           grep -q 'AdvanceUpdateReady' hosting-public/bootstrap.js
           grep -q 'release-version.json' hosting-public/install-app.js
-          export RELEASE="$(git rev-parse HEAD)"
+          cat >> hosting-public/compact.css <<'ADVANCE_3D_CSS'
+          /* advance-3d-glow-v1: styling only; preserve dimensions, scroll, RTL and functionality */
+          @media screen {
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button,html body [role=tab] {
+           --face:#d9f2e5;--edge:#8cbca4;--glow:#4cb994;
+           background:linear-gradient(145deg,#fff,var(--face))!important;color:#183b36!important;
+           border:1px solid var(--edge)!important;border-radius:10px!important;
+           box-shadow:inset 0 1px 0 #fff,0 2px 0 var(--edge),0 4px 9px #193f4529!important;
+           transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease!important;
+          }
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:nth-child(6n+2){--face:#e0ecff;--edge:#a2b9e9;--glow:#6498e8}
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:nth-child(6n+3){--face:#fff0c8;--edge:#d9ba68;--glow:#e9b83c}
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:nth-child(6n+4){--face:#f0e5ff;--edge:#c0a5e3;--glow:#ae85ee}
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:nth-child(6n+5){--face:#ffe5ed;--edge:#e0a4b9;--glow:#e57da5}
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:nth-child(6n){--face:#dff5fb;--edge:#8dc4d4;--glow:#52b9d8}
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:is(.active,.selected,.primary,[aria-selected=true],[aria-current=page]),html body [role=tab][aria-selected=true]{
+           background:linear-gradient(140deg,#228d76,#174d43)!important;color:#fff!important;border-color:#e3c16c!important;
+           box-shadow:inset 0 1px 0 #ffffff80,0 2px 0 #103d34,0 0 10px #36c8a578!important;
+          }
+          html body :is(.panel,.banner,.ad-block,.smallhero,.owner,.stat-card,.dashboard-card,.metric-card,.feature-card){
+           border-radius:12px!important;box-shadow:inset 0 1px 0 #ffffff80,0 3px 0 #8eaaae35,0 6px 16px #25494d24!important;
+           transition:box-shadow .18s ease,transform .18s ease!important;
+          }
+          html body :is(.hero,.smallhero){box-shadow:inset 0 1px 0 #ffffff65,0 3px 0 #244c4260,0 9px 19px #244c4233!important}
+          html body .banner:not(.filled){background-image:linear-gradient(145deg,#ffffff90,#e0f2ed90)!important}
+          html body button:not(:disabled){transition:transform .16s ease,box-shadow .16s ease!important}
+          html body button:is(.primary,.gold,.danger):not(:disabled){box-shadow:inset 0 1px 0 #ffffff70,0 2px 0 #30484250,0 5px 10px #30484225!important}
+          @media(hover:hover) and (pointer:fine){
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:not(:disabled):hover,html body [role=tab]:not(:disabled):hover,html body :is(.banner,.feature-card,.dashboard-card):hover{
+           transform:translateY(-2px)!important;
+           box-shadow:inset 0 1px 0 #ffffffb0,0 4px 0 #31596235,0 7px 13px #25494d35,0 0 12px var(--glow,#58c8b0)!important;
+          }
+          }
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:not(:disabled):active,html body [role=tab]:not(:disabled):active,html body button:is(.primary,.gold,.danger):not(:disabled):active{
+           transform:translateY(1px)!important;box-shadow:inset 0 2px 4px #274e4938,0 0 8px var(--glow,#58c8b0)!important;
+          }
+          html body button:focus-visible{outline:2px solid #c49e43!important;outline-offset:2px!important}
+          @media(prefers-reduced-motion:reduce){html body :is(button,.banner,.panel,.feature-card,.dashboard-card){transition:none!important;transform:none!important}}
+          }
+          ADVANCE_3D_CSS
+          grep -q 'advance-3d-glow-v1' hosting-public/compact.css
+          export RELEASE="$GITHUB_SHA"
           python3 - <<'PY'
           import json, os, re
           from pathlib import Path
@@ -89,7 +130,7 @@ jobs:
       - name: Verify live release and assets
         run: |
           set -euo pipefail
-          RELEASE="$(git rev-parse HEAD)"
+          RELEASE="$GITHUB_SHA"
           BASE="https://advance-school-system-zwl-2026.web.app"
           for attempt in $(seq 1 12); do
             if curl -fsSL -H 'Cache-Control: no-cache' "$BASE/release-version.json?v=$RELEASE-$attempt" -o /tmp/live-release.json &&
@@ -98,6 +139,8 @@ jobs:
               grep -q "$RELEASE" /tmp/live-index.html &&
               curl -fsSL "$BASE/install-app.js?v=$RELEASE" -o /tmp/live-update.js &&
               cmp hosting-public/install-app.js /tmp/live-update.js; then
+                curl -fsSL "$BASE/compact.css?v=$RELEASE" -o /tmp/live-3d.css
+                cmp hosting-public/compact.css /tmp/live-3d.css
                 curl -fsSL "$BASE/app.js?v=$RELEASE" -o /tmp/live-owner-settings.js
                 cmp hosting-public/app.js /tmp/live-owner-settings.js
                 curl -fsSL "$BASE/academic.js?v=$RELEASE" -o /tmp/live-academic.js
