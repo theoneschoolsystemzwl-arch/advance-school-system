@@ -2,24 +2,24 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function owner() { return request.auth != null && request.auth.uid == 'tP8gZ1zpK4bXmF7b51UaO0U4utB2'; }
-    // Admin identities never grant access to the Owner workspace.
-    match /advanceAdminAccounts/{uid} {
-      function validAdmin() {
+    match /advanceVisitorRequests/{id} {
+      function validRequest() {
         let d = request.resource.data;
-        return d.keys().hasAll(['name','email','role','status','createdAt','updatedAt']) &&
-          d.keys().hasOnly(['name','email','role','status','createdAt','updatedAt']) &&
-          d.name is string && d.name.size() > 0 && d.name.size() <= 100 &&
-          d.email is string && d.email.size() <= 254 &&
-          d.role == 'Admin' && d.status in ['active','blocked'] &&
-          d.createdAt is timestamp && d.updatedAt == request.time;
+        return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous' &&
+          id == request.auth.uid + '-' + d.type &&
+          d.keys().hasAll(['type','name','email','phone','details','cv','createdAt']) &&
+          d.keys().hasOnly(['type','name','email','phone','details','cv','createdAt']) &&
+          d.type in ['Teacher','Admission'] && d.name is string && d.name.size() > 0 && d.name.size() <= 250 &&
+          d.email is string && d.email.size() > 0 && d.email.size() <= 250 &&
+          d.phone is string && d.phone.size() > 0 && d.phone.size() <= 250 &&
+          d.details is string && d.details.size() > 0 && d.details.size() <= 3000 &&
+          d.cv is string && d.cv.size() <= 466668 &&
+          ((d.type == 'Teacher' && d.cv.size() > 0) || (d.type == 'Admission' && d.cv == '')) &&
+          d.createdAt == request.time;
       }
-      allow get: if owner() || (request.auth != null && request.auth.uid == uid && resource.data.status == 'active');
-      allow list: if owner();
-      allow create: if owner() && uid != request.auth.uid && validAdmin() &&
-        request.resource.data.status == 'active' && request.resource.data.createdAt == request.time;
-      allow update: if owner() && validAdmin() &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt']);
-      allow delete: if false;
+      allow create: if validRequest();
+      allow get, list: if owner();
+      allow update, delete: if false;
     }
     match /advanceOwnerWorkspace/tP8gZ1zpK4bXmF7b51UaO0U4utB2 {
       function valid() {
