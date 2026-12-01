@@ -2,6 +2,42 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function owner() { return request.auth != null && request.auth.uid == 'tP8gZ1zpK4bXmF7b51UaO0U4utB2'; }
+
+    // Spark account activation: the randomly derived alias is private until claimed.
+    function schoolId(id) { return id.matches('([ATE]|ST)[1-9][0-9]{0,8}|AC[1-9][0-9]{0,8}-[FM]'); }
+    function roleDoc(id) { return /databases/$(database)/documents/advanceSparkAccounts/$(id); }
+    function routeDoc(id) { return /databases/$(database)/documents/advanceSparkRoutes/$(id); }
+    function activeMember(id) {
+      let a = get(roleDoc(id)).data;
+      return request.auth != null && a.status == 'active' && a.uid == request.auth.uid &&
+        a.alias == request.auth.token.email;
+    }
+    match /advanceSparkAccounts/{id} {
+      function claim() {
+        let a = resource.data;
+        let n = request.resource.data;
+        return schoolId(id) && request.auth != null && request.auth.token.firebase.sign_in_provider == 'password' &&
+          a.status == 'pending' && a.expiresAt > request.time && a.alias == request.auth.token.email &&
+          n.status == 'active' && n.uid == request.auth.uid && n.activatedAt == request.time &&
+          n.diff(a).affectedKeys().hasOnly(['status','uid','activatedAt']) &&
+          getAfter(routeDoc(id)).data.alias == a.alias;
+      }
+      allow get: if owner() || (request.auth != null && resource.data.status == 'active' &&
+        resource.data.uid == request.auth.uid && resource.data.alias == request.auth.token.email);
+      allow list: if owner();
+      allow create: if owner() && schoolId(id);
+      allow update: if owner() || claim();
+      allow delete: if false;
+    }
+    match /advanceSparkRoutes/{id} {
+      allow get: if owner() || (schoolId(id) && get(roleDoc(id)).data.status == 'active' &&
+        resource.data.alias == get(roleDoc(id)).data.alias);
+      allow list: if false;
+      allow create, update: if owner() && schoolId(id) && request.resource.data.keys().hasOnly(['alias']) &&
+        request.resource.data.alias is string;
+      allow delete: if false;
+    }
+
     match /advanceVisitorRequests/{id} {
       function validRequest() {
         let d = request.resource.data;
