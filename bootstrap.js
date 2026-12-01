@@ -25,7 +25,7 @@ async function main(){if(sessionStorage.getItem('advance-cloud-owner-v1')==='1')
 window.__advanceBoot={mode,initial,persist,flush,cloud:!!cloud,logout:window.AdvanceFirebase.logout};
 window.AdvanceUpdateReady=async()=>{await flush();if(pending||failed)throw Error('Save pending or failed');};
 window.addEventListener('beforeunload',e=>{if(mode==='owner'&&(pending||failed)){e.preventDefault();e.returnValue=''}});
-await script('/app.js?v=firebase-owner-2');await script('/academic.js?v=compact-3');
+await script('/app.js?v=firebase-owner-2');await script('/academic.js?v=firebase-session-recovery-1');
 }
 main().catch(()=>{document.getElementById('root').textContent='School application could not start. Refresh to retry.'});
 })();
