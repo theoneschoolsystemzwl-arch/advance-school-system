@@ -17,13 +17,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3812ee63dda5f023a8573613c9f3275ad258f98b
+          ref: 60c883158c860b4ce8bdc7a85442f81da29ff7cc
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Run isolated academic regression checks
-        run: node audit-academic.cjs && node audit-employee.cjs
+        run: node audit-academic.cjs && node audit-employee.cjs && node audit-login-format.cjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
