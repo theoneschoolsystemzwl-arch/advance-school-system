@@ -66,7 +66,37 @@ service cloud.firestore {
       allow list, delete: if false;
     }
 
+    function staffManager() { return request.auth != null && exists(adminBinding()) && delegatedAdmin(); }
+    function manageId(id) { return schoolId(id) && staffManager(); }
+    function roleMatches(id, role) {
+      return (id.matches('A[1-9][0-9]{0,8}') && role == 'Admin') ||
+        (id.matches('T[1-9][0-9]{0,8}') && role == 'Teacher') ||
+        (id.matches('E[1-9][0-9]{0,8}') && role == 'Employee') ||
+        (id.matches('ST[1-9][0-9]{0,8}') && role == 'Student') ||
+        (id.matches('AC[1-9][0-9]{0,8}-[FM]') && role == 'Parent');
+    }
     match /advanceSparkAccounts/{id} {
+      function validPending() {
+        let n = request.resource.data;
+        return n.id == id && roleMatches(id,n.role) && n.profile.id == id &&
+          n.profile.role == n.role && n.status == 'pending' && n.uid == '' &&
+          n.alias is string && n.expiresAt is timestamp && n.expiresAt > request.time &&
+          n.expiresAt <= request.time + duration.value(20,'m') &&
+          n.updatedAt == request.time && getAfter(routeDoc(id)).data.alias == n.alias &&
+          (n.role != 'Admin' || fullPermissions(n.profile.permissions));
+      }
+      function managerUpdate() {
+        let a = resource.data;
+        let n = request.resource.data;
+        let changed = n.diff(a).affectedKeys();
+        return manageId(id) && a.status != 'deleted' &&
+          ((changed.hasOnly(['profile','updatedAt']) && n.updatedAt == request.time &&
+            n.profile.diff(a.profile).affectedKeys().hasOnly(['name','photo','designation']) ) ||
+           (a.uid != request.auth.uid &&
+             ((validPending() && n.role == a.role && n.alias != a.alias) ||
+              (changed.hasOnly(['status','updatedAt']) && n.updatedAt == request.time &&
+               n.status in ['blocked','deleted']))));
+      }
       function claim() {
         let a = resource.data;
         let n = request.resource.data;
@@ -76,19 +106,21 @@ service cloud.firestore {
           n.diff(a).affectedKeys().hasOnly(['status','uid','activatedAt']) &&
           getAfter(routeDoc(id)).data.alias == a.alias;
       }
-      allow get: if owner() || (request.auth != null && resource.data.status == 'active' &&
+      allow get: if owner() || manageId(id) || (request.auth != null && resource.data.status == 'active' &&
         resource.data.uid == request.auth.uid && resource.data.alias == request.auth.token.email);
       allow list: if owner();
-      allow create: if owner() && schoolId(id);
-      allow update: if owner() || claim();
+      allow create: if (owner() && schoolId(id)) || (manageId(id) && validPending());
+      allow update: if owner() || claim() || managerUpdate();
       allow delete: if false;
     }
     match /advanceSparkRoutes/{id} {
-      allow get: if owner() || (schoolId(id) && get(roleDoc(id)).data.status == 'active' &&
+      allow get: if owner() || manageId(id) || (schoolId(id) && get(roleDoc(id)).data.status == 'active' &&
         resource.data.alias == get(roleDoc(id)).data.alias);
       allow list: if false;
-      allow create, update: if owner() && schoolId(id) && request.resource.data.keys().hasOnly(['alias']) &&
-        request.resource.data.alias is string;
+      allow create, update: if schoolId(id) && request.resource.data.keys().hasOnly(['alias']) &&
+        request.resource.data.alias is string && (owner() || (manageId(id) &&
+        getAfter(roleDoc(id)).data.status == 'pending' && getAfter(roleDoc(id)).data.alias == request.resource.data.alias &&
+        (!exists(roleDoc(id)) || (get(roleDoc(id)).data.uid != request.auth.uid && get(roleDoc(id)).data.status != 'deleted'))));
       allow delete: if false;
     }
 
@@ -108,7 +140,7 @@ service cloud.firestore {
           d.createdAt == request.time;
       }
       allow create: if validRequest();
-      allow get, list: if owner();
+      allow get, list: if workspaceAccess();
       allow update, delete: if false;
     }
     match /advanceOwnerWorkspace/tP8gZ1zpK4bXmF7b51UaO0U4utB2 {
