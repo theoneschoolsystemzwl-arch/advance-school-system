@@ -1623,11 +1623,11 @@ jobs:
           grep -q 'Registered Owner email' hosting-public/app.js
           grep -q 'Owner Settings Dashboard' hosting-public/app.js
           grep -q "'Admin','Teacher','Employee','Student','Parent','Visitor'" hosting-public/employee.js
-          grep -Fq "NAMES[16]='Employee Folder'" hosting-public/app.js
+          grep -Fq "NAMES[16]='Admin';NAMES[17]='Teacher';NAMES[18]='Employee';NAMES[19]='Visitor'" hosting-public/app.js
           grep -q 'employee-directory-page' hosting-public/app.js
           grep -q 'Profile complete:' hosting-public/employee.js
           test -s hosting-public/profile-pdf.js
-          grep -q "NAMES\[15\]='Employee Agreement'" hosting-public/app.js
+          grep -Fq "NAMES[15]='Add Employee'" hosting-public/app.js
           grep -q 'class="module-strip"' hosting-public/app.js
           grep -q 'visitor-entry' hosting-public/app.js
           grep -q "radio.name='employeeRole'" hosting-public/employee.js
