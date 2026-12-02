@@ -69,3 +69,12 @@ p.write_text(s.replace(old,new,1))
 p=Path('academic.css')
 p.write_text(p.read_text()+json.loads(r'''"\n/* Shared active session header above each of the five main module titles. */\nhtml body .sticky-tabs button.advance-active-session-card[data-wizard-session-open]{display:block!important;box-sizing:border-box!important;width:100%!important;min-height:0!important;height:auto!important;margin:3px 0 8px!important;padding:6px 12px!important;text-align:start!important;background:linear-gradient(135deg,#064e3b,#08765b)!important;color:#fff!important;border:2px solid #c9a044!important;border-radius:13px!important;box-shadow:0 3px 0 #ad832c!important;white-space:normal!important;line-height:1.15!important;opacity:1!important}\nhtml body .sticky-tabs button.advance-active-session-card[data-wizard-session-open] strong:first-of-type{color:#e1ffce!important;font-size:12px!important;text-shadow:none!important;opacity:1!important}\nhtml body .sticky-tabs button.advance-active-session-card[data-wizard-session-open] strong:last-of-type{color:#ffe08a!important;font-size:25px!important;line-height:1.1!important;text-shadow:none!important;filter:none!important;opacity:1!important;margin:2px 0!important}\nhtml body .sticky-tabs button.advance-active-session-card[data-wizard-session-open] small{color:#fff!important;font-size:11px!important;line-height:1.15!important;text-shadow:none!important;opacity:1!important}\nhtml body .sticky-tabs button.advance-active-session-card[data-wizard-session-open] span{width:10px!important;height:10px!important;box-shadow:0 0 5px #8aff79!important}\n"'''))
 for f in ['app.js','academic.js']: subprocess.run(['node','--check',f],check=True)
+
+# Admission only: place family search below the shared session card and module title.
+p=Path('app.js')
+s=p.read_text()
+for old,new in json.loads(r'''[["(owner()&&globalFamilySearch&&(group===0||group===1)?globalFamilySearch():'')","(owner()&&globalFamilySearch&&group===0?globalFamilySearch():'')"],["'+esc(GROUPS[group])+'</h2><div class=\"subnav numbered-tabs\">'","'+esc(GROUPS[group])+'</h2>'+(owner()&&globalFamilySearch&&group===1?globalFamilySearch():'')+'<div class=\"subnav numbered-tabs\">'"]]'''):
+    assert s.count(old)==1, old[:150]
+    s=s.replace(old,new,1)
+p.write_text(s)
+subprocess.run(['node','--check',str(p)],check=True)
