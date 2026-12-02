@@ -63,7 +63,7 @@ for old,new in json.loads(r'''[["return (active()?wizardActiveCard(active()):'')
 p.write_text(s)
 p=Path('app.js')
 s=p.read_text()
-old,new=json.loads(r'''["(group>=0?'<h2 class=\"module-strip\">'","(group>=0?(window.AdvanceActiveSessionCard?window.AdvanceActiveSessionCard():'')+'<h2 class=\"module-strip\">'"]''')
+old,new=json.loads(r'''["<h2 class=\"module-strip\">","'+(window.AdvanceActiveSessionCard?window.AdvanceActiveSessionCard():'')+'<h2 class=\"module-strip\">"]''')
 assert s.count(old)==1, old
 p.write_text(s.replace(old,new,1))
 p=Path('academic.css')
