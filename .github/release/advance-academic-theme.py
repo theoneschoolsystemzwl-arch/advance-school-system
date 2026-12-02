@@ -19,3 +19,18 @@ for old,new in json.loads(r'''[["return '<div class=\"advance-academic-nav\">'+n
     s=s.replace(old,new,1)
 p.write_text(s)
 subprocess.run(['node','--check',str(p)],check=True)
+
+# Fix active session contrast and compact height in the main Settings navigation.
+p=Path('academic.js')
+s=p.read_text()
+a=s.index('function wizardActiveCard(s){')
+b=s.index('\n}',a)+2
+card=s[a:b]
+old='data-wizard-session-open data-id='
+assert card.count(old)==1
+card=card.replace(old,'class="advance-active-session-card" '+old,1)
+s=s[:a]+card+s[b:]
+p.write_text(s)
+p=Path('academic.css')
+p.write_text(p.read_text()+json.loads(r'''"\n/* Active session: keep contrast despite the generic settings button theme. */\nhtml body .subnav.numbered-tabs button.advance-active-session-card[data-wizard-session-open]{display:block!important;width:100%!important;min-height:0!important;margin:4px 0 10px!important;padding:10px 14px!important;text-align:start!important;background:linear-gradient(135deg,#064e3b,#08765b)!important;color:#fff!important;border:2px solid #c9a044!important;border-radius:13px!important;box-shadow:0 3px 0 #ad832c!important;white-space:normal!important;line-height:1.25!important}\nhtml body .subnav.numbered-tabs button.advance-active-session-card[data-wizard-session-open] strong:first-of-type{color:#e1ffce!important;font-size:13px!important;text-shadow:none!important;opacity:1!important}\nhtml body .subnav.numbered-tabs button.advance-active-session-card[data-wizard-session-open] strong:last-of-type{color:#ffe08a!important;font-size:30px!important;line-height:1.1!important;text-shadow:none!important;filter:none!important;opacity:1!important;margin:3px 0!important}\nhtml body .subnav.numbered-tabs button.advance-active-session-card[data-wizard-session-open] small{color:#fff!important;font-size:12px!important;text-shadow:none!important;opacity:1!important}\nhtml body .subnav.numbered-tabs button.advance-active-session-card[data-wizard-session-open] span{box-shadow:0 0 5px #8aff79!important}\n"'''))
+subprocess.run(['node','--check','academic.js'],check=True)
