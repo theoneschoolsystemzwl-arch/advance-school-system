@@ -24,3 +24,11 @@ p.write_text(p.read_text()+'\n'+"\n.ta-page{min-width:0}.ta-tabs{display:flex;ga
 PY
 node --check app.js
 node --check academic.js
+
+cat >> academic.css <<'ATTENDANCE_LARGE_TABS_CSS'
+
+/* Large, clear primary Attendance tabs; no changes to attendance logic. */
+html body .ta-page>.ta-main{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;margin:0 0 12px!important;width:100%!important}
+html body .ta-page>.ta-main>button{display:flex!important;align-items:center!important;justify-content:center!important;min-height:76px!important;min-width:0!important;padding:12px 6px!important;border:2px solid #c39a35!important;border-radius:13px!important;font-size:clamp(15px,4.3vw,21px)!important;font-weight:900!important;line-height:1.15!important;white-space:normal!important;text-align:center!important;background:linear-gradient(145deg,#fff7d5,#e6f2e4)!important;color:#174b3a!important;box-shadow:0 3px 0 #b68e31!important}
+html body .ta-page>.ta-main>button.primary{background:linear-gradient(145deg,#087d5c,#005344)!important;color:#fff!important;border-color:#e7c76e!important}
+ATTENDANCE_LARGE_TABS_CSS
