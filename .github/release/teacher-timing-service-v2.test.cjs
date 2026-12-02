@@ -1,0 +1,31 @@
+'use strict';
+async function testTiming(createTimingService,policy){
+ const clone=v=>JSON.parse(JSON.stringify(v)),store=new Map();let seq=0,n=0;
+ const db={collection:c=>({doc:(id='audit-'+(++seq))=>({path:c+'/'+id})}),runTransaction:async f=>{const writes=[];const tx={get:async r=>({exists:store.has(r.path),data:()=>clone(store.get(r.path))}),set:(r,v)=>writes.push([r.path,clone(v)]),create:(r,v)=>writes.push([r.path,clone(v)])};const out=await f(tx);for(const [k,v] of writes)store.set(k,v);return out}};
+ const auth={verifyIdToken:async t=>{if(t!=='teacher')throw Error('Bad token');return {uid:'t-uid',email:'t@test.invalid'}}};
+ const day={schoolOpen:'08:00',assemblyTime:'08:30',schoolOff:'14:00',schoolClose:'15:00'};
+ const times={winter:{regular:day,friday:day},summer:{regular:day,friday:day}};
+ const key='advanceOwnerWorkspace/owner';
+ const original={academic:{activeId:'s1',sessions:[{id:'s1',name:'2026',status:'Active',end:'2026-12-31',wizardSettings:{step5:{schoolTimings:times}}}]},privateMarker:'preserve'};
+ store.set(key,{snapshot:JSON.stringify(original),revision:1});
+ store.set('advanceSparkAccounts/T1',{id:'T1',role:'Teacher',status:'active',uid:'t-uid',alias:'t@test.invalid'});
+ const grant=mode=>store.set('advancePermissionGrantsV2/T1',{id:'T1',role:'Teacher',permissions:{...policy.defaults('Teacher'),'settings.school-timing':mode}});
+ const svc=createTimingService({db,auth,ownerUid:'owner',serverTimestamp:()=>123,today:()=> '2026-12-03'});
+ const ok=x=>{if(!x)throw Error('Failed check '+n);n++};const deny=async f=>{let failed=false;try{await f()}catch{failed=true}ok(failed)};
+ const params={accountId:'T1',sessionId:'s1',expectedRevision:1,schoolTimings:clone(times)};
+ await deny(()=>svc.read('teacher',{accountId:'T1'}));
+ grant('read');const view=await svc.read('teacher',{accountId:'T1'});ok(!view.canWrite);ok(!('snapshot' in view)&&!('privateMarker' in view));await deny(()=>svc.write('teacher',params));
+ await deny(()=>svc.read('teacher',{accountId:'T2'}));await deny(()=>svc.read('invalid',{accountId:'T1'}));
+ grant('write');ok((await svc.read('teacher',{accountId:'T1'})).canWrite);
+ const invalid=clone(params);invalid.schoolTimings.winter.regular.schoolClose='07:00';await deny(()=>svc.write('teacher',invalid));
+ const newTimes=clone(times);newTimes.winter.regular.schoolClose='15:30';
+ ok((await svc.write('teacher',{...params,schoolTimings:newTimes})).revision===2);
+ const after=JSON.parse(store.get(key).snapshot);ok(after.privateMarker==='preserve');ok(after.academic.sessions[0].wizardSettings.step5.schoolTimings.winter.regular.schoolClose==='15:30');
+ await deny(()=>svc.write('teacher',params));
+ grant('none');await deny(()=>svc.read('teacher',{accountId:'T1'}));await deny(()=>svc.write('teacher',{...params,expectedRevision:2}));
+ ok([...store.keys()].filter(k=>k.startsWith('advancePermissionAuditV2/')).length===1);
+ grant('write');store.set(key,{format:2,revision:3});await deny(()=>svc.read('teacher',{accountId:'T1'}));
+ return n;
+}
+module.exports={testTiming};
+if(require.main===module)testTiming(require('./teacher-timing-service-v2.cjs').createTimingService,require('./permission-policy-v2.cjs')).then(n=>console.log('Mock teacher timing checks passed:',n)).catch(e=>{console.error(e);process.exitCode=1});
