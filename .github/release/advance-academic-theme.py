@@ -53,3 +53,19 @@ old,new=json.loads(r'''["return save()};sync();","return save()};\nfunction adva
 assert s.count(old)==1
 p.write_text(s.replace(old,new,1))
 subprocess.run(['node','--check',str(p)],check=True)
+
+# Shared compact active session above each main module, without duplicating the Settings card.
+p=Path('academic.js')
+s=p.read_text()
+for old,new in json.loads(r'''[["return (active()?wizardActiveCard(active()):'')+'<div class=\"advance-academic-nav\">'+names.map","return '<div class=\"advance-academic-nav\">'+names.map"],["window.AdvanceSettingsNav=function(){","window.AdvanceActiveSessionCard=function(){const s=active();if(!s)return '';const card=wizardActiveCard(s);return allowed(1)?card:card.replace('<button ','<button disabled ');};\nwindow.AdvanceSettingsNav=function(){"],["classId='';bookClass='';sheetTerm=0;await wizardOpenLive(s);return;","if(b.classList.contains('advance-active-session-card')){if(!allowed(1))return;group=0;tab=1;academicContentOpen=true;ownerSettingsOpen=false;}classId='';bookClass='';sheetTerm=0;await wizardOpenLive(s);return;"]]'''):
+    assert s.count(old)==1, old[:150]
+    s=s.replace(old,new,1)
+p.write_text(s)
+p=Path('app.js')
+s=p.read_text()
+old,new=json.loads(r'''["(group>=0?'<h2 class=\"module-strip\">'","(group>=0?(window.AdvanceActiveSessionCard?window.AdvanceActiveSessionCard():'')+'<h2 class=\"module-strip\">'"]''')
+assert s.count(old)==1, old
+p.write_text(s.replace(old,new,1))
+p=Path('academic.css')
+p.write_text(p.read_text()+json.loads(r'''"\n/* Shared active session header above each of the five main module titles. */\nhtml body .sticky-tabs button.advance-active-session-card[data-wizard-session-open]{display:block!important;box-sizing:border-box!important;width:100%!important;min-height:0!important;height:auto!important;margin:3px 0 8px!important;padding:6px 12px!important;text-align:start!important;background:linear-gradient(135deg,#064e3b,#08765b)!important;color:#fff!important;border:2px solid #c9a044!important;border-radius:13px!important;box-shadow:0 3px 0 #ad832c!important;white-space:normal!important;line-height:1.15!important;opacity:1!important}\nhtml body .sticky-tabs button.advance-active-session-card[data-wizard-session-open] strong:first-of-type{color:#e1ffce!important;font-size:12px!important;text-shadow:none!important;opacity:1!important}\nhtml body .sticky-tabs button.advance-active-session-card[data-wizard-session-open] strong:last-of-type{color:#ffe08a!important;font-size:25px!important;line-height:1.1!important;text-shadow:none!important;filter:none!important;opacity:1!important;margin:2px 0!important}\nhtml body .sticky-tabs button.advance-active-session-card[data-wizard-session-open] small{color:#fff!important;font-size:11px!important;line-height:1.15!important;text-shadow:none!important;opacity:1!important}\nhtml body .sticky-tabs button.advance-active-session-card[data-wizard-session-open] span{width:10px!important;height:10px!important;box-shadow:0 0 5px #8aff79!important}\n"'''))
+for f in ['app.js','academic.js']: subprocess.run(['node','--check',f],check=True)
