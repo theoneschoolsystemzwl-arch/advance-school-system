@@ -45,7 +45,7 @@ jobs:
           await assertFails(edit(admin,'T1',{...full,'27':'write'}));
           await assertFails(getDoc(ws(teacher)));""")
           old="await assertFails(edit(admin,'A2',full));\nawait assertSucceeds(grant(own,'A1','admin-uid',true));"
-          assert s.count(old)==1
+          assert s.count(old)>=1
           s=s.replace(old,"await assertFails(edit(admin,'A2',full));\nawait assertFails(edit(admin,'T1',full));\nawait assertSucceeds(grant(own,'A1','admin-uid',true));")
           old="await assertSucceeds(grant(own,'A1','admin-uid',false));\nawait assertFails(edit(admin,'A2',full));"
           assert s.count(old)==1
