@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "checkedOn": "2026-12-02",
+  "sources": {
+    "federal": "https://www.cabinet.gov.pk/Detail/OTE2ODBiYmItZmI0MS00NDAwLWE5NGUtYmE1MGVjYzllMzAz",
+    "punjab": "https://schools.punjab.gov.pk/notifications",
+    "narowal": "https://narowal.punjab.gov.pk/",
+    "lahore": "https://lahore.punjab.gov.pk/"
+  },
+  "records": [
+    {
+      "id": "2026-kashmir",
+      "name": "Kashmir Solidarity Day",
+      "start": "2026-02-05",
+      "end": "2026-02-05",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Holidays/2026/Public-Holidays-2026.pdf"
+    },
+    {
+      "id": "2026-fitr1",
+      "name": "Eid-ul-Fitr Holiday 1",
+      "start": "2026-03-20",
+      "end": "2026-03-20",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Holidays/EidulFitr%202026.pdf"
+    },
+    {
+      "id": "2026-fitr2",
+      "name": "Eid-ul-Fitr Holiday 2",
+      "start": "2026-03-21",
+      "end": "2026-03-21",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Holidays/EidulFitr%202026.pdf"
+    },
+    {
+      "id": "2026-pakistan",
+      "name": "Pakistan Day",
+      "start": "2026-03-23",
+      "end": "2026-03-23",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Holidays/2026/Public-Holidays-2026.pdf"
+    },
+    {
+      "id": "2026-labour",
+      "name": "Labour Day",
+      "start": "2026-05-01",
+      "end": "2026-05-01",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Holidays/2026/Public-Holidays-2026.pdf"
+    },
+    {
+      "id": "2026-azha1",
+      "name": "Eid-ul-Azha Holiday 1",
+      "start": "2026-05-26",
+      "end": "2026-05-26",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Holidays/2026/Eid-ul-Azha-holidays-Notification-20_05_2026.pdf"
+    },
+    {
+      "id": "2026-azha2",
+      "name": "Eid-ul-Azha Holiday 2",
+      "start": "2026-05-27",
+      "end": "2026-05-27",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Holidays/2026/Eid-ul-Azha-holidays-Notification-20_05_2026.pdf"
+    },
+    {
+      "id": "2026-azha3",
+      "name": "Eid-ul-Azha Holiday 3",
+      "start": "2026-05-28",
+      "end": "2026-05-28",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Holidays/2026/Eid-ul-Azha-holidays-Notification-20_05_2026.pdf"
+    },
+    {
+      "id": "2026-takbeer",
+      "name": "Youm-e-Takbeer",
+      "start": "2026-05-28",
+      "end": "2026-05-28",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Holidays/2026/Public-Holidays-2026.pdf"
+    },
+    {
+      "id": "2026-ashura9",
+      "name": "9th Muharram",
+      "start": "2026-06-25",
+      "end": "2026-06-25",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Press%20Release/Notification_Ashura%20Public%20Holiday,%202026.pdf"
+    },
+    {
+      "id": "2026-ashura10",
+      "name": "10th Muharram",
+      "start": "2026-06-26",
+      "end": "2026-06-26",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Press%20Release/Notification_Ashura%20Public%20Holiday,%202026.pdf"
+    },
+    {
+      "id": "2026-independence",
+      "name": "Independence Day",
+      "start": "2026-08-14",
+      "end": "2026-08-14",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Holidays/2026/Public-Holidays-2026.pdf"
+    },
+    {
+      "id": "2026-milad",
+      "name": "Eid Milad-un-Nabi",
+      "start": "2026-08-26",
+      "end": "2026-08-26",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/Detail/OTE2ODBiYmItZmI0MS00NDAwLWE5NGUtYmE1MGVjYzllMzAz"
+    },
+    {
+      "id": "2026-iqbal",
+      "name": "Allama Iqbal Day",
+      "start": "2026-11-09",
+      "end": "2026-11-09",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://cabinet.gov.pk/SiteImage/Misc/files/Holidays/2026/Notification%20for%20Allama%20Iqbal%20Day_05-11-2026.pdf"
+    },
+    {
+      "id": "2026-quaid",
+      "name": "Quaid-e-Azam Day / Christmas",
+      "start": "2026-12-25",
+      "end": "2026-12-25",
+      "scope": "Pakistan",
+      "status": "verified",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Holidays/2026/Public-Holidays-2026.pdf"
+    },
+    {
+      "id": "2026-summer-punjab",
+      "name": "Summer Vacations",
+      "start": "2026-05-22",
+      "end": "2026-08-23",
+      "scope": "Punjab schools",
+      "status": "verified",
+      "source": "https://schools.punjab.gov.pk/system/files/Summar%20Vacations%20Notification%202026.pdf"
+    },
+    {
+      "id": "2026-lahore-urs",
+      "name": "Data Ganj Bakhsh Urs",
+      "start": "2026-08-04",
+      "end": "2026-08-04",
+      "scope": "Lahore",
+      "status": "review",
+      "source": "https://tribune.com.pk/story/2621816/punjab-announces-aug-4-public-holiday-in-lahore",
+      "note": "Reported local holiday; school applicability requires official confirmation. Never apply to Narowal."
+    },
+    {
+      "id": "2026-winter-punjab",
+      "name": "Winter Vacations 2026–27",
+      "start": null,
+      "end": null,
+      "scope": "Punjab schools",
+      "status": "review",
+      "source": "https://schools.punjab.gov.pk/notifications",
+      "note": "No official 2026–27 notification verified on 2026-12-02; circulating December 24–January 15 notice rejected. Do not import."
+    },
+    {
+      "id": "2026-narowal-local",
+      "name": "District local school holidays",
+      "start": null,
+      "end": null,
+      "scope": "Narowal",
+      "status": "review",
+      "source": "https://narowal.punjab.gov.pk/",
+      "note": "No comprehensive verified district list retrieved."
+    },
+    {
+      "id": "2026-christian-only",
+      "name": "Day after Christmas",
+      "start": "2026-12-26",
+      "end": "2026-12-26",
+      "scope": "Christian community only",
+      "status": "review",
+      "source": "https://www.cabinet.gov.pk/SiteImage/Misc/files/Holidays/2026/Public-Holidays-2026.pdf",
+      "note": "Not a universal school holiday."
+    }
+  ]
+}
