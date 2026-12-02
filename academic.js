@@ -50,7 +50,7 @@ function sessionOverview(){return (WORKSPACE==='demo'&&editor(1)&&!A.sessions.so
 // Holiday-first session planning. No existing session data are altered by preview.
 function dayOpen(d,holidays){return new Date(d+'T12:00Z').getUTCDay()!==0&&!holidays.some(h=>h.start<=d&&d<=h.end)}
 function validISO(d){return /^\d{4}-\d{2}-\d{2}$/.test(d)&&!Number.isNaN(Date.parse(d))&&new Date(d+'T12:00Z').toISOString().slice(0,10)===d}
-function makeExam(t,holidays){let end=shift(t.end,-2),papers=days(t.start,end).filter(d=>dayOpen(d,holidays)).slice(-10);if(papers.length!==10)throw Error(t.label+' needs at least 10 available exam days before its result.');let start=papers[0],sheet=shift(start,-2);if(sheet<t.start)throw Error(t.label+' needs room for date sheet publication before the exam.');return {sheet,start,end,result:t.end,examDays:papers.length,paperDays:papers}}
+function makeExam(t,holidays){let result=t.end;if(!dayOpen(result,holidays))throw Error(t.label+' result must be on a working day.');let papers=days(t.start,shift(result,-2)).filter(d=>dayOpen(d,holidays)).slice(-10);if(papers.length!==10)throw Error(t.label+' needs at least 10 available exam days before its result.');let start=papers[0],end=papers.at(-1),sheet=days(t.start,shift(start,-2)).filter(d=>dayOpen(d,holidays)).at(-1);if(!sheet)throw Error(t.label+' needs a working day for date sheet publication before the exam.');return {sheet,start,end,result,examDays:papers.length,paperDays:papers}}
 function autoPlan(start,end,count,holidays,firstStart='',firstEnd='',old=[]){if(!validISO(start)||!validISO(end)||start>=end||![3,4].includes(count))throw Error('Enter valid session dates and 3 or 4 terms.');if(days(start,end).length<1)throw Error('Invalid session duration.');for(let h of holidays){if(!h.name||!validISO(h.start)||!validISO(h.end)||h.start<start||h.end>end||h.start>h.end)throw Error('Every vacation/holiday must have valid dates within the session.')}
 let work=days(start,end).filter(d=>dayOpen(d,holidays));if(work.length<count*12)throw Error('Not enough school days for the selected terms.');let first=firstStart||work[0];if(first<start||first>end||!dayOpen(first,holidays))throw Error('First term must start on an available school day.');let available=work.filter(d=>d>=first);let last=firstEnd||available[Math.floor(available.length/count)-1];if(!validISO(last)||last<first||last>end||!dayOpen(last,holidays))throw Error('First term end/result must be an available school day. Choose a valid date.');let remaining=available.filter(d=>d>last),terms=[];function add(a,b,i){let t={label:old[i]?.label||'Term '+(i+1),color:old[i]?.color||termColors[i],start:a,end:b,revisionStart:'',revisionEnd:''};if(old[i]?.revisionStart>=a&&old[i]?.revisionEnd<=b){t.revisionStart=old[i].revisionStart;t.revisionEnd=old[i].revisionEnd}terms.push(t)}add(first,last,0);
 for(let i=1;i<count;i++){let n=count-1,lo=Math.floor((i-1)*remaining.length/n),hi=Math.floor(i*remaining.length/n)-1;if(lo>hi||!remaining[lo]||!remaining[hi])throw Error('First term leaves too few school days for remaining terms.');add(remaining[lo],remaining[hi],i)}
@@ -85,35 +85,78 @@ if(k===2){let inner=['winter','summer'].map(s=>'<section class="panel"><h3>'+s[0
 return k===3?promotion(x):recordView(x)}
 function termPage(x){if(!x.autoSchedule)return '<section class="panel"><p class="muted">This is an existing manually scheduled session. Its saved dates remain unchanged until you explicitly generate a new schedule.</p>'+ac('auto-enable','Enable Holiday-first Auto Schedule','','primary')+'</section>'+legacyTermPage(x);return wrap(2,f('auto-terms','<p class="muted">Set first term dates. All later term dates and exam schedules regenerate from remaining school days. Holidays are taken from Holidays tab. Existing marks and scheduled papers are protected.</p><div class="formgrid">'+field('firstStart','First Term Start','date',x.terms[0]?.start,'required')+field('firstEnd','First Term End / Result Day','date',x.terms[0]?.end,'required')+'</div><div id="auto-term-preview">'+schedulePreview(x.start,x.end,x.count,x.holidays,{terms:x.terms,exams:x.exams})+'</div>'+x.terms.map((t,i)=>'<section class="panel"><h3>'+esc(t.label)+' · Optional settings</h3><div class="formgrid">'+field('label'+i,'Term Name','text',t.label,'required')+field('color'+i,'Term Colour','color',col(t.color))+field('rs'+i,'Revision Start','date',t.revisionStart)+field('re'+i,'Revision End','date',t.revisionEnd)+'</div></section>').join(''),'Save Generated Terms & Exams'),x)}
 function legacyTermPage(x){return wrap(2,f('terms','<p class="muted">Term structure: '+x.count+' terms (locked). Revision period is optional. Date ranges must be inside the session and not overlap other terms.</p>'+x.terms.map((t,i)=>'<section class="panel"><h3>Term '+(i+1)+'</h3>'+metrics(Object.fromEntries(Object.entries(t.start&&t.end?counts(x,t.start,t.end):{total:0,study:0}).filter(([k])=>['total','study','work','revision','exam'].includes(k))))+'<div class="formgrid">'+field('label'+i,'Term Name','text',t.label,'required')+field('color'+i,'Term Colour','color',col(t.color))+field('start'+i,'Start Term','date',t.start,'required')+field('end'+i,'End Term','date',t.end,'required')+field('rs'+i,'Revision Start','date',t.revisionStart)+field('re'+i,'Revision End','date',t.revisionEnd)+'</div></section>').join(''),'Save All Terms'),x)}
-function holidayPage(x){let rows=x.holidays.length?x.holidays:[];return '<section class="panel"><h2>Public & Educational Holidays</h2><p class="muted">Saved holidays automatically link to the session calendar and working days. Official dates are separate from school extras.</p>'+wrap(2,f('holidays','<div id="ac-holiday-rows">'+holidayRowsNew(rows)+'</div><div class="actions">'+ac('holiday-add','+ Add New Holiday')+ac('holiday-extra','+ Add Extra Holiday')+ac('holiday-catalog','Load Verified Holiday List')+'</div><p class="muted" id="ac-holiday-status">Complete entries save automatically. Yellow = missing details, pending save or a conflict.</p>','Save Holidays'),x)+'<div id="ac-holiday-catalog"></div></section>'}
+function holidayPage(x){let rows=x.holidays.length?x.holidays:[];return '<section class="panel"><h2>Public & Educational Holidays</h2><p class="muted">Saved holidays automatically link to the session calendar and working days. Official dates are separate from school extras.</p>'+wrap(2,f('holidays','<div id="ac-holiday-rows">'+holidayRowsNew(rows)+'</div><div class="actions">'+ac('holiday-add','+ Add New Holiday')+ac('holiday-extra','+ Add Extra Holiday')+ac('holiday-catalog','Load Verified Holiday List')+'</div><p class="muted" id="ac-holiday-status">Complete entries save automatically. Affected exams show a green Update box for review.</p><div id="ac-holiday-adjustment"></div>','Save Holidays'),x)+'<div id="ac-holiday-catalog"></div></section>'}
 function holidayRowsNew(rows){return rows.map((h,i)=>'<div class="ac-holiday" style="margin:5px 0;padding:5px;border:1px solid '+(h.name&&h.start?'#79a68a':'#d5ad36')+';border-radius:8px"><div style="display:grid;grid-template-columns:22px minmax(92px,1fr) minmax(92px,1fr) minmax(90px,1.5fr) 34px;gap:4px;align-items:center;overflow-x:auto"><span>'+ (i+1)+'</span><input type="date" aria-label="Start date" name="start'+i+'" value="'+esc(h.start||'')+'" style="min-width:0;padding:4px;font-size:12px"><input type="date" aria-label="End date (optional)" name="end'+i+'" value="'+esc(h.end||'')+'" style="min-width:0;padding:4px;font-size:12px"><input type="text" aria-label="Holiday name" name="name'+i+'" value="'+esc(h.name||'')+'" placeholder="Holiday name" style="min-width:0;padding:4px;font-size:12px">'+ac('holiday-remove','×','data-i="'+i+'" aria-label="Remove holiday"','danger')+'</div></div>').join('')}
 
-function prepareHolidayRows(x,draft){
+function holidayExamAdjustment(x,rows,now){
+ let exams=clone(x.exams),sheets=clone(x.sheets||{}),changes=[];
+ const affected=d=>Boolean(d&&dayOpen(d,x.holidays)&&!dayOpen(d,rows));
+ const checkPast=(d,label)=>{if(d&&d<now)throw Error(label+' is in the past; historical exam records must be reviewed manually.')};
+ for(let i=0;i<x.count;i++){
+  let ex=exams[i],t=x.terms[i];if(!ex?.start||!ex?.end||!t?.start||!t?.end)continue;
+  let oldSlots=days(ex.start,ex.end).filter(d=>dayOpen(d,x.holidays));
+  let hasConflict=[ex.sheet,ex.start,ex.end,ex.result,...oldSlots].some(affected)||Object.values(sheets).some(sh=>Object.values(sh[i]||{}).some(p=>affected(p.date)));
+  if(!hasConflict)continue;
+  if(Object.keys(x.yearResults||{}).length)throw Error('Marks already exist. Automatic exam changes require manual review.');
+  let result=ex.result;
+  if(affected(result)){checkPast(result,'Result date');result=days(result,t.end).filter(d=>dayOpen(d,rows))[0]||days(shift(ex.end,1),result).filter(d=>dayOpen(d,rows)).at(-1);if(!result)throw Error(t.label+' has no available result day.');}
+  let limit=shift(result||t.end,-2);
+  let want=Math.max(oldSlots.length,1);
+  let slots=days(ex.start,limit).filter(d=>dayOpen(d,rows));
+  let chosen=slots.slice(0,want);
+  if(chosen.length<want){
+   if(ex.start<now)throw Error(t.label+' exams have started; not enough remaining exam days. Review manually.');
+   let floor=t.start>now?t.start:now;
+   chosen=days(floor,limit).filter(d=>dayOpen(d,rows)).slice(-want);
+  }
+  if(chosen.length<want)throw Error(t.label+' needs more working days for the exam schedule.');
+  let start=chosen[0],end=chosen.at(-1),sheet=ex.sheet;
+  if(!sheet||affected(sheet)||sheet>shift(start,-2)){
+   let proposed=days(t.start,shift(start,-2)).filter(d=>dayOpen(d,rows)).at(-1);
+   if(!proposed)throw Error(t.label+' has no available date sheet publication day.');
+   if(proposed<now)throw Error(t.label+' revised publication date would be in the past. Review manually.');
+   sheet=proposed;
+  }
+  for(let [label,from,to] of [['Date sheet',ex.sheet,sheet],['Exam start',ex.start,start],['Exam end',ex.end,end],['Result',ex.result,result]])if(from!==to){checkPast(from,t.label+' '+label);if(to<now)throw Error('Cannot move '+label+' into the past.');changes.push(t.label+' · '+label+': '+(from||'—')+' → '+to);}
+  for(let [cid,sh] of Object.entries(sheets)){
+   let papers=sh[i];if(!papers)continue;
+   let booked=new Set(Object.values(papers).filter(p=>p.date&&chosen.includes(p.date)).map(p=>p.date));
+   let moving=Object.entries(papers).filter(([id,p])=>p.date&&!chosen.includes(p.date)).sort((a,b)=>a[1].date.localeCompare(b[1].date));
+   for(let [id,p] of moving){
+    checkPast(p.date,t.label+' paper');
+    let available=chosen.filter(d=>d>=now&&!booked.has(d));
+    let target=available.find(d=>d>=p.date)||available.at(-1);
+    if(!target)throw Error(t.label+' has insufficient unused paper days for '+(x.classes.find(c=>c.id===cid)?.name||'class')+'.');
+    booked.add(target);changes.push(t.label+' · '+(x.classes.find(c=>c.id===cid)?.name||'Class')+' · '+(x.classes.find(c=>c.id===cid)?.subjects.find(z=>z.id===id)?.name||'Paper')+': '+p.date+' → '+target);p.date=target;
+   }
+  }
+  exams[i]={...ex,sheet,start,end,result,examDays:chosen.length,paperDays:chosen};
+ }
+ return {exams,sheets,changes};
+}
+function prepareHolidayRows(x,draft,now=today()){
  let rows=draft.filter(h=>h.name||h.start||h.end).map(h=>({...h,name:String(h.name||'').trim(),end:h.end||h.start}));
  if(rows.some(h=>!h.name||!checkRange(x,h.start,h.end)))throw Error('Complete each holiday name and date within the session.');
  if(JSON.stringify(rows)===JSON.stringify(x.holidays))return null;
- for(let sh of Object.values(x.sheets||{}))for(let term of Object.values(sh))for(let p of Object.values(term))if(p.date&&rows.some(h=>h.start<=p.date&&p.date<=h.end))throw Error('A saved exam conflicts with a holiday. Review the date sheet first.');
- let next={holidays:rows};
- if(x.autoSchedule){
-  let plan=autoPlan(x.start,x.end,x.count,rows,x.terms[0].start,x.terms[0].end,x.terms);
-  scheduleGuard(x,plan,rows);next.terms=plan.terms;next.exams=plan.exams;
- }
- return next;
+ let adjustment=holidayExamAdjustment(x,rows,now);
+ return {holidays:rows,exams:adjustment.exams,sheets:adjustment.sheets,changes:adjustment.changes};
 }
 let holidaySaving=false;
-async function autoSaveHolidays(form){
+async function autoSaveHolidays(form,approved=false){
  if(holidaySaving||!form?.isConnected)return;
  let x=current(),status=form.querySelector('#ac-holiday-status');if(!x||!writable(2,x))return;
  let draft=holidayDraft();
+ let proposal=form.querySelector('#ac-holiday-adjustment');if(proposal)proposal.replaceChildren();
  const paint=(ok,msg)=>{if(!form.isConnected)return;form.querySelectorAll('.ac-holiday').forEach(el=>{el.style.borderColor=ok?'#198447':'#d5ad36';el.style.background=ok?'#19844715':'#d5ad3615'});if(status){status.textContent=msg;status.style.color=ok?'#198447':'#b68a12'}};
  try{
   let next=prepareHolidayRows(x,draft);
   if(!next){paint(true,'Saved · linked to calendar and term working days.');return}
+  if(next.changes.length&&!approved){paint(false,'Holiday valid · exam adjustment ready. Review and Update.');if(proposal){proposal.style.cssText='background:#e1f5e5;color:#154d2d;padding:8px;border-radius:8px;margin:8px 0';let summary=document.createElement('div');summary.textContent=next.changes.join(' | ');proposal.append(summary);let button=document.createElement('button');button.type='button';button.className='primary';button.textContent='Update Date Sheet & Exams';button.onclick=()=>{if(JSON.stringify(holidayDraft())!==JSON.stringify(draft)){void autoSaveHolidays(form);return}void autoSaveHolidays(form,true)};proposal.append(button)}return}
   holidaySaving=true;paint(false,'Saving…');
-  let prior={holidays:x.holidays,terms:x.terms,exams:x.exams};
-  Object.assign(x,next);
+  let prior={holidays:x.holidays,exams:x.exams,sheets:x.sheets};
+  let {changes,...update}=next;Object.assign(x,update);
   if(!sync()){Object.assign(x,prior);throw Error('Save failed. Retry.')}
-  if(WORKSPACE==='owner'&&BOOT.flush)await BOOT.flush();
+  try{if(WORKSPACE==='owner'&&BOOT.flush)await BOOT.flush()}catch(e){Object.assign(x,prior);throw e}
   if(form.isConnected&&current()?.id===x.id){
    if(JSON.stringify(holidayDraft())===JSON.stringify(draft))paint(true,'Saved · linked to calendar and term working days.');
    else paint(false,'Unsaved changes · finish editing to save.');
