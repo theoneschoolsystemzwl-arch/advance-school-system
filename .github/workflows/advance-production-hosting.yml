@@ -2057,6 +2057,54 @@ jobs:
           ctx.auth={role:'Owner'};ctx.BOOT.cloud=false;assert.equal(permitted(),false);
           console.log('Owner photo role restriction passed');
           JS
+      - name: Share the modern Dashboard with authenticated full-access Admins
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          def patch(s,old,new):
+              assert s.count(old)==1,(old[:130],s.count(old))
+              return s.replace(old,new,1)
+          p=Path('app.js');s=p.read_text()
+          s=patch(s,'function banner(small=false){',"""function advanceDashboardAccess(){return owner()||advanceFullAdmin()}
+          function advanceAdminBanner(){
+            const r=S.employeeDirectory?.records?.[auth.id]||{};
+            const p={name:auth.name||r.name||auth.id,photo:r.photo||auth.photo||'',phone:r.phone||auth.phone||'',email:r.email||'',designation:r.designation||'Administrator',qualification:r.qualification||''};
+            const photo=/^data:image\\/(jpeg|png|webp);base64,/.test(p.photo)?'<img class="avatar" src="'+esc(p.photo)+'" alt="Admin photo">':'<span class="avatar advance-admin-avatar-placeholder">'+esc(String(p.name).slice(0,1))+'</span>';
+            return '<section class="hero smallhero advance-compact-owner"><div class="advance-school-title"><h1 dir="auto">'+esc(S.school.name)+'</h1></div><div class="owner">'+photo+'<div><small class="advance-owner-id">Admin · '+esc(auth.id)+'</small><strong dir="auto">'+esc(p.name)+'</strong><small>'+esc(p.designation)+'</small><small dir="auto">'+esc(p.qualification)+'</small><small dir="ltr">'+esc(p.phone||'Phone not set')+'</small><small dir="ltr">'+esc(p.email)+'</small><div class="advance-owner-settings">'+button('owner',ownerSettingsOpen?'Close Admin Settings':'Admin Settings','primary')+'</div></div></div></section>';
+          }
+          function banner(small=false){if(small&&advanceFullAdmin())return advanceAdminBanner();""")
+          s=patch(s,"owner()?'<div class=\"advance-owner-header\">'","advanceDashboardAccess()?'<div class=\"advance-owner-header\">'")
+          s=patch(s,"!owner()&&window.AdvanceActiveSessionCard","!advanceDashboardAccess()&&window.AdvanceActiveSessionCard")
+          s=patch(s,"case 'dashboard-home':if(owner())advanceDashboardHome(true);","case 'dashboard-home':if(advanceDashboardAccess())advanceDashboardHome(true);")
+          s=patch(s,"function advanceDashboardHome(manual=false){\n  if(!owner())return;","function advanceDashboardHome(manual=false){\n  if(!advanceDashboardAccess())return;")
+          s=patch(s,"if(owner()&&(group>=0||tab>0||ownerSettingsOpen))advanceIdleTimer","if(advanceDashboardAccess()&&(group>=0||tab>0||ownerSettingsOpen))advanceIdleTimer")
+          p.write_text(s)
+          p=Path('academic.js');s=p.read_text()
+          s=patch(s,"window.AdvanceDashboardSlides=function(){\n  if(!owner())return '';","window.AdvanceDashboardSlides=function(){\n  if(!advanceDashboardAccess())return '';")
+          s=patch(s,"if(owner())return '<button type=\"button\" class=\"advance-active-session-card advance-owner-session-line\"","if(advanceDashboardAccess())return '<button type=\"button\" class=\"advance-active-session-card advance-owner-session-line\"")
+          p.write_text(s)
+          PY
+          node --check app.js
+          node --check academic.js
+          node <<'JS'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          const s=fs.readFileSync('app.js','utf8'),a=fs.readFileSync('academic.js','utf8');
+          const start=s.indexOf('function advanceDashboardAccess(){'),end=s.indexOf('function banner(small=false)',start);
+          const c={owner:()=>c.auth?.role==='Owner',advanceFullAdmin:()=>c.auth?.role==='Admin'&&c.auth?.verified,auth:{role:'Admin',id:'A1',name:'Admin One',verified:true},S:{school:{name:'School',owner:'Owner Name',phone:'OWNER PRIVATE'},employeeDirectory:{records:{A1:{phone:'ADMIN PHONE'}}}},esc:v=>String(v??''),button:(_,t)=>t,ownerSettingsOpen:false};
+          const api=vm.runInNewContext(s.slice(start,end)+';({advanceDashboardAccess,advanceAdminBanner})',c);
+          for(const id of ['A1','A2','A3']){
+            c.auth.id=id;assert.ok(api.advanceDashboardAccess());const html=api.advanceAdminBanner();assert.ok(html.includes('Admin · '+id)&&html.includes('Admin Settings'));assert.ok(!html.includes('OWNER PRIVATE')&&!html.includes('Owner Name'));
+          }
+          c.auth={role:'Teacher'};assert.equal(!!api.advanceDashboardAccess(),false);
+          c.auth={role:'Admin',verified:false};assert.equal(!!api.advanceDashboardAccess(),false);
+          c.auth={role:'Owner'};assert.ok(api.advanceDashboardAccess());
+          assert.ok(s.includes("advanceDashboardAccess()?'<div class=\"advance-owner-header\">'"));
+          assert.ok(a.includes("if(!advanceDashboardAccess())return '';"));
+          assert.ok(s.includes("function advanceOwnerPhotoAllowed(){return WORKSPACE==='owner'&&!!BOOT.cloud&&owner()"));
+          JS
+          cat >> compact.css <<'CSS'
+          .advance-admin-avatar-placeholder{display:inline-grid;place-items:center;background:#174d43;color:#ffe1a0;font-size:40px;font-weight:800;border:2px solid #e2bb66}
+          CSS
       - name: Validate and stage production assets
         run: bash --noprofile --norc -e .release-input/.github/release/advance-stage-production.sh
       - name: Apply owner dashboard and form LED styling
