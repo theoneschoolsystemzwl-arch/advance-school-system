@@ -57,3 +57,15 @@ edit('employee.js',[
 edit('language.js',[
 ("const originals=new WeakMap()", "Object.assign(dict,{'Staff':'عملہ','Search Staff':'عملہ تلاش کریں','Add Employee':'ملازم شامل کریں','21 · Add Employee':'21 · ملازم شامل کریں','22 · Admin':'22 · ایڈمن','23 · Teacher':'23 · استاد','24 · Employee':'24 · ملازم','25 · Visitor':'25 · وزیٹر'});const originals=new WeakMap()")
 ])
+
+
+# Sixth main module only; do not add exam workflows or alter existing permissions.
+edit('app.js',[
+("GROUPS=['Settings','Admission','Fees','Teacher','Visitors']","GROUPS=['Settings','Admission','Fees','Teacher','Visitors','Exam']"),
+("['⚙','✚','₨','♙','◉'][i]","['⚙','✚','₨','♙','◉','▤'][i]"),
+("const tabs=group<0?'':","const tabs=group<0||group===5?'':"),
+("NAMES[15]='Employee Agreement';","NAMES[25]='Exam';NAMES[15]='Employee Agreement';")
+])
+p=Path('language.js');s=p.read_text();anchor='const originals=new WeakMap()'
+assert s.count(anchor)==1
+p.write_text(s.replace(anchor,'Object.assign(dict,{"Exam":"امتحانات"});'+anchor,1))
