@@ -16,3 +16,22 @@ html[lang=ur] .advance-help-ur,html[lang=en] .advance-help-en,html:not([lang]) .
 .advance-help-chapter figcaption{font-size:11px;text-align:center;color:#5a6f65;padding:5px 0}
 .advance-help-top{display:block;text-align:center;font-size:12px;color:#174d43}
 @media(min-width:760px){.advance-help-toc{grid-template-columns:repeat(3,minmax(0,1fr))}.advance-help-chapter{padding:18px}}
+
+/* Use app language state, not overall page direction. Keep both versions in identical order. */
+html body .advance-settings-help .advance-help-language{display:none!important}
+html[data-language=ur] body .advance-settings-help .advance-help-ur{display:block!important;font-family:"Noto Naskh Arabic","Noto Sans Arabic",Arial,sans-serif!important}
+html[data-language=en] body .advance-settings-help .advance-help-en,html:not([data-language]) body .advance-settings-help .advance-help-en{display:block!important}
+.advance-settings-help .advance-help-language,.advance-settings-help .advance-help-toc,.advance-help-example{direction:ltr!important}
+.advance-help-ur :is(h2,h3,p,li,figcaption){direction:rtl;text-align:right;line-height:1.85!important;letter-spacing:0!important;word-break:normal!important}
+.advance-help-ur .advance-help-toc a{direction:rtl;text-align:right;font-size:14px}
+.advance-help-ur .advance-help-chapter ol{padding-left:22px;padding-right:0;direction:ltr}
+.advance-help-ur .advance-help-chapter li{direction:ltr;text-align:right;unicode-bidi:plaintext;font-size:16px}
+.advance-help-example{border:1px solid #c7a85d;border-radius:12px;background:white;padding:8px;display:grid;gap:7px}
+.advance-help-example-title{background:#174d43;color:#fff;border-radius:8px;padding:8px;font-weight:bold;text-align:center;unicode-bidi:plaintext}
+.advance-help-example-row{display:grid;grid-template-columns:24px 15px minmax(0,1fr);gap:4px;align-items:center;min-width:0}
+.advance-help-example-row>b{border-radius:50%;background:#174d43;color:white;text-align:center;font:700 12px/24px Arial}
+.advance-help-example-row>span{color:#174d43;text-align:center}
+.advance-help-example-row>div{background:#d9f2e5;border:1px solid #b7c9be;border-radius:7px;padding:7px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.advance-help-example-row:nth-child(3n)>div{background:#e0ecff}
+.advance-help-example-row:nth-child(3n+1)>div{background:#fff0c8}
+.advance-help-ur .advance-help-example-row>div{font-size:15px;line-height:1.8}
