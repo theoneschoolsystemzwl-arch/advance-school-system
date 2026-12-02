@@ -1,5 +1,5 @@
 name: Advance production hosting
-# Deploy shared compact active session header across five main modules.
+# Deploy corrected shared active session header insertion.
 on:
   push:
     branches: [main]
