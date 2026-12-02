@@ -59,13 +59,16 @@ edit('language.js',[
 ])
 
 
-# Sixth main module only; do not add exam workflows or alter existing permissions.
-edit('app.js',[
-("GROUPS=['Settings','Admission','Fees','Teacher','Visitors']","GROUPS=['Settings','Admission','Fees','Teacher','Visitors','Exam']"),
-("['⚙','✚','₨','♙','◉'][i]","['⚙','✚','₨','♙','◉','▤'][i]"),
-("const tabs=group<0?'':","const tabs=group<0||group===5?'':"),
-("NAMES[15]='Employee Agreement';","NAMES[25]='Exam';NAMES[15]='Employee Agreement';")
-])
+# Sixth main module: append to existing navigation, without altering existing labels.
+p=Path('app.js');s=p.read_text()
+anchor='function advanceDisplayTab(n){'
+assert s.count(anchor)==1
+s=s.replace(anchor,"if(!GROUPS.includes('Exam'))GROUPS.push('Exam');NAMES[25]='Exam';"+anchor,1)
+assert s.count("['⚙','✚','₨','♙','◉'][i]")==1
+s=s.replace("['⚙','✚','₨','♙','◉'][i]","['⚙','✚','₨','♙','◉','▤'][i]",1)
+assert s.count("const tabs=group<0?'':")==1
+s=s.replace("const tabs=group<0?'':","const tabs=group<0||group===5?'':",1)
+p.write_text(s)
 p=Path('language.js');s=p.read_text();anchor='const originals=new WeakMap()'
 assert s.count(anchor)==1
 p.write_text(s.replace(anchor,'Object.assign(dict,{"Exam":"امتحانات"});'+anchor,1))
