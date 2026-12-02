@@ -1242,6 +1242,388 @@ jobs:
           assert.ok(f.wizardClassPanel(next,true).includes('Add Class'));
           console.log('Shared stable class IDs, books automatic fees, term schedule and print preview verified.');
           JS
+      - name: Replace comma inputs with class tabs and individual subject marks rows
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          p=Path('academic.js')
+          s=p.read_text()
+          for old,new in json.loads(r'''[["function fail(form,e){","\nconst WIZARD_CLASS_LABELS=['Play','Nursery','Prep','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten'];\nlet wizardClassSelected='',wizardClassCache=new Map();\nfunction wizardClassSubjects(cl){\n return (Array.isArray(cl.subjects)?cl.subjects:[]).map(v=>typeof v==='string'?{name:v,marks:''}:{name:String(v.name||''),marks:v.marks??''});\n}\nfunction wizardClassDetailRow(row,i,editable){\n return '<div class=\"wizard-subject-row\"><span data-wizard-subject-number>'+(i+1)+'</span><input name=\"subjectName\" aria-label=\"Book / subject\" placeholder=\"Book / subject\" maxlength=\"120\" value=\"'+esc(row.name||'')+'\" '+(!editable?'readonly':'')+'><input name=\"subjectMarks\" type=\"number\" inputmode=\"numeric\" min=\"1\" max=\"10000\" step=\"1\" aria-label=\"Total marks\" placeholder=\"Marks\" value=\"'+esc(row.marks??'')+'\" '+(!editable?'readonly':'')+'>'+(editable?'<button type=\"button\" data-wizard-subject-delete aria-label=\"Delete subject\">×</button>':'<span></span>')+'</div>';\n}\nfunction wizardReadClassDetail(form){\n return {id:form.elements.classId.value,name:form.elements.className.value.trim(),subjects:Array.from(form.querySelectorAll('.wizard-subject-row')).map(el=>({name:el.querySelector('[name=subjectName]').value.trim(),marks:el.querySelector('[name=subjectMarks]').value}))};\n}\nfunction wizardClassDetailSave(draft,detail,at){\n if(!draft.completed?.includes(5))throw Error('Save School Timing first.');\n const old=sessionSetupFeeState(draft),id=String(detail.id||''),name=String(detail.name||'').trim(),existing=old.classes.find(c=>c.id===id);\n if(!name||name.length>80||(!existing&&!/^setup-extra-[a-zA-Z0-9-]+$/.test(id)))throw Error('Enter a valid class name.');\n if(old.classes.some(c=>c.id!==id&&c.name.toLowerCase()===name.toLowerCase()))throw Error('Class name already exists.');\n const subjects=detail.subjects.filter(r=>String(r.name||'').trim()||String(r.marks??'').trim()).map(r=>{\n  const name=String(r.name||'').trim(),marks=Number(r.marks);\n  if(!name||name.length>120||!Number.isInteger(marks)||marks<1||marks>10000)throw Error('Enter each subject name and total marks (1–10000).');\n  return {name,marks};\n });\n if(new Set(subjects.map(r=>r.name.toLowerCase())).size!==subjects.length)throw Error('Duplicate subject name.');\n const item={...existing,id,name,active:true,subjects,subjectsConfigured:true};\n const classes=existing?old.classes.map(c=>c.id===id?item:c):[...old.classes,item];\n const done=classes.every(c=>c.subjectsConfigured&&c.subjects?.length);\n const next=sessionSetupFeeReconcile({...draft,step7:{saved:done},completed:[...new Set([...(draft.completed||[]).filter(n=>n!==7),...(done?[7]:[])])]}, {...old,classes},at);\n return next;\n}\nfunction wizardClassPanelDetail(draft,canEdit){\n const editable=canEdit&&draft.completed?.includes(5),classes=wizardClasses(draft);\n const all=[...classes,...Array.from(wizardClassCache.values()).filter(c=>!classes.some(x=>x.id===c.id))];\n const cl=all.find(c=>c.id===wizardClassSelected)||all[0];if(!cl)return '';\n wizardClassSelected=cl.id;\n const detail=wizardClassCache.get(cl.id)||{id:cl.id,name:cl.name,subjects:wizardClassSubjects(cl)};\n const rows=detail.subjects.length?detail.subjects:[{name:'',marks:''}];\n const tabs='<div class=\"wizard-subject-tabs\">'+all.map((c,i)=>'<button type=\"button\" data-wizard-class-detail=\"'+esc(c.id)+'\" aria-pressed=\"'+(c.id===cl.id)+'\">'+esc(c.name||'New Class')+'</button>').join('')+'</div>';\n return '<section class=\"panel\" id=\"session-setup-step7\"><h3>Step 07 · Classes</h3>'+sessionSetupBar(draft,7)+tabs+'<form data-session-setup=\"wizardclassdetail\" class=\"form\"><input type=\"hidden\" name=\"classId\" value=\"'+esc(cl.id)+'\"><div class=\"wizard-class-name\"><label>Class Name<input name=\"className\" value=\"'+esc(detail.name)+'\" required maxlength=\"80\" '+(!editable?'readonly':'')+'></label>'+(editable?'<button type=\"button\" data-wizard-new-class>+ Class</button>':'')+'</div><div class=\"wizard-subject-row wizard-subject-heading\"><strong>No.</strong><strong>Book / Subject</strong><strong>Total Marks</strong><span></span></div><div class=\"wizard-subject-list\">'+rows.map((row,i)=>wizardClassDetailRow(row,i,editable)).join('')+'</div>'+(editable?'<button type=\"button\" class=\"wizard-subject-plus\" data-wizard-subject-add>+ Add Subject</button><button type=\"submit\" class=\"primary\">Save '+esc(detail.name||'Class')+'</button>':'<p>Save School Timing to edit classes.</p>')+'<div class=\"error\" role=\"alert\"></div></form></section>';\n}\nfunction wizardRenumberSubjects(form){form.querySelectorAll('[data-wizard-subject-number]').forEach((el,i)=>el.textContent=i+1);}\ndocument.addEventListener('click',e=>{\n const btn=e.target.closest?.('[data-wizard-class-detail],[data-wizard-new-class],[data-wizard-subject-add],[data-wizard-subject-delete]');if(!btn)return;\n e.preventDefault();e.stopImmediatePropagation();\n const form=document.querySelector('[data-session-setup=\"wizardclassdetail\"]');if(!form)return;\n if(btn.hasAttribute('data-wizard-class-detail')){\n  if(form.querySelector('button[type=submit]')){const detail=wizardReadClassDetail(form);wizardClassCache.set(detail.id,detail);}\n  wizardClassSelected=btn.dataset.wizardClassDetail;sessionSetupOpenAfterSave=7;render();return;\n }\n if(!owner()||!editor(1))return;\n if(btn.hasAttribute('data-wizard-new-class')){\n  const detail=wizardReadClassDetail(form);wizardClassCache.set(detail.id,detail);\n  const id='setup-extra-'+sid();wizardClassCache.set(id,{id,name:'',subjects:[]});wizardClassSelected=id;sessionSetupOpenAfterSave=7;render();return;\n }\n if(btn.hasAttribute('data-wizard-subject-add')){\n  const list=form.querySelector('.wizard-subject-list');list.insertAdjacentHTML('beforeend',wizardClassDetailRow({name:'',marks:''},list.children.length,true));list.lastElementChild.querySelector('input').focus();\n }else btn.closest('.wizard-subject-row').remove();\n wizardRenumberSubjects(form);\n},true);\ndocument.addEventListener('submit',async e=>{\n const form=e.target;if(form.dataset.sessionSetup!=='wizardclassdetail')return;\n e.preventDefault();e.stopImmediatePropagation();if(form.dataset.busy)return;\n const error=form.querySelector('.error'),btn=e.submitter;let prior=A.sessionSetupDraft,changed=false;\n try{\n  if(!owner()||WORKSPACE!=='owner'||!editor(1)||!BOOT.cloud)throw Error('Authenticated Owner required.');\n  form.dataset.busy='1';if(btn)btn.disabled=true;error.textContent='';\n  const detail=wizardReadClassDetail(form);await BOOT.flush();prior=A.sessionSetupDraft;\n  A.sessionSetupDraft=wizardClassDetailSave(prior,detail,new Date().toISOString());changed=true;\n  if(!save())throw Error('Save could not be queued.');await BOOT.flush();\n  wizardClassCache.delete(detail.id);sessionSetupOpenAfterSave=7;render();toast('Class saved successfully.');\n }catch(err){if(changed)A.sessionSetupDraft=prior;error.textContent=err.message||String(err);}\n finally{delete form.dataset.busy;if(btn)btn.disabled=false;}\n},true);\n\nfunction fail(form,e){"],["wizardClassPanel(draft,editable)+wizardBooksPanel(draft,editable)","wizardClassPanelDetail(draft,editable)+wizardBooksPanel(draft,editable)"],["wizardBooksCache.clear();}","wizardBooksCache.clear();wizardClassCache.clear();wizardClassSelected='';}"],["return {...saved,classes,feeSettingsByClass:saved.feeSettingsByClass||{},feeSettingCompletedByClass:saved.feeSettingCompletedByClass||{},feeBulkTemplate:saved.feeBulkTemplate||{},books:saved.books||{}};","return {...saved,classes:classes.map((c,i)=>{const match=/^setup-class-(\\d+)$/.exec(c.id),n=match?Number(match[1])-1:-1;const defaultName=n===0?/^play(group)?$/i.test(c.name):n>=3&&n<13?new RegExp('^(?:Grade )?'+(n-2)+'
+        run: |
+          set -euo pipefail
+          for f in *.js; do node --check "$f"; done
+          mkdir -p hosting-public
+          for f in *.html *.js *.css *.jpg *.jpeg *.png *.svg *.webp *.ico *.webmanifest; do
+            [ -f "$f" ] || continue
+            cp "$f" hosting-public/
+          done
+          cp -R school-gallery hosting-public/school-gallery
+          test -s hosting-public/school-gallery/main-trio.jpg
+          test -s hosting-public/school-gallery/admin-original.jpg
+          for i in $(seq -w 1 10); do test -s "hosting-public/school-gallery/banner-$i.jpg"; done
+          test -f hosting-public/index.html
+          test -f hosting-public/bootstrap.js
+          test -f hosting-public/app.js
+          grep -q 'Registered Owner email' hosting-public/app.js
+          grep -q 'Owner Settings Dashboard' hosting-public/app.js
+          grep -q "'Admin','Teacher','Employee','Student','Parent','Visitor'" hosting-public/employee.js
+          grep -Fq "NAMES[16]='Employee Folder'" hosting-public/app.js
+          grep -q 'employee-directory-page' hosting-public/app.js
+          grep -q 'Profile complete:' hosting-public/employee.js
+          test -s hosting-public/profile-pdf.js
+          grep -q "NAMES\[15\]='Employee Agreement'" hosting-public/app.js
+          grep -q 'class="module-strip"' hosting-public/app.js
+          grep -q 'visitor-entry' hosting-public/app.js
+          grep -q "radio.name='employeeRole'" hosting-public/employee.js
+          grep -q "Employee:'E'" hosting-public/employee.js
+          grep -q 'academicContentOpen' hosting-public/app.js
+          grep -q 'AdvanceRoles.afterAgreement' hosting-public/employee.js
+          grep -q 'advanceSparkAccounts' hosting-public/role-accounts.js
+          grep -q 'AdvanceUpdateReady' hosting-public/bootstrap.js
+          grep -q 'release-version.json' hosting-public/install-app.js
+          cat >> hosting-public/compact.css <<'ADVANCE_3D_CSS'
+          /* advance-3d-glow-v1: styling only; preserve dimensions, scroll, RTL and functionality */
+          @media screen {
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button,html body [role=tab] {
+           --face:#d9f2e5;--edge:#8cbca4;--glow:#4cb994;
+           background:linear-gradient(145deg,#fff,var(--face))!important;color:#183b36!important;
+           border:1px solid var(--edge)!important;border-radius:10px!important;
+           box-shadow:inset 0 1px 0 #fff,0 2px 0 var(--edge),0 4px 9px #193f4529!important;
+           transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease!important;
+          }
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:nth-child(6n+2){--face:#e0ecff;--edge:#a2b9e9;--glow:#6498e8}
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:nth-child(6n+3){--face:#fff0c8;--edge:#d9ba68;--glow:#e9b83c}
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:nth-child(6n+4){--face:#f0e5ff;--edge:#c0a5e3;--glow:#ae85ee}
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:nth-child(6n+5){--face:#ffe5ed;--edge:#e0a4b9;--glow:#e57da5}
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:nth-child(6n){--face:#dff5fb;--edge:#8dc4d4;--glow:#52b9d8}
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:is(.active,.selected,.primary,[aria-selected=true],[aria-current=page]),html body [role=tab][aria-selected=true]{
+           background:linear-gradient(140deg,#228d76,#174d43)!important;color:#fff!important;border-color:#e3c16c!important;
+           box-shadow:inset 0 1px 0 #ffffff80,0 2px 0 #103d34,0 0 10px #36c8a578!important;
+          }
+          html body :is(.panel,.banner,.ad-block,.smallhero,.owner,.stat-card,.dashboard-card,.metric-card,.feature-card){
+           border-radius:12px!important;box-shadow:inset 0 1px 0 #ffffff80,0 3px 0 #8eaaae35,0 6px 16px #25494d24!important;
+           transition:box-shadow .18s ease,transform .18s ease!important;
+          }
+          html body :is(.hero,.smallhero){box-shadow:inset 0 1px 0 #ffffff65,0 3px 0 #244c4260,0 9px 19px #244c4233!important}
+          html body .banner:not(.filled){background-image:linear-gradient(145deg,#ffffff90,#e0f2ed90)!important}
+          html body button:not(:disabled){transition:transform .16s ease,box-shadow .16s ease!important}
+          html body button:is(.primary,.gold,.danger):not(:disabled){box-shadow:inset 0 1px 0 #ffffff70,0 2px 0 #30484250,0 5px 10px #30484225!important}
+          @media(hover:hover) and (pointer:fine){
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:not(:disabled):hover,html body [role=tab]:not(:disabled):hover,html body :is(.banner,.feature-card,.dashboard-card):hover{
+           transform:translateY(-2px)!important;
+           box-shadow:inset 0 1px 0 #ffffffb0,0 4px 0 #31596235,0 7px 13px #25494d35,0 0 12px var(--glow,#58c8b0)!important;
+          }
+          }
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button:not(:disabled):active,html body [role=tab]:not(:disabled):active,html body button:is(.primary,.gold,.danger):not(:disabled):active{
+           transform:translateY(1px)!important;box-shadow:inset 0 2px 4px #274e4938,0 0 8px var(--glow,#58c8b0)!important;
+          }
+          html body button:focus-visible{outline:2px solid #c49e43!important;outline-offset:2px!important}
+          @media(prefers-reduced-motion:reduce){html body :is(button,.banner,.panel,.feature-card,.dashboard-card){transition:none!important;transform:none!important}}
+          }
+          /* advance-family-layout-v4: compact account header, 3 student cards per row */
+          @media screen {
+          html body .ad-family{display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-items:start!important;gap:8px!important;padding:7px!important;min-width:0!important;max-width:100%!important;overflow:visible!important;box-sizing:border-box!important}
+          html body .ad-family .ad-parent{display:grid!important;grid-template-columns:minmax(40px,.44fr) minmax(0,1fr) minmax(0,1fr)!important;align-items:center!important;gap:6px!important;min-width:0!important;width:100%!important;max-width:100%!important;padding:2px!important;border:0!important;box-sizing:border-box!important;direction:ltr!important}
+          html body .ad-family .ad-parent>div{flex:initial!important;min-width:0!important}
+          html body .ad-family-number{display:flex;flex-direction:column;gap:3px;line-height:1.2;align-items:flex-start}
+          html body .ad-family-number strong{font-size:14px;font-weight:800}
+          html body .ad-family-number small{font-size:9px!important;color:#39725e;overflow-wrap:anywhere}
+          html body .ad-parent-person{display:grid!important;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px;min-width:0}
+          html body .ad-parent-person .ad-photo{width:30px!important;height:30px!important;flex:none;object-fit:cover}
+          html body .ad-parent-person>div{min-width:0;overflow-wrap:anywhere}
+          html body .ad-parent-person strong{display:block;font-size:11px!important;line-height:1.25}
+          html body .ad-parent-person small{display:block;font-size:10px!important;line-height:1.3;overflow-wrap:anywhere}
+          html body .ad-parent-balance{grid-column:1/-1;font-size:10px!important;overflow-wrap:anywhere;line-height:1.25}
+          html body .ad-family .ad-family-actions{grid-column:1/-1;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%!important;min-width:0!important}
+          html body .ad-family .ad-family-actions button{width:100%;min-width:0!important;min-height:29px!important;padding:4px 2px!important;font-size:11px!important;line-height:1.25!important;white-space:normal!important}
+          html body .ad-family .ad-family-children{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px!important;align-content:start!important;min-width:0!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;border-top:1px solid #c6dfd2;padding-top:6px;direction:ltr!important}
+          html body .ad-family .ad-family-children .ad-student{display:flex!important;flex-direction:column!important;align-items:center!important;text-align:center!important;gap:3px!important;padding:5px 2px!important;min-width:0!important;width:auto!important;max-width:100%!important;box-sizing:border-box!important;justify-content:flex-start!important}
+          html body .ad-family .ad-student .ad-photo{width:32px!important;height:32px!important;object-fit:cover}
+          html body .ad-family .ad-student>div{min-width:0!important;width:100%!important;overflow-wrap:anywhere!important}
+          html body .ad-family .ad-student strong{font-size:11px!important;line-height:1.25}
+          html body .ad-family .ad-student p{font-size:10px!important;line-height:1.25!important;margin:2px 0!important}
+          html body .ad-family .ad-student small{font-size:9px!important;line-height:1.2;display:block}
+          html body .ad-family .ad-student .pill{display:inline-block!important;max-width:100%;padding:2px 5px!important;white-space:normal!important}
+          html body .ad-family .ad-student button[data-action="ac-ad-edit"]{display:none!important}
+          html body .ad-family-expanded{min-width:0;max-width:100%;overflow-wrap:anywhere}
+          html body .ad-family-expanded>.panel{margin:0!important}
+          @media(min-width:760px){html body .ad-family .ad-parent{grid-template-columns:minmax(90px,.35fr) minmax(0,1fr) minmax(0,1fr)!important}html body .ad-family .ad-parent-person .ad-photo{width:42px!important;height:42px!important}html body .ad-family .ad-parent-person strong{font-size:14px!important}html body .ad-family .ad-parent-person small{font-size:12px!important}html body .ad-family .ad-family-children .ad-student{display:grid!important;grid-template-columns:auto minmax(0,1fr);text-align:start!important;padding:9px!important}html body .ad-family .ad-student .ad-photo{width:42px!important;height:42px!important}}
+          }
+          /* advance-family-layout-v5: compact golden family cards */
+          @media screen {
+          html body .ad-family{gap:5px!important;padding:6px!important;border:3px solid #c79b37!important;border-radius:12px!important;background:linear-gradient(135deg,#fffdf4,#f7edce)!important;box-shadow:0 3px 0 #ab813b,0 5px 12px #8c67182b,inset 0 1px 1px #fff!important}
+          html body .ad-family .ad-parent{grid-template-columns:auto minmax(0,1fr) minmax(0,1fr)!important;align-items:stretch!important;gap:4px!important;padding:0!important}
+          html body .ad-family-number{align-items:center;justify-content:center;line-height:1.15;padding:2px}
+          html body .ad-family-number strong{font-size:12px;font-weight:800;color:#765219}
+          html body .ad-parent-person{gap:3px;min-width:0;padding:3px!important;border:2px solid #c79b37;border-radius:8px;background:linear-gradient(145deg,#f7fff7,#dbf2e3);box-shadow:0 2px 0 #d3b36e}
+          html body .ad-parent-person:nth-of-type(3){background:linear-gradient(145deg,#fff5f9,#f9dbe8)}
+          html body .ad-parent-person .ad-photo{width:27px!important;height:27px!important;border:2px solid #c79b37!important;box-sizing:border-box}
+          html body .ad-parent-person strong{font-size:10px!important;line-height:1.2;color:#183b32}
+          html body .ad-parent-person small{font-size:9px!important;line-height:1.15;color:#465c53}
+          html body .ad-family-summary{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:2px 5px;line-height:1.2}
+          html body .ad-family-summary small{font-size:9px!important;color:#765219;overflow-wrap:anywhere}
+          html body .ad-family .ad-family-actions{gap:5px}
+          html body .ad-family .ad-family-actions button{min-height:27px!important;padding:3px 2px!important;font-size:10px!important;line-height:1.2!important;border:2px solid #c79b37!important;box-shadow:0 2px 0 #a78337!important}
+          html body .ad-family .ad-family-actions button:first-child{background:linear-gradient(145deg,#fff9e6,#f6e3a8)!important;color:#6a4a15!important}
+          html body .ad-family .ad-family-children{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important;border-top:0;padding-top:0}
+          html body .ad-family .ad-family-children .ad-student{display:flex!important;flex-direction:column!important;align-items:center!important;text-align:center!important;gap:2px!important;padding:4px 2px!important;border:2px solid #c79b37!important;border-radius:8px!important;background:linear-gradient(145deg,#f6f9ff,#dceaff)!important;box-shadow:0 2px 0 #c2a05d,0 3px 5px #78551c20!important;transition:box-shadow .18s,transform .18s}
+          html body .ad-family .ad-family-children .ad-student:nth-child(6n+2){background:linear-gradient(145deg,#fcf5ff,#eadcf8)!important}
+          html body .ad-family .ad-family-children .ad-student:nth-child(6n+3){background:linear-gradient(145deg,#fffaf0,#ffedc4)!important}
+          html body .ad-family .ad-family-children .ad-student:nth-child(6n+4){background:linear-gradient(145deg,#fff6f9,#fadde8)!important}
+          html body .ad-family .ad-family-children .ad-student:nth-child(6n+5){background:linear-gradient(145deg,#f5fff7,#dff2e5)!important}
+          html body .ad-family .ad-family-children .ad-student:nth-child(6n+6){background:linear-gradient(145deg,#f3ffff,#d9f1f3)!important}
+          html body .ad-family .ad-student .ad-photo{width:30px!important;height:30px!important;border:2px solid #c79b37!important;box-sizing:border-box}
+          html body .ad-family .ad-student strong{font-size:10px!important;line-height:1.15;display:block}
+          html body .ad-family .ad-student p{font-size:9px!important;line-height:1.2!important;margin:1px 0!important}
+          html body .ad-family .ad-student small{font-size:8px!important;line-height:1.15;display:block}
+          html body .ad-family .ad-student .pill{padding:1px 3px!important}
+          html body .ad-family .ad-student:active,html body .ad-parent-person:active{box-shadow:0 0 10px #e7b63d,inset 0 1px 4px #c79b3744!important}
+          @media(hover:hover){html body .ad-family .ad-student:hover,html body .ad-parent-person:hover{box-shadow:0 3px 0 #ba9544,0 0 12px #e4b333!important}}
+          html body .ad-family-expanded>.panel{padding:5px!important;border:2px solid #c79b37!important;background:#fffaf0!important}
+          html body .ad-golden-detail>h3,html body .ad-golden-detail>p{font-size:11px!important;margin:2px 0!important}
+          html body .ad-golden-profiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+          html body .ad-golden-profiles .ad-block{min-width:0;border:2px solid #c79b37!important;border-radius:8px!important;padding:5px!important;box-shadow:0 2px 0 #c6a04b!important}
+          html body .ad-golden-profiles .father{background:linear-gradient(145deg,#f4fff7,#dff2e4)!important}
+          html body .ad-golden-profiles .mother{background:linear-gradient(145deg,#fff6f9,#f9e0e9)!important}
+          html body .ad-golden-profiles h3{font-size:11px!important;margin:0 0 3px!important}
+          html body .ad-golden-profiles .ad-photo{width:32px!important;height:32px!important;border:2px solid #c79b37!important}
+          html body .ad-golden-profiles .ad-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px!important}
+          html body .ad-golden-profiles .ad-grid>div{min-width:0;overflow-wrap:anywhere}
+          html body .ad-golden-profiles .ad-grid small{font-size:8px!important;line-height:1.15}
+          html body .ad-golden-profiles .ad-grid p{font-size:10px!important;margin:1px 0!important;line-height:1.2}
+          html body .ad-golden-detail-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+          @media(min-width:760px){html body .ad-parent-person .ad-photo{width:36px!important;height:36px!important}html body .ad-parent-person strong{font-size:13px!important}html body .ad-parent-person small{font-size:11px!important}html body .ad-family .ad-student .ad-photo{width:38px!important;height:38px!important}html body .ad-family .ad-student strong{font-size:12px!important}html body .ad-family .ad-student p{font-size:11px!important}html body .ad-family .ad-student small{font-size:10px!important}}
+          }
+          /* advance-family-profiles-v6: only parent photo size, individual profile and export UI */
+          @media screen {
+          html body .ad-family .ad-parent-person .ad-photo{width:40.5px!important;height:40.5px!important}
+          html body .ad-family .ad-parent-person{cursor:pointer}
+          html body .ad-family-address{grid-column:1/-1;display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 6px;font-size:10px;color:#765219}
+          html body .ad-family-address small{overflow-wrap:anywhere;font-size:9px!important}
+          html body .ad-family .ad-student,html body .ad-students .ad-student{cursor:pointer}
+          html body [data-action="ac-ad-profile"]:focus-visible{outline:2px solid #90671c;outline-offset:2px}
+          html body .ad-profile-tools{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
+          html body .ad-profile-tools button{font-size:11px!important;min-height:30px!important;padding:4px 6px!important;border:2px solid #c79b37!important}
+          html body .ad-tree-parents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+          html body .ad-tree-connector{text-align:center;font-size:18px;font-weight:bold;color:#b38930;line-height:1}
+          html body .ad-tree-students{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+          html body .ad-individual-profile,html body .ad-person-profile{padding:6px!important;min-width:0;max-width:100%;border:2px solid #c79b37!important;border-radius:9px!important;background:linear-gradient(145deg,#fffdf5,#fff1cb)!important;box-sizing:border-box}
+          html body .ad-person-profile.father{background:#e3f4e9!important}html body .ad-person-profile.mother{background:#fce7ef!important}html body .ad-person-profile.student{background:#e8f0ff!important}
+          html body .ad-profile-ident{display:flex;align-items:center;gap:5px;overflow-wrap:anywhere;margin-bottom:4px}
+          html body .ad-profile-ident .ad-photo{width:35px!important;height:35px!important;border:2px solid #c79b37!important}
+          html body .ad-person-profile h3{font-size:11px!important;margin:2px 0!important}
+          html body .ad-person-profile .ad-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important}
+          html body .ad-person-profile .ad-grid>div{min-width:0;overflow-wrap:anywhere}
+          html body .ad-person-profile .ad-grid small{font-size:9px!important;line-height:1.15}
+          html body .ad-person-profile .ad-grid p{font-size:11px!important;margin:2px 0!important;line-height:1.2}
+          html body .ad-students-single{grid-template-columns:minmax(0,1fr)!important}
+          html body .ad-students-single .ad-student{width:100%!important;box-sizing:border-box;min-width:0;align-items:center}
+          html body .ad-students-single .ad-student>div{flex:1;min-width:0}
+          @media(min-width:760px){html body .ad-family .ad-parent-person .ad-photo{width:54px!important;height:54px!important}}
+          }
+          /* advance-golden-theme-v7: compact student directory and unified gold accents */
+          @media screen {
+          html body .ad-students-single{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:6px!important}
+          html body .ad-students-single .ad-student-compact{display:grid!important;grid-template-columns:auto minmax(0,1fr) minmax(0,.95fr)!important;align-items:center!important;gap:6px!important;min-height:0!important;height:auto!important;padding:5px 6px!important;width:100%!important;border:2px solid #c79b37!important;border-radius:9px!important;background:linear-gradient(145deg,#f6f9ff,#e0edff)!important;box-shadow:0 2px 0 #c2a05d,0 3px 7px #78551c20!important;box-sizing:border-box!important;direction:ltr!important;transition:box-shadow .18s,transform .18s}
+          html body .ad-students-single .ad-student-compact:nth-of-type(6n+2){background:linear-gradient(145deg,#fcf5ff,#eadcf8)!important}
+          html body .ad-students-single .ad-student-compact:nth-of-type(6n+3){background:linear-gradient(145deg,#fffaf0,#ffedc4)!important}
+          html body .ad-students-single .ad-student-compact:nth-of-type(6n+4){background:linear-gradient(145deg,#fff6f9,#fadde8)!important}
+          html body .ad-students-single .ad-student-compact:nth-of-type(6n+5){background:linear-gradient(145deg,#f5fff7,#dff2e5)!important}
+          html body .ad-students-single .ad-student-compact:nth-of-type(6n+6){background:linear-gradient(145deg,#f3ffff,#d9f1f3)!important}
+          html body .ad-students-single .ad-student-compact .ad-photo{width:43px!important;height:43px!important;border:2px solid #c79b37!important;box-sizing:border-box}
+          html body .ad-students-single .ad-student-compact>div{min-width:0!important;overflow-wrap:anywhere!important;line-height:1.15}
+          html body .ad-students-single .ad-student-compact strong{display:block;font-size:12px!important;line-height:1.2}
+          html body .ad-students-single .ad-student-compact p{font-size:10px!important;line-height:1.2;margin:2px 0!important}
+          html body .ad-students-single .ad-student-compact small{font-size:10px!important;display:block;line-height:1.2}
+          html body .ad-students-single .ad-student-father{border-inline-start:1px solid #c79b3770;padding-inline-start:5px}
+          html body .ad-students-single .ad-student-father .pill{display:inline-block!important;font-size:9px!important;padding:1px 4px!important;line-height:1.1!important;margin:2px 0 0!important}
+          html body .ad-students-single .ad-student-compact:active{box-shadow:0 0 12px #e7b63d!important}
+          @media(hover:hover){html body .ad-students-single .ad-student-compact:hover{box-shadow:0 2px 0 #ba9544,0 0 12px #e4b333!important}}
+          html body .ad-counts .ac-metrics{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px!important;margin:7px 0!important}
+          html body .ad-counts .ac-metrics>div{padding:5px 6px!important;min-width:0!important;overflow-wrap:anywhere}
+          html body .ad-counts .ac-metrics strong{margin-top:2px!important;font-size:18px!important}
+          html body .ad-counts .ac-metrics small{font-size:11px!important}
+          html body .ad-person-profile .ad-profile-ident .ad-photo,html body .ad-golden-profiles .ad-person-profile .ad-profile-ident .ad-photo{width:70px!important;height:70px!important;border:3px solid #c79b37!important;box-sizing:border-box}
+          html body :is(.panel,.banner,.hero,.module-strip,.ad-block,.ac-metrics>div,.family-card,.dialog-card,.employee-card,.staff-card,.ad-students:not(.ad-students-single)>.ad-student){border-color:#c79b37!important;border-style:solid!important;border-width:2px!important;box-shadow:0 2px 0 #c3a25d,0 5px 12px #78551c20!important}
+          html body .ac-metrics>div{background:linear-gradient(145deg,#fffdf6,#e4f4e9)!important;border-radius:9px!important}
+          html body .ac-metrics>div:nth-child(3n+2){background:linear-gradient(145deg,#fffdf5,#e0eaff)!important}
+          html body .ac-metrics>div:nth-child(3n){background:linear-gradient(145deg,#fffdf4,#f9e6c0)!important}
+          html body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters,.family-session-list) button{border:2px solid #c79b37!important;box-shadow:0 2px 0 #c09a50,0 4px 8px #78551c25,inset 0 1px 0 #fff7!important}
+          html body button:is(.primary,.gold,.danger):not(:disabled){border-color:#c79b37!important;box-shadow:0 2px 0 #aa8539,0 4px 8px #78551c25!important}
+          html body :is(.navgroups,.subnav,.bottom,.role-tabs,.ad-class-filters) button:is(.active,.selected,.primary){border-color:#d7b358!important;box-shadow:0 2px 0 #a98132,0 0 8px #dfb94f70!important}
+          html body .ad-family{border-width:3px!important}
+          html body .ad-family .ad-family-children .ad-student{border-width:2px!important}
+          @media(min-width:760px){html body .ad-students-single .ad-student-compact .ad-photo{width:54px!important;height:54px!important}html body .ad-person-profile .ad-profile-ident .ad-photo{width:76px!important;height:76px!important}}
+          }
+          /* advance-leave-v8: non-scrolling class filters and separate leave lists */
+          @media screen {
+          html body .ad-class-filters{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:4px!important;overflow:visible!important;max-width:100%!important;min-width:0!important;padding:0 0 3px!important;margin:7px 0!important}
+          html body .ad-class-filters button{width:100%!important;min-width:0!important;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.15!important;font-size:10px!important;padding:4px 2px!important;min-height:29px!important}
+          html body .sticky-tabs .numbered-tabs:has(button[data-i="10"]){grid-template-columns:repeat(4,minmax(0,1fr))!important}
+          html body .sticky-tabs .numbered-tabs button[data-i="9"]{display:none!important}
+          html body .ad-leave-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+          html body .ad-leave-switch button{border:2px solid #c79b37!important;box-shadow:0 2px 0 #c09a50!important}
+          html body .ad-leave-tabs{margin-bottom:8px}
+          html body .ad-students-single .ad-student-compact.ad-leave{background:linear-gradient(145deg,#fff1f3,#f8dce2)!important}
+          html body .ad-student.ad-leave .pill,html body .ad-family.ad-leave .ad-family-summary small:first-child{background:#f6dbe0!important;color:#9b283d!important}
+          @media(min-width:760px){html body .ad-class-filters{grid-template-columns:repeat(7,minmax(0,1fr))!important}html body .ad-class-filters button{font-size:12px!important}}
+          }
+          /* advance-shell-v9: single-row controls and bottom-only main navigation */
+          @media screen {
+          html[data-language] body .compact-top{display:block!important;padding:4px 5px 6px!important;background:linear-gradient(135deg,#063e33,#07584a)!important}
+          html[data-language] body .compact-top .actions{display:grid!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:stretch;gap:4px!important;width:100%!important;min-width:0!important;margin:0!important;flex-wrap:nowrap!important}
+          html[data-language] body .compact-top .actions button{min-width:0!important;width:100%!important;min-height:28px!important;padding:4px 2px!important;font-size:clamp(9px,2.65vw,12px)!important;white-space:normal!important;overflow-wrap:normal;line-height:1.15!important;border-radius:7px!important;border:1px solid #d5b15c!important;box-shadow:0 2px 0 #95722c!important}
+          html[data-language] body .hero.smallhero{background:radial-gradient(ellipse at 95% 10%,#18837280,transparent 55%),linear-gradient(145deg,#073e34,#086b59)!important;border:2px solid #c79b37!important;border-radius:14px!important;gap:7px!important;padding:10px!important}
+          html[data-language] body .hero.smallhero h1{font-size:clamp(21px,5.4vw,42px)!important;line-height:1.18!important;color:#ffe3a0!important;text-shadow:0 1px #ce9a37,0 2px #a66d22,0 4px #674717,0 6px 10px #0005!important}
+          html[data-language] body .hero.smallhero .owner{gap:12px!important;padding:7px!important;align-items:center!important;min-width:0!important;border:1px solid #e8c974!important;background:linear-gradient(145deg,#ffffff10,#ffffff04)!important}
+          html[data-language] body .hero.smallhero .owner .avatar{width:clamp(116px,34vw,240px)!important;height:clamp(116px,34vw,240px)!important;max-width:43%!important;aspect-ratio:1;object-fit:cover!important;border:3px solid #e9c978!important}
+          html[data-language] body .hero.smallhero .owner>div:last-child{min-width:0!important;flex:1;overflow-wrap:anywhere}
+          html[data-language] body .hero.smallhero .owner small{font-size:clamp(11px,3vw,15px)!important;line-height:1.3!important}
+          html body #root>.bottom,html[data-app] body #root>.bottom{display:flex!important;position:fixed!important;left:0!important;right:0!important;bottom:0!important;gap:4px!important;padding:4px 4px 4px!important;padding-bottom:max(4px,min(8px,env(safe-area-inset-bottom,0px)))!important;align-items:stretch!important;box-sizing:border-box!important;background:#fff!important;z-index:5!important}
+          html body #root>.bottom button,html[data-app] body #root>.bottom button{margin:0!important;flex:1 1 0!important;min-width:0!important;min-height:39px!important;padding:3px 1px!important;gap:1px!important;line-height:1.1!important}
+          html body #root:has(>.bottom)>.wrap,html[data-app] body #root:has(>.bottom)>.wrap{padding-bottom:calc(var(--bottom-nav-height,48px) + 10px)!important}
+          html body .sticky-tabs{padding-top:3px!important;padding-bottom:5px!important;margin-top:5px!important}
+          html body .sticky-tabs .numbered-tabs{grid-template-columns:repeat(5,minmax(0,1fr))!important;margin-top:4px!important}
+          html body .sticky-tabs .numbered-tabs:has(button[data-i="10"]){grid-template-columns:repeat(4,minmax(0,1fr))!important}
+          html body .sticky-tabs .navgroups{display:none!important}
+          @media(min-width:760px){html body #root>.bottom,html[data-app] body #root>.bottom{padding-inline:max(4px,calc((100vw - 760px)/2))!important}}
+          }
+          #root:has(>#developer-startup){min-height:100dvh;padding:5px;box-sizing:border-box;background:#fff1f5}#developer-startup{min-height:calc(100dvh - 10px);box-sizing:border-box;max-width:540px;margin:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px 9px;border:5px solid #c49a35;border-radius:20px;background:radial-gradient(ellipse at top,#fff8e5,#fff0f4 68%,#f7e4b2);box-shadow:inset 0 0 0 2px #fff4b9,inset 0 0 14px #b58c3e60,0 3px 7px #9a752f60;color:#103f34;font-family:Arial,sans-serif;text-align:center}#developer-startup .dev-emblem{font-size:28px;font-weight:900;color:#a27619;text-shadow:0 1px #fff4b2,0 2px #80591d}#developer-startup h1,#developer-startup .dev-name{width:100%;box-sizing:border-box;border:3px solid #d5ad47;border-radius:13px;background:linear-gradient(160deg,#086554,#033c32);color:#ffe39a;box-shadow:0 3px 0 #a77b24,0 5px 10px #74511640;text-shadow:0 1px #f3c85a,0 2px #87541a,0 4px 4px #0006;margin:0;padding:7px 3px;font-size:clamp(22px,7vw,36px);font-weight:900;line-height:1.2}#developer-startup .dev-photo{width:min(26vw,105px);aspect-ratio:1;overflow:hidden;border:4px solid #d4aa40;border-radius:24%;box-shadow:0 3px 0 #9c7227,0 5px 12px #835e3050;background:#fff2d7}#developer-startup .dev-photo img{display:block;width:100%;height:100%;object-fit:cover}#developer-startup .dev-name strong{display:block;font-size:clamp(24px,7vw,37px);line-height:1.5}#developer-startup .dev-name b{font-size:clamp(15px,4.3vw,23px);display:block;line-height:1.2}#developer-startup h2{font-size:clamp(18px,5vw,25px);font-weight:900;color:#946914;margin:0}#developer-startup .dev-school{font-size:15px;font-weight:800}#developer-startup dl{display:grid;gap:5px;width:100%;margin:3px 0}#developer-startup dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);align-items:center;gap:4px;text-align:left;padding:6px;border:2px solid #d6b35d;border-radius:8px;background:linear-gradient(150deg,#fffdfa,#fae8bc);box-shadow:0 2px 0 #c1a061}#developer-startup dt{font-weight:900;font-size:12px}#developer-startup dd{margin:0;font-size:12px;font-weight:700;overflow-wrap:anywhere}#developer-startup a{color:#064d3f;text-decoration:none}#developer-startup #developer-status{font-size:12px;font-weight:700;overflow-wrap:anywhere}#developer-startup button{font-size:12px;padding:6px 10px;border:2px solid #c79b37;color:#fff;background:#075447;border-radius:8px} @media(max-height:700px){#developer-startup{gap:5px;padding:7px}#developer-startup .dev-photo{width:min(21.5vw,77.5px)}}
+          /* advance individual admission paper forms */
+          @media screen {
+          html body .ad-fee-lines{margin-top:8px;border-top:2px solid #c79b37;padding-top:5px}
+          html body .ad-fee-lines .ad-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}
+          html body .ad-person-actions{display:flex;gap:5px;justify-content:flex-end;margin:4px 0}
+          html body .ad-person-actions button{font-size:11px!important;min-height:30px!important;border:2px solid #c79b37!important}
+          html body .ad-tree-parents,html body .ad-tree-students,html body .ad-golden-profiles.ad-tree-parents{grid-template-columns:minmax(0,1fr)!important}
+          html body .ad-person-entry{min-width:0}
+          html body .ad-paper-form.ad-person-profile{background:linear-gradient(145deg,#fffdf9,#fff7e5)!important;padding:9px!important;border:2px solid #c79b37!important}
+          html body .ad-paper-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:2px solid #c79b37;padding:0 0 7px;margin-bottom:4px;direction:ltr}
+          html body .ad-paper-heading>div{min-width:0;overflow-wrap:anywhere}
+          html body .ad-paper-heading>div>strong{font-size:15px;font-weight:850;color:#0b5143}
+          html body .ad-paper-heading h3{font-size:13px!important;margin:3px 0!important;color:#91691d}
+          html body .ad-paper-heading b{font-size:12px;color:#173e35}
+          html body .ad-paper-heading .ad-photo{width:76px!important;height:76px!important;object-fit:cover;border:2px solid #c79b37!important;flex:none}
+          html body .ad-paper-lines{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+          html body .ad-form-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:6px;padding:5px 0;border-bottom:1px solid #d4bc83;align-items:start;overflow-wrap:anywhere}
+          html body .ad-form-line span{font-size:11px;color:#536b61;font-weight:600}
+          html body .ad-form-line strong{font-size:12px;color:#173e35;font-weight:750}
+          html body .ad-paper-fee-title{margin:9px 0 3px!important;color:#90671c;font-size:13px!important}
+          @media(min-width:760px){html body .ad-paper-lines{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}}
+          }
+          /* TOSS fee structure adapted to Advance golden theme */
+          @media screen {
+          html body .fee-structure-page h2{font-size:16px;margin:3px 0}
+          html body .fee-overall,html body .fee-selected-card{border:2px solid #c79b37;border-radius:10px;padding:9px;margin:8px 0;background:linear-gradient(145deg,#fffdfa,#fff0cd);box-shadow:0 2px 0 #b79345}
+          html body .fee-overall small{font-size:11px}
+          html body .fee-gold-progress{display:block;width:100%;height:10px;margin:6px 0;accent-color:#138259;border-radius:8px}
+          html body .fee-bulk-panel{display:grid;gap:5px;border:1px solid #c79b37;border-radius:9px;background:#fff8e4;padding:7px;margin:8px 0}
+          html body .fee-bulk-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}@media(min-width:760px){html body .fee-bulk-fields{grid-template-columns:repeat(6,minmax(0,1fr))}}
+          html body .fee-bulk-fields>div{min-width:0}html body .fee-bulk-fields label{display:flex;flex-direction:column;font-size:10px;line-height:1.15;gap:3px;min-width:0}html body .fee-bulk-fields input{width:100%;min-width:0;box-sizing:border-box;padding:5px 2px;font-size:13px;text-align:center}
+          html body .fee-bulk-panel>button{width:100%;min-height:30px}html body .fee-bulk-panel>small{font-size:10px}
+          html body .fee-class-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}
+          html body .fee-class-grid button{min-width:0;min-height:35px;padding:5px 2px;font-size:11px;line-height:1.2;white-space:normal;border:2px solid #c79b37;border-radius:8px;background:linear-gradient(145deg,#fffdf5,#f5e3b8);box-shadow:0 2px 0 #b79345;color:#173e35}
+          html body .fee-class-grid button[data-complete="true"]{background:linear-gradient(145deg,#dff6e6,#b4e4c5);color:#15563d}
+          html body .fee-class-grid button[aria-pressed="true"]{background:linear-gradient(145deg,#0d7863,#075447);color:#fff;box-shadow:0 2px 0 #b79345,0 0 7px #dbb64c80}
+          html body .fee-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+          html body .fee-fields>div{min-width:0}
+          html body .fee-fields input{width:100%;min-width:0;border:1px solid #d5b56d;box-sizing:border-box}
+          html body .fee-fields input[readonly]{background:#e5f3e9}
+          html body .fee-fields small{font-size:10px;color:#536b61}
+          html body .fee-class-form fieldset>button{width:100%;margin-top:7px;border:2px solid #c79b37}
+          @media(min-width:760px){html body .fee-class-grid{grid-template-columns:repeat(6,minmax(0,1fr))}html body .fee-fields{grid-template-columns:repeat(3,minmax(0,1fr))}}
+          }
+          ADVANCE_3D_CSS
+          grep -q 'advance-3d-glow-v1' hosting-public/compact.css
+          export RELEASE="$GITHUB_SHA"
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          p=Path('hosting-public')
+          release=os.environ['RELEASE']
+          index=p/'index.html'
+          html=index.read_text()
+          html=html.replace('</head>', '<meta name="advance-release" content="'+release+'"></head>', 1)
+          html=re.sub(r'((?:src|href)="/[^"?]+\.(?:js|css|webmanifest))(?:\?[^"]*)?"',lambda m:m[1]+'?v='+release+'"',html)
+          index.write_text(html)
+          bootstrap=p/'bootstrap.js'
+          js=bootstrap.read_text()
+          js=re.sub(r"(/(?:app|academic|employee|role-accounts|profile-pdf)\.js)(?:\?[^']*)?'",lambda m:m[1]+'?v='+release+"'",js)
+          bootstrap.write_text(js)
+          (p/'release-version.json').write_text(json.dumps({'version':release})+'\n')
+          PY
+          printf '%s\n' '{"hosting":{"site":"advance-school-system-zwl-2026","public":"hosting-public","ignore":["**/.*","**/node_modules/**"],"headers":[{"source":"**/*.js","headers":[{"key":"Cache-Control","value":"no-cache"}]},{"source":"**/*.css","headers":[{"key":"Cache-Control","value":"no-cache"}]},{"source":"**/*.html","headers":[{"key":"Cache-Control","value":"no-cache"}]},{"source":"/release-version.json","headers":[{"key":"Cache-Control","value":"no-store"}]}]}}' > firebase.json
+      - uses: google-github-actions/auth@v2
+        id: auth
+        with:
+          token_format: access_token
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
+      - name: Ensure live Firebase version is the reviewed baseline
+        run: |
+          curl -fsSL -H 'Cache-Control: no-cache' 'https://advance-school-system-zwl-2026.web.app/release-version.json?v=before-session-repair' | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"] in ("6abd1beba12b4ffd72297bbcf27a1714848b49d2","896100a0b577d0da243f74898dba90f1feb1d0d3","ac066f3bcbc34bada6fbc27d208383d444a4773a","c0cf42e1116f3aaf75bdbcfba586d3d05f506f4e","c6ee571f88a2610567bd6a6ffa22e459bd6910ee","12706b7acccae48feab8c687630c01e7a205da19","4a7696d4a0be9c97c9b9d259ae026ea3924df914","761e1fcaef12dab47724b7d7049c1ccea87affcc","d397e47c9dff47ff6631141e9020ca7a8f61975d","1884f67806526a496640c7fea7c53b3a3e50bc8d","c12277cf23c0602e40513a2224ef6dceecabe97e","fea214176b7bd0df8e8eed560e15adade29b1299","68717c715cd6fab045823f73685c2bd491cf18ff","62ddbf783380c2f2e4cb5064e3bb5fd7522fbea6","0b17be7238c1eba12970616beecfb75c2bb87267","1514a3c151407f786f4840e88a979f724bdbfb64","496e2b51fa1d7fe59523e02c4ac8d1d647b5dd1e","6713a57a13506dbf691a8b231f65f3fcb881cc10","625c313827228eb3ce171451b395f7f20641272e","80c65110943483c3a331170a8a3e2649ac5e4ef8","0e3d8e0f3319b322d8f82bcae4c5a74b202c750d","1b82c055436b6934d315fd409ee310ee1d2b720c","9172bb9cc41af895f0c4a8c74782602ad384ca19","a782fe13e8d6a4990a1dd948181df5e74dbe69f2","d5c3114ab00f82ef884bbd5b84098004ffd7b763","0664d03b621ece4cf63975042721d74ac674e416","09f2cf9b83f6c7f6a293e24de1cf3cc9ab249fa4","87187013e05556d075a4d1c2c77cd8572683e514","d429b30779775a1c102a6e33dbe1d23d7fff2b88","1a94fc434582bd192aebb475426f773900896a24","e29c0f5218cfd49e2a7b570d77998d4ae3c9960a","a118b0ee76d9da600ce462363f665432c480725a","d5dd4502ada28ac4a82e5544e56b1359ea35b641","b7cf1d5dcbb32af8c91957de50216fa2027b16e5","869f7d4e6e607b28f70b9e53e0dc0047dd3a2e31","08725f328c320601157405fc0f229531c5baecec","cb86aac51359a944470b211d6986c63815bd8fda","1eef7eb7e8e25962abd53066d49f4f446cf578a3","0bdef6e18ff640219103fe655743a3ff70356e72","05cc44a284e475468f14235ac69c21e6023bddd9","2b99475ed0608e25569c25a1a7aaaacc457b3b1d","0671117473520f3e0b214d59ad714679599e2074","e65c8529c359d9372596072d674b90391b6ce3eb","c5dcdf2077be37b005067f6eb60ff0f418f1c0bd","62b6eb0bc1d143fee935fb15e74f26306d44cad3","dae1604ca210e4e857cfb0abf9e93e67da6f324c","55d3964303e08a18280ea8f2d7fd4f8da4782356","bd4a100df5616a79d373bfef8ed5e5b97ef7335f","896041cc44d0925a885c9e0e7869c12adffd102e","789379a85a7f0a640315b12a9c5847aeb7a51a13","54ce70dfe41898560bd1e0f25f9dcead21c21f7c","600c36d8ed6337714bddf2cbca9732ddc1c4a462","c8edcb1871cfb26115219dcb7960b65871389f86","9627ae8ebfc3f00392c02ac8482a6268106fbcbc","5d4e54f23181942f098b912cd201001c6c1bf390","b2cc71a93dbb9c1616a1c70f1e456e8f9b8c5c8a","181b04963b30b5efffc53d5a410f5934a0882fba","ec2975721a7098be8001962576c224af5725a344","c2a2f1ea7c94ee5f8e83144f5520732b084616a0","31ad3658a4f143954e76ed7825a5e8b05b9b583a","4c7cfa009f31c92af1390ae0ecdcdab0b128d943","db8769ae0dc9c4ad95f52aed7fa1870e77ed821b","4e35468ca21de8ff0e991208e628f762453c30af","0eb022fb5038b70c4f37c7d4d6972ada2531d3d2","e0fdd67e162f40a00688c7d61ea04eb920c3a816","732e92e7955fbeb6550b561a96c2d6cd96f78377","5894b70c01e0a59f6f98767574d918476cb4a22b","09c0639cddf7a77308ddf47e641145f3ec60a368","1cb7676aba865abfa724c255ffbfa1ce7b8a123a","5f8ba0fb55ec0145f50797be93366b8eb1b9b691","4576b033407038a9a783f1c06b4a2f82b5c1454d","085af37996859a9dc69b42644e1342eaae93c592"), "Unexpected live version; no deployment performed"'
+      - name: Publish production hosting only
+        run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project advance-school-system-zwl-2026 --non-interactive
+      - name: Verify live release and assets
+        run: |
+          set -euo pipefail
+          RELEASE="$GITHUB_SHA"
+          BASE="https://advance-school-system-zwl-2026.web.app"
+          for attempt in $(seq 1 12); do
+            if curl -fsSL -H 'Cache-Control: no-cache' "$BASE/release-version.json?v=$RELEASE-$attempt" -o /tmp/live-release.json &&
+              cmp hosting-public/release-version.json /tmp/live-release.json &&
+              curl -fsSL -H 'Cache-Control: no-cache' "$BASE/?release=$RELEASE-$attempt" -o /tmp/live-index.html &&
+              grep -q "$RELEASE" /tmp/live-index.html &&
+              curl -fsSL "$BASE/install-app.js?v=$RELEASE" -o /tmp/live-update.js &&
+              cmp hosting-public/install-app.js /tmp/live-update.js; then
+                curl -fsSL "$BASE/compact.css?v=$RELEASE" -o /tmp/live-3d.css
+                cmp hosting-public/compact.css /tmp/live-3d.css
+                curl -fsSL "$BASE/app.js?v=$RELEASE" -o /tmp/live-owner-settings.js
+                cmp hosting-public/app.js /tmp/live-owner-settings.js
+                curl -fsSL "$BASE/academic.js?v=$RELEASE" -o /tmp/live-academic.js
+                cmp hosting-public/academic.js /tmp/live-academic.js
+                curl -fsSL "$BASE/profile-pdf.js?v=$RELEASE" -o /tmp/live-profile-pdf.js
+                cmp hosting-public/profile-pdf.js /tmp/live-profile-pdf.js
+                curl -fsSL "$BASE/employee.js?v=$RELEASE" -o /tmp/live-employee.js
+                cmp hosting-public/employee.js /tmp/live-employee.js
+                curl -fsSL "$BASE/role-accounts.js?v=$RELEASE" -o /tmp/live-role-accounts.js
+                cmp hosting-public/role-accounts.js /tmp/live-role-accounts.js
+                for img in hosting-public/school-gallery/*.jpg; do
+                  curl -fsSL "$BASE/school-gallery/$(basename "$img")?v=$RELEASE" -o /tmp/live-school-photo.jpg
+                  cmp "$img" /tmp/live-school-photo.jpg
+                done
+                echo "Live release and 12 gallery assets verified: $RELEASE"
+                exit 0
+            fi
+            sleep 5
+          done
+          echo 'Hosting release verification failed'
+          exit 1
+,'i').test(c.name):false;return defaultName?{...c,name:WIZARD_CLASS_LABELS[n]}:c}),feeSettingsByClass:saved.feeSettingsByClass||{},feeSettingCompletedByClass:saved.feeSettingCompletedByClass||{},feeBulkTemplate:saved.feeBulkTemplate||{},books:saved.books||{}};"],["return explicit.length?explicit:(sessionSetupFeeState(draft).books[cl.id]||[]).map(b=>b.name).filter(Boolean);","return explicit.length||cl.subjectsConfigured?explicit:(sessionSetupFeeState(draft).books[cl.id]||[]).map(b=>b.name).filter(Boolean);"],["JSON.stringify([wizardExamSlots(draft,i),wizardSubjects(draft,cl)])","JSON.stringify([wizardExamSlots(draft,i),wizardSubjects(draft,cl),wizardClassSubjects(cl).map(r=>[r.name,r.marks])])"],["return {subject,date:slots[day],second:false,from:'09:00',to:junior?'10:00':'11:00'};","return {subject,marks:wizardClassSubjects(cl).find(r=>r.name===subject)?.marks||'',date:slots[day],second:false,from:'09:00',to:junior?'10:00':'11:00'};"],["<th>Subject</th><th>Date / Day</th><th>Time</th>","<th>Subject</th><th>Marks</th><th>Date / Day</th><th>Time</th>"],["esc(p.subject)+'</td><td>'+esc(day(p.date))","esc(p.subject)+'</td><td>'+esc(p.marks||'—')+'</td><td>'+esc(day(p.date))"]]'''):
+              assert s.count(old)==1,old[:160]
+              s=s.replace(old,new,1)
+          p.write_text(s)
+          p=Path('academic.css')
+          p.write_text(p.read_text()+'\n'+json.loads(r'''"#session-setup-wizard .wizard-subject-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:5px 0 10px}\n#session-setup-wizard .wizard-subject-tabs button{min-width:0;font-size:11px;min-height:34px;padding:4px 1px;white-space:normal;color:#174d43;border:1px solid #c7a34b;border-radius:6px;background:#fff8de;box-shadow:0 2px 0 #b38e37}\n#session-setup-wizard .wizard-subject-tabs button:nth-child(1){grid-column:1 / 3}\n#session-setup-wizard .wizard-subject-tabs button:nth-child(2){grid-column:3 / 5}\n#session-setup-wizard .wizard-subject-tabs button:nth-child(3){grid-column:5}\n#session-setup-wizard .wizard-subject-tabs button[aria-pressed=true]{background:#096852;color:#fff}\n#session-setup-wizard .wizard-subject-row{display:grid;grid-template-columns:26px minmax(0,1fr) 76px 28px;align-items:center;gap:4px;margin:4px 0}\n#session-setup-wizard .wizard-subject-heading{font-size:10px;text-align:center}\n#session-setup-wizard .wizard-subject-row input{min-width:0;width:100%;padding:5px 3px;font-size:12px;min-height:35px;box-sizing:border-box}\n#session-setup-wizard .wizard-subject-row input[name=subjectMarks]{text-align:center}\n#session-setup-wizard .wizard-subject-row>span{text-align:center;font-size:12px}\n#session-setup-wizard .wizard-subject-row button{min-height:30px;padding:0;color:#b01d23;background:#ffe1e1;border:1px solid #d18c8c;box-shadow:none;border-radius:5px;font-size:18px}\n#session-setup-wizard .wizard-class-name{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:5px}\n#session-setup-wizard .wizard-class-name input{width:100%;min-width:0}\n#session-setup-wizard .wizard-subject-plus{min-height:32px;background:#e4f5e8;color:#12563b}\n"'''))
+          PY
+          node --check academic.js
+          node <<'JS'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          const s=fs.readFileSync('academic.js','utf8');
+          function part(a,b){let i=s.indexOf(a),j=s.indexOf(b,i);assert.ok(i>=0&&j>i,a);return s.slice(i,j)}
+          const ctx={esc:x=>String(x??''),cents:v=>Math.round(Number(v)*100),sessionSetupBar:()=>'',document:{addEventListener(){}},S:{school:{name:'School'}},days:(a,b)=>Array.from({length:Math.round((Date.parse(b)-Date.parse(a))/864e5)+1},(_,i)=>new Date(Date.parse(a)+i*864e5).toISOString().slice(0,10))};
+          vm.runInNewContext(s.match(/const feeFields=\[[^\n]+/)[0]+'\n'+s.match(/const feeBulkKeys=\[[^\n]+/)[0]+'\n'+part('const SESSION_SETUP_FEE_CLASSES=',"document.addEventListener('click',e=>{")+part('const SESSION_WIZARD_ORDER=',"document.addEventListener('click',e=>{")+part('const WIZARD_CLASS_LABELS=',"document.addEventListener('click',e=>{")+';globalThis.f={wizardClasses,wizardClassPanelDetail,wizardClassDetailSave,wizardClassSubjects,wizardGenerateSheet,wizardSheetPaper}',ctx);
+          const f=ctx.f,d={completed:[1,2,3,4,5],step4:{exams:[{start:'2027-02-01',end:'2027-02-10'}]},step6:{classes:[{id:'setup-class-1',name:'Playgroup',subjects:['English']},{id:'setup-class-4',name:'Grade 1'}]}};
+          assert.equal(f.wizardClasses(d)[0].name,'Play');assert.equal(f.wizardClasses(d)[1].name,'One');assert.equal(f.wizardClassSubjects(f.wizardClasses(d)[0])[0].name,'English');
+          let h=f.wizardClassPanelDetail(d,true);assert.ok(h.includes('data-wizard-class-detail')&&h.includes('Total Marks')&&h.includes('data-wizard-subject-delete'));assert.ok(!h.includes('separated by commas'));
+          const next=f.wizardClassDetailSave(d,{id:'setup-class-1',name:'Play',subjects:[{name:'English',marks:'50'},{name:'Urdu',marks:'75'}]},'now');
+          assert.equal(f.wizardClasses(next)[0].subjects[1].marks,75);assert.equal(f.wizardClasses(next)[0].id,'setup-class-1');
+          const sheet=f.wizardGenerateSheet(next,f.wizardClasses(next)[0],0);assert.equal(sheet.papers[1].marks,75);assert.ok(f.wizardSheetPaper(next,f.wizardClasses(next)[0],0,sheet).includes('<td>75</td>'));
+          assert.throws(()=>f.wizardClassDetailSave(d,{id:'setup-class-1',name:'Play',subjects:[{name:'English',marks:''}]},'now'));
+          const cleared=f.wizardClassDetailSave(next,{id:'setup-class-1',name:'Play',subjects:[]},'now');assert.equal(f.wizardClasses(cleared)[0].subjects.length,0);
+          console.log('Class selector, legacy names, marks, add/delete rows and print marks verified.');
+          JS
       - name: Validate and stage production assets
         run: |
           set -euo pipefail
