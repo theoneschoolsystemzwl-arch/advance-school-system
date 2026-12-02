@@ -53,8 +53,17 @@ once("function dashboard(box,x,p,epoch){box.replaceChildren();","""function teac
  clearInterval(portalTimer);portalTimer=setInterval(async()=>{if(epoch!==portalEpoch||!box.isConnected){clearInterval(portalTimer);return}try{const m=await call(x.app,{action:'me'});if(m.mustChange||m.profile.role!=='Teacher')throw Error('Account access ended');if(JSON.stringify(m.profile)!==JSON.stringify(p))teacherDashboard(box,x,m.profile,epoch)}catch(e){await logout();toast('Account access ended. Login again.')}},30000);
 }
 function dashboard(box,x,p,epoch){if(p.role==='Teacher')return teacherDashboard(box,x,p,epoch);box.replaceChildren();""")
+once("Owner authorization is required to change another Admin’s roles","Owner authorization is required to change another account permissions")
+p.write_text(s)
+p=Path('employee.js')
+s=p.read_text()
+once("!owner()&&r.role==='Admin'&&auth.id!==id","!owner()&&['Admin','Teacher'].includes(r.role)&&auth.id!==id")
+once("View only · Only Owner or an authorized Admin can edit another Admin’s roles.","View only · Only Owner or an authorized Admin can edit account permissions.")
+once("Read = view, Edit = view and change. Partial permissions currently disable shared workspace access.","Read = view, Edit = view and change. Teacher module data access requires a secure module connection.")
+once("const next=Object.fromEntries(controls.map(({k,read,edit})=>[k,edit.checked?'write':read.checked?'read':'none']));","const next={...Object.fromEntries(Array.from({length:25},(_,i)=>[String(i+1),'none'])),...Object.fromEntries(controls.map(({k,read,edit})=>[k,edit.checked?'write':read.checked?'read':'none']))};")
 p.write_text(s)
 PY
+node --check employee.js
 node --check role-accounts.js
 cat >> compact.css <<'CSS'
 .member-teacher-nav{display:flex;flex-wrap:wrap;gap:6px}.member-teacher-nav button{flex:1 1 100px;min-width:0;white-space:normal}.advance-member-page .advance-compact-owner .owner{display:flex;align-items:center;gap:10px}.advance-member-page .advance-compact-owner .owner strong{display:block}.advance-member-page .advance-compact-owner .owner small{display:block}
