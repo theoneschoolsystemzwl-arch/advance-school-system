@@ -1597,7 +1597,7 @@ jobs:
           assert s.count(anchor)==1
           p.write_text(s.replace(anchor,'Object.assign(dict,{"Help About Setting":"ترتیبات کی ہیلپ"});'+anchor,1))
           PY
-          python3 .release-input/.github/release/advance-layout-search.py # six main tabs
+          python3 .release-input/.github/release/advance-layout-search.py # append Exam to current modules
           node --check language.js
           node --check app.js
           node --check academic.js
