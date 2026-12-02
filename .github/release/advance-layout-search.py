@@ -33,3 +33,27 @@ s=s.replace('html[data-language="ur"] .ad-family .ad-parent{border-right:0;borde
 s=s.replace('html[data-language="ur"] .top .actions{margin-left:0;margin-right:auto}','')
 s=s.replace('html[data-language="ur"] .ac-table td,html[data-language="ur"] .ac-table th{text-align:right}','')
 p.write_text(s)
+
+# Staff module: keep existing record stores and access controls; use independent numbered pages.
+edit('app.js',[
+("GROUPS=['Settings','Admission','Fees','Teacher','Visitors']", "GROUPS=['Settings','Admission','Fees','Staff','Visitors']"),
+("NAMES[15]='Employee Agreement';NAMES[16]='Employee Folder';", "NAMES[15]='Add Employee';NAMES[16]='Admin';NAMES[17]='Teacher';NAMES[18]='Employee';NAMES[19]='Visitor';"),
+("tab===17&&academicContentOpen&&allowed(17)", "tab>=17&&tab<=20&&academicContentOpen&&allowed(tab)"),
+("if(n===17)return allowed(17)?", "if(n>=17&&n<=20)return allowed(n)?"),
+("button('employee-folder','Employee Agreement','primary')", "button('employee-folder','Add Employee','primary')"),
+("if(n===17)window.AdvanceEmployee?.resetDirectory()", "if(n>=17&&n<=20)window.AdvanceEmployee?.resetDirectory()"),
+("case 'employee-directory':if(owner()){ownerSettingsOpen=false;group=3;tab=17;academicContentOpen=true;render();window.AdvanceEmployee?.directory(b.dataset.role)}break;", "case 'employee-directory':if(owner()){ownerSettingsOpen=false;const role=b.dataset.role;if(role==='Parent'||role==='Student'){group=1;tab=role==='Parent'?7:8;academicContentOpen=true;render()}else{window.AdvanceEmployee?.directory(role)}}break;"),
+("'Search Teacher','Search Visitors'", "'Search Staff','Search Visitors'")
+])
+edit('employee.js',[
+("function mountShell(host){host.replaceChildren();const nav=E('div');nav.className='employee-folder-tabs';for(const role of categories){const b=B(role==='Parent'?'Parents':role,()=>directory(role));b.dataset.folder=role;nav.append(b)}host.append(nav);const body=E('div');body.id='employee-body';host.append(body)}", "const staffTabs=['Admin','Teacher','Employee','Visitor'];function mountShell(host){host.replaceChildren();const body=E('div');body.id='employee-body';host.append(body)}"),
+("function mountDirectory(){const host=document.querySelector('#employee-directory-page');if(!host)return;guard();mountShell(host);if(selectedProfile&&data().records[selectedProfile])profileView(selectedProfile);else if(selectedFolder)directory(selectedFolder);else host.querySelector('#employee-body').append(E('p','Select a folder to view records.'))}", "function mountDirectory(){const host=document.querySelector('#employee-directory-page');if(!host)return;guard();mountShell(host);const role=staffTabs[tab-17];if(!role||!allowed(tab))return;if(selectedProfile&&data().records[selectedProfile]?.role===role)profileView(selectedProfile);else directory(role)}"),
+("function ensureDirectory(){if(tab!==17||!academicContentOpen){const d=document.querySelector('#dialog');if(d.open)d.close();ownerSettingsOpen=false;group=3;tab=17;academicContentOpen=true;render()}}", "function ensureDirectory(){const target=17+staffTabs.indexOf(selectedFolder);if(target<17||!allowed(target))throw Error('Staff directory access required');if(tab!==target||group!==3||!academicContentOpen){const d=document.querySelector('#dialog');if(d.open)d.close();ownerSettingsOpen=false;group=3;tab=target;academicContentOpen=true;render();return true}return false}"),
+("function folder(){guard();agreement('Admin')}", "function folder(){guard();agreement('Employee')}"),
+("if(!categories.includes(role))return;selectedFolder=role;selectedProfile='';ensureDirectory();markFolder(role);", "if(!staffTabs.includes(role))return;selectedFolder=role;selectedProfile='';if(ensureDirectory())return;markFolder(role);"),
+("const box=panel((role==='Parent'?'Parents':role)+' Folder');", "const box=panel(role);"),
+("if(g===3){if(!allowed(17))throw Error('Teacher folder access required');advanceStaffQuery=q;directory('Teacher');}", "if(g===3){const active=staffTabs[tab-17];if(active==='Visitor'){if(!allowed(20))throw Error('Visitor access required');await visitorList(q);return}const role=active||staffTabs.slice(0,3).find(role=>allowed(17+staffTabs.indexOf(role))&&Object.values(data().records).some(r=>r.role===role&&r.status!=='Deleted'&&[r.id,r.name,r.phone,r.email].some(v=>String(v||'').toLowerCase().includes(q))))||staffTabs.slice(0,3).find(role=>allowed(17+staffTabs.indexOf(role)));if(!role||!allowed(17+staffTabs.indexOf(role)))throw Error('Staff directory access required');advanceStaffQuery=q;directory(role);}")
+])
+edit('language.js',[
+("const originals=new WeakMap()", "Object.assign(dict,{'Staff':'عملہ','Search Staff':'عملہ تلاش کریں','Add Employee':'ملازم شامل کریں','21 · Add Employee':'21 · ملازم شامل کریں','22 · Admin':'22 · ایڈمن','23 · Teacher':'23 · استاد','24 · Employee':'24 · ملازم','25 · Visitor':'25 · وزیٹر'});const originals=new WeakMap()")
+])
