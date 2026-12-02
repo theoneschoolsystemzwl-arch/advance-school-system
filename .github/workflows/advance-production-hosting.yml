@@ -1896,6 +1896,13 @@ jobs:
           assert match and 'Holidays' in match[1], 'Current settings labels not found'
           a=start+match.start(); b=start+match.end()
           labels=match[1]
+          # The session's live tab strip also contains Calendar and Help. Use
+          # its label array as the canonical Settings catalog, including both.
+          live_start=s.index('function wizardLiveTabs(s){')
+          live=re.search(r"const labels=(\[[^\n;]+\]);",s[live_start:])
+          if live and 'Calendar' in live[1] and 'Help About Setting' in live[1]:
+              labels=live[1]
+          assert 'Calendar' in labels and 'Help About Setting' in labels
           s=s[:a]+'const names=window.AdvanceSettingsLabels;'+s[b:]
           s=s.replace('window.AdvanceSettingsNav=function(){','window.AdvanceSettingsLabels='+labels+';\nwindow.AdvanceSettingsNav=function(){',1)
           p.write_text(s)
