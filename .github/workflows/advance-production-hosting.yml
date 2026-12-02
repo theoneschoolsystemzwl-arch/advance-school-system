@@ -1991,20 +1991,8 @@ jobs:
           .advance-cal-event small{display:block;font-size:9px;line-height:1.2;color:inherit;margin-top:2px}
           .advance-cal-tile.advance-cal-today{outline:2px solid #f6d56b;outline-offset:-2px}
           @media(min-width:760px){.advance-cal-month{padding:14px!important}.advance-cal-tile{padding:6px;min-height:145px}.advance-cal-date-head>b{width:28px;height:28px;font-size:15px}}
-          /* Calendar-only light 3D palette; geometry and event layout unchanged. */
-          html body .advance-year-calendar .advance-cal-session-heading{background:linear-gradient(145deg,#288d76,#174d43)!important;color:#fff!important;border-color:#d6b65e!important;box-shadow:inset 0 1px 0 #ffffff80,0 3px 0 #174d4333,0 5px 10px #244c4226}
-          html body .advance-year-calendar .advance-cal-month{background:linear-gradient(145deg,#fff,#f8edf4)!important;color:#183b36!important;border-color:#d6bda8!important;box-shadow:inset 0 1px 0 #fff,0 3px 0 #8eaaae35,0 6px 16px #25494d24!important}
-          html body .advance-year-calendar .advance-cal-month>header{border-bottom-color:#d5dce0!important}
-          html body .advance-year-calendar .advance-cal-month>header h3{color:#174d43!important}
-          html body .advance-year-calendar .advance-cal-month>header>span{background:#fff0c8;color:#69480e;border-color:#d9ba68}
-          html body .advance-year-calendar .advance-cal-weekday{color:#174d43!important;background:linear-gradient(145deg,#fff,#d9f2e5);border-radius:5px}
-          html body .advance-year-calendar .advance-cal-tile{background:linear-gradient(145deg,#ffffff24,var(--day-fill))!important;border-color:#b5c7c3;border-top-color:var(--term-fill);box-shadow:inset 0 1px 0 #ffffff80,0 2px 3px #25494d1c}
-          html body .advance-year-calendar .advance-cal-date-head>b{background:#fff;color:#174d43;box-shadow:0 1px 3px #25494d30}
-          html body .advance-year-calendar .advance-cal-date-head>span,html body .advance-year-calendar .advance-cal-term-pills>span{box-shadow:inset 0 1px 0 #ffffff80,0 1px 3px #25494d40;border:1px solid #25494d22}
-          html body .advance-year-calendar .advance-cal-event{box-shadow:inset 0 1px 0 #ffffff45,0 1px 3px #25494d25;border:1px solid #25494d20}
-          html body .advance-year-calendar .advance-cal-tile.advance-cal-today{outline-color:#c49a32}
           ADVANCE_3D_CSS
-          cat .release-input/.github/release/advance-settings-help.css >> hosting-public/compact.css
+          cat .release-input/.github/release/advance-calendar-theme.css .release-input/.github/release/advance-settings-help.css >> hosting-public/compact.css
           grep -q 'advance-3d-glow-v1' hosting-public/compact.css
           export RELEASE="$GITHUB_SHA"
           python3 - <<'PY'
