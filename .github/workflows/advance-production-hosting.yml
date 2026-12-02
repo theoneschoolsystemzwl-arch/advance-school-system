@@ -1,4 +1,5 @@
 name: Advance production hosting
+# Requested production redeployment through GitHub Actions.
 on:
   push:
     branches: [main]
