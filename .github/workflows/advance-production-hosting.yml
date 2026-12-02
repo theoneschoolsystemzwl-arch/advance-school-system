@@ -1856,6 +1856,131 @@ jobs:
           .advance-mini-count{font-size:17px;color:#105a40;line-height:1.05}
           @media(min-width:740px){.advance-mini-dashboard{grid-template-columns:repeat(2,minmax(0,1fr))}.advance-mini-section:first-child{grid-column:1/-1}.advance-mini-section:first-child .advance-mini-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
           MINI_DASHBOARD_CSS
+      - name: Synchronize Admin access with current navigation and retain explicit Teacher grants
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          def change(path, changes):
+              p=Path(path); s=p.read_text()
+              for old,new in changes:
+                  assert s.count(old)==1,(path,old[:150],s.count(old))
+                  s=s.replace(old,new,1)
+              p.write_text(s)
+          # Keep the existing server-enforced 25-key workspace binding. The trusted
+          # Admin role, once bound, grants all current and future operational tabs.
+          change('app.js',[
+              ("function allowed(n,mode='view'){return owner()||!!auth?.permissions?.[n]?.[mode]}",
+               """function advanceAdminGatePermissions(){return Object.fromEntries(Array.from({length:25},(_,i)=>[String(i+1),'write']))}
+          function advanceFullAdmin(){return WORKSPACE==='owner'&&BOOT.cloud&&auth?.role==='Admin'&&/^A[1-9][0-9]{0,8}$/.test(auth.id||'')}
+          function allowed(n,mode='view'){return owner()||advanceFullAdmin()||!!auth?.permissions?.[n]?.[mode]}
+          function advancePermissionRows(admin=false){
+            const settings=window.AdvanceSettingsLabels||[];
+            const rows=admin?settings.map((name,i)=>['1','Settings · '+String(i+1).padStart(2,'0')+' · '+name]):[['1','Settings · '+settings.join(' / ')]];
+            for(let i=5;i<NAMES.length;i++){
+              const label=NAMES[i],n=i+1;
+              if(!label||/^Reserved/i.test(label))continue;
+              const prefix=(GROUPS[Math.floor(i/5)]||'')+' · '+String(advanceDisplayTab(n)).padStart(2,'0')+' · ';
+              if(admin&&n===21){rows.push(['21',prefix+'Teacher Attendance'],['21',prefix+'Student Attendance']);continue}
+              if(admin&&n===26){rows.push(['26',prefix+'Term Exam'],['26',prefix+'Friday Test']);continue}
+              rows.push([String(n),prefix+label]);
+            }
+            return rows;
+          }"""),
+              ("group===4&&owner()?21:0;academicContentOpen=tab===1||tab===26||tab===21;",
+               "group===4&&allowed(21)?21:0;academicContentOpen=tab===1||tab===26||tab===21;")
+          ])
+          p=Path('academic.js'); s=p.read_text()
+          start=s.index('window.AdvanceSettingsNav=function(){')
+          match=re.search(r"const names=(\[[^\n;]+\]);",s[start:])
+          assert match and 'Holidays' in match[1], 'Current settings labels not found'
+          a=start+match.start(); b=start+match.end()
+          labels=match[1]
+          s=s[:a]+'const names=window.AdvanceSettingsLabels;'+s[b:]
+          s=s.replace('window.AdvanceSettingsNav=function(){','window.AdvanceSettingsLabels='+labels+';\nwindow.AdvanceSettingsNav=function(){',1)
+          p.write_text(s)
+          change('academic.js',[
+            ("function taCanEdit(x){return owner()&&WORKSPACE==='owner'&&x.status==='Active'}",
+             "function taCanEdit(x){return (owner()||advanceFullAdmin())&&editor(21)&&WORKSPACE==='owner'&&x.status==='Active'}"),
+            ("window.AdvanceAttendancePage=function(){if(!owner())",
+             "window.AdvanceAttendancePage=function(){if(!(owner()||advanceFullAdmin())||!allowed(21))"),
+            ("if(!owner()||taBusy||b.disabled)return;",
+             "if(!(owner()||advanceFullAdmin())||!allowed(21)||taBusy||b.disabled)return;")
+          ])
+          # New Admins get the legacy complete binding by default; existing Admins
+          # are synchronized only by the authenticated Owner, never by themselves.
+          # No Teacher or other role is updated by this migration.
+          change('role-accounts.js',[
+            ("if(action==='status'){",
+             """if(action==='syncAdmin'){
+              if(!owner()||roleOf(id)!=='Admin')throw Error('Owner Admin synchronization required');
+              return f.db.runTransaction(db,async tx=>{
+                const snap=await tx.get(account);
+                if(!snap.exists())return {status:'not-provisioned'};
+                const a=snap.data();
+                if(a.role!=='Admin'||a.profile?.role!=='Admin'||a.profile?.id!==id||!['active','pending'].includes(a.status))return {status:'skipped'};
+                const permissions=advanceAdminGatePermissions();
+                if(Object.keys(permissions).every(k=>a.profile.permissions?.[k]==='write'))return {status:'current'};
+                tx.update(account,{profile:{...a.profile,permissions:{...(a.profile.permissions||{}),...permissions}},updatedAt:f.db.serverTimestamp()});
+                return {status:'updated'};
+              });
+            }
+            if(action==='status'){"""),
+            ("permissions:roleOf(id)==='Admin'&&!owner()?Object.fromEntries(Array.from({length:25},(_,i)=>[String(i+1),'write'])):payload.permissions||{}",
+             "permissions:roleOf(id)==='Admin'?advanceAdminGatePermissions():payload.permissions||{}"),
+            ("permissions:r.permissions&&Object.keys(r.permissions).length?r.permissions:r.role==='Admin'?Object.fromEntries(Array.from({length:25},(_,i)=>[String(i+1),'write'])):{}",
+             "permissions:r.role==='Admin'?advanceAdminGatePermissions():r.permissions||{}"),
+            ("for(const [key,v] of Object.entries(p.permissions||{})){",
+             "for(const [key,label] of advancePermissionRows(false)){const v=p.permissions?.[key];"),
+            ("String(key).padStart(2,'0')+' · '+(NAMES[Number(key)-1]||('Tab '+key))",
+             "label"),
+            ("Full operational workspace requires all 25 Read & Edit permissions. Partial module access and self-attendance are not enabled yet.",
+             "Teacher and other non-Admin grants require explicit approval. Shared operational workspace and self-attendance are not enabled for these roles in this release."),
+            ("window.AdvanceRoles={ownerCall,afterAgreement,profileControls,setPermissions,syncProfile,block,remove,family,login};",
+             """async function syncExistingAdmins(){
+              if(!owner()||!BOOT.cloud)return;
+              const records=Object.values(S.employeeDirectory?.records||{}).filter(r=>r?.role==='Admin'&&/^A[1-9][0-9]{0,8}$/.test(r.id||'')&&!/deleted|blocked|leave/i.test(r.status||''));
+              const outcomes=await Promise.allSettled(records.map(r=>ownerCall({action:'syncAdmin',id:r.id})));
+              if(outcomes.some(x=>x.status==='rejected'))toast('Some Admin permissions could not synchronize. Reopen Owner login or Role Edit to retry.');
+            }
+            window.AdvanceRoles={ownerCall,afterAgreement,profileControls,setPermissions,syncProfile,block,remove,family,login,syncExistingAdmins};
+            if(owner()&&BOOT.cloud)queueMicrotask(()=>syncExistingAdmins().catch(()=>toast('Admin permission synchronization failed. Please sign in as Owner again.')));""")
+          ])
+          change('employee.js',[
+            ("function defaultPermissions(role){return role==='Admin'?Object.fromEntries(Array.from({length:25},(_,i)=>[String(i+1),'write'])):{}}",
+             "function defaultPermissions(role){return role==='Admin'?advanceAdminGatePermissions():{}}"),
+            ("function effectivePermissions(r){return r.permissions&&Object.keys(r.permissions).length?r.permissions:defaultPermissions(r.role)}",
+             "function effectivePermissions(r){return r.role==='Admin'?defaultPermissions(r.role):r.permissions||{}}"),
+            ("info=await window.AdvanceRoles.ownerCall({action:'status',id});if(!owner()",
+             "if(owner()&&r.role==='Admin')await window.AdvanceRoles.ownerCall({action:'syncAdmin',id});info=await window.AdvanceRoles.ownerCall({action:'status',id});if(!owner()"),
+            ("loading.remove();box.append(E('p',editable?",
+             "loading.remove();if(r.role==='Admin')editable=false;box.append(E('p',r.role==='Admin'?'Automatic Admin access · all current and future operational tabs. Owner-only security and account controls remain protected.':editable?"),
+            ("const keys=NAMES.map((n,i)=>[String(i+1),n]),current=info.status==='not-provisioned'?effectivePermissions(r):(info.permissions||{}),controls=[];",
+             "const keys=advancePermissionRows(r.role==='Admin'),current=r.role==='Admin'?Object.fromEntries(keys.map(([k])=>[k,'write'])):info.status==='not-provisioned'?effectivePermissions(r):(info.permissions||{}),controls=[];")
+          ])
+          PY
+          for f in app.js academic.js employee.js role-accounts.js; do node --check "$f"; done
+          node <<'JS'
+          const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+          const source=fs.readFileSync('app.js','utf8');
+          const begin=source.indexOf('function advanceAdminGatePermissions()'),end=source.indexOf('function editor(',begin);
+          assert.ok(begin>=0&&end>begin);
+          const ctx={WORKSPACE:'owner',BOOT:{cloud:true},auth:null,owner:()=>ctx.auth?.role==='Owner',NAMES:[...Array(5).fill('Old settings'),'Admissions',...Array(14).fill('Reserved'),'Attendance',...Array(4).fill('Reserved'),'Exam'],GROUPS:['Settings','Admission','Fees','Staff','Attendance','Exam'],window:{AdvanceSettingsLabels:['Session Creation','Calendar','Help About Setting']},advanceDisplayTab:n=>n};
+          const api=vm.runInNewContext(source.slice(begin,end)+';({allowed,advanceAdminGatePermissions,advancePermissionRows})',ctx);
+          assert.equal(Object.keys(api.advanceAdminGatePermissions()).length,25);
+          for(const id of ['A1','A2','A3']){
+            ctx.auth={role:'Admin',id,permissions:{}};
+            assert.ok(api.allowed(26)&&api.allowed(27,'edit'));
+          }
+          ctx.auth={role:'Teacher',id:'T1',permissions:{6:{view:true,edit:false}}};
+          assert.ok(api.allowed(6));assert.equal(api.allowed(6,'edit'),false);assert.equal(api.allowed(26),false);assert.equal(api.allowed(27),false);
+          ctx.auth=null;assert.equal(api.allowed(26),false);
+          ctx.auth={role:'Admin',id:'A1',permissions:{}};ctx.BOOT.cloud=false;assert.equal(api.allowed(26),false);
+          assert.ok(api.advancePermissionRows(true).some(([,label])=>label.includes('Friday Test')));
+          assert.ok(api.advancePermissionRows(true).some(([,label])=>label.includes('Calendar')));
+          assert.ok(!api.advancePermissionRows(false).some(([,label])=>label.includes('Reserved')));
+          console.log('Admin automatic role access and explicit non-Admin grants passed');
+          JS
       - name: Validate and stage production assets
         run: bash --noprofile --norc -e .release-input/.github/release/advance-stage-production.sh
       - name: Apply owner dashboard and form LED styling
