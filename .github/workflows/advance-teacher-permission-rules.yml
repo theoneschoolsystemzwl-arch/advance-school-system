@@ -1,0 +1,93 @@
+name: Advance Teacher permission rules
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/advance-teacher-permission-rules.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: advance-firestore-rules
+  cancel-in-progress: false
+jobs:
+  verify-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 896100a0b577d0da243f74898dba90f1feb1d0d3
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .release-input
+          persist-credentials: false
+          sparse-checkout: |
+            .github/release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build narrow rules change and run authorization regression tests
+        run: |
+          cp firestore-owner.rules /tmp/reviewed-old.rules
+          python3 .release-input/.github/release/advance-teacher-permission-rules.py firestore-owner.rules
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('audit-admin-workspace.cjs')
+          s=p.read_text()
+          old="await assertFails(edit(admin,'T1',{...full,'25':'read'}));\nassert.equal((await getDoc(acc(own,'T1'))).data().profile.permissions['25'],'write');"
+          assert s.count(old)==1
+          s=s.replace(old,"""await assertSucceeds(edit(admin,'T1',{...full,'25':'read','26':'write'}));
+          assert.equal((await getDoc(acc(own,'T1'))).data().profile.permissions['26'],'write');
+          await assertFails(edit(teacher,'T1',full));
+          await assertFails(edit(admin,'T1',{...full,'27':'write'}));
+          await assertFails(getDoc(ws(teacher)));""")
+          old="await assertFails(edit(admin,'A2',full));\nawait assertSucceeds(grant(own,'A1','admin-uid',true));"
+          assert s.count(old)==1
+          s=s.replace(old,"await assertFails(edit(admin,'A2',full));\nawait assertFails(edit(admin,'T1',full));\nawait assertSucceeds(grant(own,'A1','admin-uid',true));")
+          old="await assertSucceeds(grant(own,'A1','admin-uid',false));\nawait assertFails(edit(admin,'A2',full));"
+          assert s.count(old)==1
+          s=s.replace(old,old+"\nawait assertFails(edit(admin,'T1',full));")
+          p.write_text(s)
+          PY
+          npm install --no-save --package-lock=false firebase@10.14.1 @firebase/rules-unit-testing@3.0.4
+          printf '%s\n' '{"firestore":{"rules":"firestore-owner.rules"},"emulators":{"firestore":{"port":8080},"ui":{"enabled":false}}}' > spark-emulator.json
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-advance-spark --config spark-emulator.json "node audit-spark.cjs && node audit-admin-workspace.cjs"
+      - uses: google-github-actions/auth@v2
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
+          token_format: access_token
+          create_credentials_file: false
+      - name: Publish only if production rules exactly match reviewed baseline
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,os,urllib.request
+          parent='projects/advance-school-system-zwl-2026'
+          release=parent+'/releases/cloud.firestore'
+          root='https://firebaserules.googleapis.com/v1/'
+          def call(path,method='GET',body=None):
+              req=urllib.request.Request(root+path,method=method,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'},data=None if body is None else json.dumps(body).encode())
+              with urllib.request.urlopen(req,timeout=40) as r: return json.load(r)
+          old=call(release)
+          source=call(old['rulesetName'])['source']['files']
+          assert len(source)==1,'Multiple rules files: stop without publishing'
+          live=source[0]['content']
+          expected=Path('/tmp/reviewed-old.rules').read_text()
+          desired=Path('firestore-owner.rules').read_text()
+          if live.strip()==desired.strip():
+              print('Rules already active:',old['rulesetName'])
+          else:
+              assert live.strip()==expected.strip(),'Live rules differ from reviewed baseline. No changes published.'
+              result=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})
+              assert call(release)['rulesetName']==old['rulesetName'],'Production changed during review'
+              call(release+'?updateMask=rulesetName','PATCH',{'release':{'name':release,'rulesetName':result['name']}})
+              assert call(release)['rulesetName']==result['name']
+              print('Verified release:',result['name'],'previous:',old['rulesetName'])
+          PY
