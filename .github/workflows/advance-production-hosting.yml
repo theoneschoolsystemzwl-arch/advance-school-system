@@ -1,5 +1,6 @@
 name: Advance production hosting
 # Keep Calendar exam labels concise without class or subject date sheets.
+# Staff/Exam navigation integration verified against session navigation patch.
 on:
   push:
     branches: [main]
