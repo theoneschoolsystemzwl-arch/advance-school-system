@@ -66,8 +66,10 @@ assert s.count(anchor)==1
 s=s.replace(anchor,"if(!GROUPS.includes('Exam'))GROUPS.push('Exam');NAMES[25]='Exam';"+anchor,1)
 assert s.count("['⚙','✚','₨','♙','◉'][i]")==1
 s=s.replace("['⚙','✚','₨','♙','◉'][i]","['⚙','✚','₨','♙','◉','▤'][i]",1)
-assert s.count("const tabs=group<0?'':")==1
-s=s.replace("const tabs=group<0?'':","const tabs=group<0||group===5?'':",1)
+# Session navigation already replaces the initial tabs expression.
+anchor=":group<0?'':Array.from"
+assert s.count(anchor)==1
+s=s.replace(anchor,":group<0||group===5?'':Array.from",1)
 p.write_text(s)
 p=Path('language.js');s=p.read_text();anchor='const originals=new WeakMap()'
 assert s.count(anchor)==1
