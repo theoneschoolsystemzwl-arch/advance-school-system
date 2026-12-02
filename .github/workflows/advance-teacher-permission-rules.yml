@@ -33,6 +33,9 @@ jobs:
         run: |
           cp firestore-owner.rules /tmp/reviewed-old.rules
           python3 .release-input/.github/release/advance-teacher-permission-rules.py firestore-owner.rules
+          cp firestore-owner.rules /tmp/reviewed-role-edit.rules
+          cp /tmp/reviewed-old.rules firestore-owner.rules
+          python3 .release-input/.github/release/advance-teacher-workspace-rules.py firestore-owner.rules
           python3 - <<'PY'
           from pathlib import Path
           p=Path('audit-admin-workspace.cjs')
@@ -46,15 +49,16 @@ jobs:
           await assertFails(getDoc(ws(teacher)));""")
           old="await assertFails(edit(admin,'A2',full));\nawait assertSucceeds(grant(own,'A1','admin-uid',true));"
           assert s.count(old)>=1
-          s=s.replace(old,"await assertFails(edit(admin,'A2',full));\nawait assertFails(edit(admin,'T1',full));\nawait assertSucceeds(grant(own,'A1','admin-uid',true));")
+          s=s.replace(old,"await assertFails(edit(admin,'A2',full));\nawait assertFails(edit(admin,'T1',{...full,'24':'read'}));\nawait assertSucceeds(grant(own,'A1','admin-uid',true));")
           old="await assertSucceeds(grant(own,'A1','admin-uid',false));\nawait assertFails(edit(admin,'A2',full));"
           assert s.count(old)==1
-          s=s.replace(old,old+"\nawait assertFails(edit(admin,'T1',full));")
+          s=s.replace(old,old+"\nawait assertFails(edit(admin,'T1',{...full,'24':'read'}));")
           p.write_text(s)
           PY
+          cp .release-input/.github/release/audit-teacher-workspace.cjs .
           npm install --no-save --package-lock=false firebase@10.14.1 @firebase/rules-unit-testing@3.0.4
           printf '%s\n' '{"firestore":{"rules":"firestore-owner.rules"},"emulators":{"firestore":{"port":8080},"ui":{"enabled":false}}}' > spark-emulator.json
-          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-advance-spark --config spark-emulator.json "node audit-spark.cjs && node audit-admin-workspace.cjs"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-advance-spark --config spark-emulator.json "node audit-spark.cjs && node audit-admin-workspace.cjs && node audit-teacher-workspace.cjs"
       - uses: google-github-actions/auth@v2
         id: auth
         with:
@@ -84,7 +88,7 @@ jobs:
           if live.strip()==desired.strip():
               print('Rules already active:',old['rulesetName'])
           else:
-              assert live.strip()==expected.strip(),'Live rules differ from reviewed baseline. No changes published.'
+              assert live.strip() in (expected.strip(),Path('/tmp/reviewed-role-edit.rules').read_text().strip()),'Live rules differ from reviewed baseline. No changes published.'
               result=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})
               assert call(release)['rulesetName']==old['rulesetName'],'Production changed during review'
               call(release+'?updateMask=rulesetName','PATCH',{'release':{'name':release,'rulesetName':result['name']}})
