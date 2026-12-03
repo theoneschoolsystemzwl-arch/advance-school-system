@@ -126,4 +126,44 @@ once("async function loadCloud(f,member=null){", """async function verifyWorkspa
  if(root.exists()&&(!Number.isSafeInteger(root.data().revision)||root.data().revision<1))throw Error('Invalid cloud revision. No data changed.');
 }
 async function loadCloud(f,member=null){""")
+# Local diagnostics only: do not add Firestore documents, listeners or requests.
+once("async function verifyWorkspaceLogin(f){", """// BEGIN WORKSPACE USAGE (no extra cloud calls)
+let usageMemory=null;
+const usageKey='advance-workspace-usage-v1:'+config.projectId;
+function workspaceUsageDay(now=new Date()){
+ const fields=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+ const get=k=>fields.find(x=>x.type===k).value;
+ return get('year')+'-'+get('month')+'-'+get('day');
+}
+function workspaceUsageState(){
+ const day=workspaceUsageDay();
+ let stored=null;
+ try{stored=JSON.parse(sessionStorage.getItem(usageKey)||'null')}catch{}
+ const valid=v=>v&&v.day===day&&Number.isSafeInteger(v.reads)&&v.reads>=0&&Number.isSafeInteger(v.writes)&&v.writes>=0&&(v.bytes===null||(Number.isSafeInteger(v.bytes)&&v.bytes>=0));
+ return valid(usageMemory)?usageMemory:valid(stored)?stored:{day,reads:0,writes:0,bytes:null};
+}
+function recordWorkspaceUsage(reads=0,writes=0,snapshot=null){
+ try{
+  const state=workspaceUsageState();
+  usageMemory={...state,reads:state.reads+reads,writes:state.writes+writes,bytes:snapshot===null?state.bytes:new TextEncoder().encode(snapshot).length};
+  try{sessionStorage.setItem(usageKey,JSON.stringify(usageMemory))}catch{}
+ }catch{} // diagnostics must never block a save or sign-in
+}
+async function countedWorkspaceRead(f,ref){
+ const doc=await f.db.getDocFromServer(ref);recordWorkspaceUsage(1);return doc;
+}
+window.AdvanceWorkspaceUsage=()=>{try{return {...workspaceUsageState(),projectId:config.projectId}}catch{return null}};
+// END WORKSPACE USAGE
+async function verifyWorkspaceLogin(f){""")
+once("const root=await f.db.getDocFromServer(f.ref);","const root=await countedWorkspaceRead(f,f.ref);")
+once("const snap=await f.db.getDocFromServer(f.ref);","const snap=await countedWorkspaceRead(f,f.ref);")
+once("loadedSnapshot=text;data=JSON.parse(text);","loadedSnapshot=text;data=JSON.parse(text);")
+once("rev=d?d.revision:0;lastSaved=loadedSnapshot;","recordWorkspaceUsage(0,0,loadedSnapshot);rev=d?d.revision:0;lastSaved=loadedSnapshot;")
+once("f.db.getDocFromServer(chunkRef(f,d.generation,start+i))","countedWorkspaceRead(f,chunkRef(f,d.generation,start+i))")
+once("f.db.getDocFromServer(workspaceChunkRef(f,id))","countedWorkspaceRead(f,workspaceChunkRef(f,id))")
+once("const r=workspaceChunkRef(f,id),old=await tx.get(r);","const r=workspaceChunkRef(f,id),old=await tx.get(r);recordWorkspaceUsage(1);")
+once("throw Error('Chunk integrity mismatch. No data changed.');return}","throw Error('Chunk integrity mismatch. No data changed.');return false}")
+once("tx.set(r,{content,createdAt:f.db.serverTimestamp()});\n  })));","tx.set(r,{content,createdAt:f.db.serverTimestamp()});return true;\n  }).then(created=>{if(created)recordWorkspaceUsage(0,1)})));")
+once("const current=await tx.get(f.ref),actual=current.exists()?current.data().revision:0;","const current=await tx.get(f.ref),actual=current.exists()?current.data().revision:0;recordWorkspaceUsage(1);")
+once("rev=expected+1;lastSaved=snapshot;","recordWorkspaceUsage(0,1,snapshot);rev=expected+1;lastSaved=snapshot;")
 p.write_text(s)

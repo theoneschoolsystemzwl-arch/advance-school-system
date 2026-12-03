@@ -7,10 +7,14 @@ const makeSnapshot=k=>({exists:()=>db.has(k),data:()=>structuredClone(db.get(k))
 const f={authentication:{currentUser:{uid:'test-owner'}},ref:'root',db:{
  doc:(_,...path)=>path.join('/'),serverTimestamp:stamp,
  getDocFromServer:async r=>{reads.push(r);return makeSnapshot(r)},
- runTransaction:async (_,fn)=>{const staged=[];await fn({get:async r=>{reads.push(r);return makeSnapshot(r)},set:(r,d)=>staged.push([r,d])});for(const [r,d]of staged){writes.push(r);db.set(r,structuredClone(d))}}
+ runTransaction:async (_,fn)=>{const staged=[];const result=await fn({get:async r=>{reads.push(r);return makeSnapshot(r)},set:(r,d)=>staged.push([r,d])});for(const [r,d]of staged){writes.push(r);db.set(r,structuredClone(d))}return result}
 }};
 const ctx=vm.createContext({TextEncoder,crypto:webcrypto,Map,Set,Array,Math,Promise,JSON,Number,structuredClone,console,CHUNK_SIZE:180000,MAX_CHUNKS:160,OWNER_UID:'test-owner',mode:'owner',cloud:f,lastSaved:null,rev:0,confirmedChunkContents:new Map(),confirmedChunkIds:[],database:()=>{},chunkRef:(f,g,i)=>'advanceOwnerWorkspace/test-owner/chunks/'+g+'-'+i});
+const store=new Map();ctx.config={projectId:'test-project'};ctx.window={};ctx.sessionStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)};
+vm.runInContext(source.slice(source.indexOf('// BEGIN WORKSPACE USAGE'),source.indexOf('// END WORKSPACE USAGE')),ctx);
 vm.runInContext(block,ctx);
+assert.equal(vm.runInContext("workspaceUsageDay(new Date('2026-12-03T07:59:59Z'))",ctx),'2026-12-02');
+assert.equal(vm.runInContext("workspaceUsageDay(new Date('2026-12-03T08:00:00Z'))",ctx),'2026-12-03');
 ctx.VAULT='test-vault';ctx.localStorage={getItem:()=>null};
 vm.runInContext(source.slice(source.indexOf('async function verifyWorkspaceLogin('),source.indexOf('async function loadCloud(')),ctx);
 const run=code=>vm.runInContext(code,ctx);
@@ -21,6 +25,8 @@ const run=code=>vm.runInContext(code,ctx);
  ctx.input=first;
  await run('saveCloud(input)');
  const initial=db.get('root'),initialWrites=writes.length;
+ const usage=ctx.window.AdvanceWorkspaceUsage();assert.equal(usage.writes,initialWrites);assert.equal(usage.reads,reads.length);assert.equal(usage.bytes,new TextEncoder().encode(first).length);
+ assert.equal(usage.projectId,'test-project');assert.ok([...store.values()].every(v=>!v.includes('Student')),'No student data in counters');
  reads.length=0;await run('verifyWorkspaceLogin(cloud)');
  assert.deepEqual(reads,['root'],'Owner login preflight must not download chunk data before dashboard load');
  f.authentication.currentUser.uid='unauthorized';reads.length=0;
@@ -35,7 +41,7 @@ const run=code=>vm.runInContext(code,ctx);
  assert.ok(reused>=initial.chunkIds.length-3,'Most unchanged chunks should be reused');
  assert.ok(writes.length<=4,'Single fee edit must not rewrite the full workspace');
  assert.equal(await run('readWorkspaceChunks(cloud, '+JSON.stringify(current)+')'),second);
- const editWrites=writes.length;await run('saveCloud(input)');assert.equal(writes.length,editWrites,'Identical saves should be skipped');
+ const editWrites=writes.length;const priorUsage=ctx.window.AdvanceWorkspaceUsage();await run('saveCloud(input)');assert.equal(ctx.window.AdvanceWorkspaceUsage().writes,priorUsage.writes);assert.equal(writes.length,editWrites,'Identical saves should be skipped');
  // A long JSON record without content-defined anchors triggers fixed-size boundaries.
  const boundaryFixture=JSON.stringify({students:Array.from({length:16},(_,i)=>({id:i,notes:String.fromCharCode(65+i).repeat(179960)}))});
  ctx.input=boundaryFixture;await run('saveCloud(input)');
@@ -63,3 +69,25 @@ const run=code=>vm.runInContext(code,ctx);
  db.set(k,{content:'invalid'});await assert.rejects(run('readWorkspaceChunks(cloud, '+JSON.stringify(current)+')'),/invalid/);db.set(k,original);
  console.log(JSON.stringify({students:1800,initialChunks:initial.chunkIds.length,initialWrites,afterOneFeeEditWrites:editWrites,reusedChunks:reused,legacyRead:'passed',staleSave:'blocked',originalChunks:'preserved'}));
 })().catch(e=>{console.error(e);process.exit(1)});
+
+// Test the monitor's rendering and warning thresholds without a browser or Firebase.
+const panelSource=fs.readFileSync(require('node:path').join(__dirname,'developer-release.js'),'utf8');
+const panelBlock=panelSource.slice(panelSource.indexOf('const quotaFields='),panelSource.indexOf('function display(){'));
+const storage=new Map();
+const el=(name,text)=>({name,textContent:text||'',children:[],style:{},dataset:{},value:'',validity:{valid:true},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]}});
+const ui=vm.createContext({tag:el,tr:(en)=>en,window:{AdvanceWorkspaceUsage:()=>({day:'2026-12-03',projectId:'test-project',reads:42,writes:7,bytes:1048576})},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)}});
+vm.runInContext(panelBlock,ui);
+const panel=vm.runInContext('quotaPanel()',ui);
+const all=n=>[n,...n.children.flatMap(all)];
+const nodes=all(panel);
+assert.ok(nodes.some(n=>n.href==='https://console.firebase.google.com/project/test-project/firestore/usage'));
+assert.ok(nodes.some(n=>n.textContent.includes('42 / 50,000')));
+assert.ok(nodes.some(n=>n.textContent.includes('1 MiB')));
+const readsInput=nodes.find(n=>n.id==='advance-quota-reads');readsInput.value='45000';readsInput.oninput();
+assert.ok(all(panel).some(n=>n.textContent.includes('90% · critical')));
+nodes.find(n=>n.textContent==='Save console readings in this tab').onclick();
+assert.equal(JSON.parse(storage.get('advance-quota-manual-v1:test-project')).values.reads,45000);
+assert.equal(JSON.parse(storage.get('advance-quota-manual-v1:test-project')).values.writes,undefined);
+assert.equal(vm.runInContext('quotaStatus(0,50000).percent',ui),0);
+assert.equal(vm.runInContext('quotaStatus(null,50000).percent',ui),null);
+console.log('Quota UI: project link, tab-only counters, blank vs zero, thresholds and manual readings passed');
