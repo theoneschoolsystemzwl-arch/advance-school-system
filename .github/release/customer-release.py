@@ -52,6 +52,8 @@ def prepare(artifact,school,out):
             text,n=re.subn(r'const config=\{[^\n]+\};', 'const config='+json.dumps(s['firebase'])+';',text);assert n==1
         text=text.replace(UID,s['ownerUid']).replace(MASTER,s['projectId'])
         text=text.replace('The One School System Zafarwal Center',s['name']).replace('Advance School System Zafarwal',s['name']).replace('ایڈوانس سکول سسٹم ظفروال',s['nameUr'])
+        text=text.replace('ADVANCE SCHOOL SYSTEM ZAFARWAL',s['name']).replace('ADVANCE · ZAFARWAL',s['name']).replace('ایڈوانس · ظفروال',s['nameUr'])
+        if p.name=='academic.js': text=text.replace('>ZAFARWAL</text>','></text>')
         text=text.replace('/school-gallery/main-trio.jpg','/school-gallery/main-trio.svg').replace('/school-gallery/admin-original.jpg','/school-gallery/admin-original.svg').replace("+'.jpg'", "+'.svg'")
         text=text.replace('/app-icon-baby.jpg','/icon.svg').replace('type="image/jpeg"','type="image/svg+xml"') if p.name in ('index.html','manifest.webmanifest') else text
         for forbidden in (MASTER,UID,APIKEY,PROJECT_NUMBER,'The One School System Zafarwal Center','Advance School System Zafarwal'):
