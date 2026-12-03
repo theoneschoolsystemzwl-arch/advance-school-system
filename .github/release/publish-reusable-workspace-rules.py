@@ -1,0 +1,26 @@
+"""Publish reviewed new save-manifest compatibility only; no database data operations."""
+from pathlib import Path
+import json,os,urllib.request
+base='https://firebaserules.googleapis.com/v1/'
+parent='projects/advance-school-system-zwl-2026'
+release=parent+'/releases/cloud.firestore'
+def call(path,method='GET',body=None):
+    req=urllib.request.Request(base+path,method=method,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'},data=None if body is None else json.dumps(body).encode())
+    with urllib.request.urlopen(req,timeout=40) as r:return json.load(r)
+old=call(release)
+live=call(old['rulesetName'])['source']['files']
+assert len(live)==1,'Unexpected rules files; no update'
+expected=Path('/tmp/previous-teacher.rules').read_text().strip()
+desired=Path('/tmp/expected-teacher.rules').read_text().strip()
+if live[0]['content'].strip()==desired:
+    print('Rules already current')
+else:
+    assert live[0]['content'].strip()==expected,'Live rules differ from exact reviewed baseline; no update'
+    # The rules API compiles before the release can be changed.
+    new=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})
+    assert call(release)['rulesetName']==old['rulesetName'],'Concurrent rules change; no update'
+    result=call(release+'?updateMask=rulesetName','PATCH',{'release':{'name':release,'rulesetName':new['name']}})
+    assert result['rulesetName']==new['name']
+    assert call(release)['rulesetName']==new['name']
+assert call(call(release)['rulesetName'])['source']['files'][0]['content'].strip()==desired
+print('Verified reusable chunk rules; existing student records untouched')

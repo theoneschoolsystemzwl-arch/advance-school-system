@@ -1,6 +1,6 @@
 {
   "kind": "development",
-  "title": "TOSS school project names without numeric suffixes",
-  "notesUr": "دس اسکولوں کے نام اب TOSS-SCHOOL-ONE سے TOSS-SCHOOL-TEN تک صرف الفاظ میں ہیں۔",
+  "title": "Firebase Free Plan Optimization — Phase 1",
+  "notesUr": "بڑے اسکول کے محفوظ ریکارڈ میں صرف تبدیل شدہ حصے دوبارہ لکھے جائیں گے؛ پرانے ڈیٹا کو حذف کیے بغیر Firebase کا غیر ضروری استعمال کم کیا گیا۔",
   "requiredFeatures": []
 }

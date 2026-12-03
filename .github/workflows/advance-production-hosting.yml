@@ -2184,6 +2184,23 @@ jobs:
           python3 .release-input/.github/release/advance-teacher-shared-dashboard.py
           for f in app.js academic.js employee.js role-accounts.js bootstrap.js; do node --check "$f"; done
           node .release-input/.github/release/audit-teacher-dashboard.cjs
+      - name: Reuse unchanged workspace chunks and test large school saves
+        run: |
+          python3 .release-input/.github/release/advance-reusable-workspace.py bootstrap.js
+          node --check bootstrap.js
+          node .release-input/.github/release/audit-reusable-workspace.cjs bootstrap.js
+      - name: Test new save manifest and unchanged Teacher authorization in the emulator
+        run: |
+          cp firestore-owner.rules /tmp/previous-teacher.rules
+          python3 .release-input/.github/release/advance-teacher-workspace-rules.py /tmp/previous-teacher.rules
+          cp /tmp/previous-teacher.rules /tmp/expected-teacher.rules
+          python3 .release-input/.github/release/advance-reusable-workspace-rules.py /tmp/expected-teacher.rules
+          cp /tmp/expected-teacher.rules firestore-owner.rules
+          cp .release-input/.github/release/audit-teacher-workspace.cjs .
+          cp .release-input/.github/release/audit-reusable-workspace-rules.cjs .
+          npm install --no-save --package-lock=false firebase@10.14.1 @firebase/rules-unit-testing@3.0.4
+          printf '%s\n' '{"firestore":{"rules":"firestore-owner.rules"},"emulators":{"firestore":{"port":8080},"ui":{"enabled":false}}}' > spark-emulator.json
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-advance-spark --config spark-emulator.json "node audit-teacher-workspace.cjs && node audit-reusable-workspace-rules.cjs"
       - name: Validate and stage production assets
         run: bash --noprofile --norc -e .release-input/.github/release/advance-stage-production.sh
       - name: Apply owner dashboard and form LED styling
@@ -2215,29 +2232,10 @@ jobs:
           token_format: access_token
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
           service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
-      - name: Verify Teacher workspace authorization is actually active before hosting release
+      - name: Publish only the tested manifest compatibility rules
         env:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: |
-          cp firestore-owner.rules /tmp/expected-teacher.rules
-          python3 .release-input/.github/release/advance-teacher-workspace-rules.py /tmp/expected-teacher.rules
-          python3 - <<'PY'
-          from pathlib import Path
-          import json,os,time,urllib.request
-          base='https://firebaserules.googleapis.com/v1/'
-          release='projects/advance-school-system-zwl-2026/releases/cloud.firestore'
-          expected=Path('/tmp/expected-teacher.rules').read_text().strip()
-          def fetch(path):
-              req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']})
-              with urllib.request.urlopen(req,timeout=20) as r: return json.load(r)
-          for attempt in range(15):
-              live=fetch(fetch(release)['rulesetName'])['source']['files']
-              if len(live)==1 and live[0]['content'].strip()==expected:
-                  print('Teacher authorization rules active and verified')
-                  break
-              time.sleep(8)
-          else: raise RuntimeError('Teacher rules not active; hosting release stopped safely')
-          PY
+        run: python3 .release-input/.github/release/publish-reusable-workspace-rules.py
       - name: Ensure live Firebase version is the reviewed baseline
         run: |
           curl -fsSL --retry 3 -H 'Cache-Control: no-cache' "https://advance-school-system-zwl-2026.web.app/release-version.json?v=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -o /tmp/advance-live.json
