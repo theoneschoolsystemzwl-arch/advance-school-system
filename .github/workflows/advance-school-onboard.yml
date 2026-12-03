@@ -1,0 +1,127 @@
+name: First installation of an approved separate school
+on:
+  workflow_dispatch:
+    inputs:
+      school_id:
+        description: 'Approved school slot (S01–S10)'
+        required: true
+        type: string
+      master_run_id:
+        description: 'Successful Advance production hosting run ID'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: advance-customer-updates
+  cancel-in-progress: false
+jobs:
+  onboard:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the exact successful master workflow and commit
+        id: master
+        env:
+          RUN_ID: ${{ inputs.master_run_id }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > master-run.json
+          python3 - <<'PY'
+          import json,os,re
+          d=json.load(open('master-run.json'))
+          assert d['id']==int(os.environ['RUN_ID']) and d['conclusion']=='success' and d['head_branch']=='main'
+          assert d['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY']
+          assert d['path'].split('@')[0]=='.github/workflows/advance-production-hosting.yml'
+          assert re.fullmatch('[0-9a-f]{40}',d['head_sha'])
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('sha='+d['head_sha']+'\n')
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: advance-reviewed-master
+          path: reviewed
+          run-id: ${{ inputs.master_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare only the approved school and confirm current master version
+        id: school
+        env:
+          ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
+          MASTER_SHA: ${{ steps.master.outputs.sha }}
+          SCHOOL_ID: ${{ inputs.school_id }}
+        run: |
+          set -euo pipefail
+          [[ "$SCHOOL_ID" =~ ^S(0[1-9]|10)$ ]]
+          curl -fsSL "https://advance-school-system-zwl-2026.web.app/release-version.json?t=$GITHUB_RUN_ID" -o current-master.json
+          python3 - <<'PY'
+          import json,os
+          a=json.load(open('reviewed/hosting-public/release-version.json'));b=json.load(open('current-master.json'))
+          assert a==b and a['version']==os.environ['MASTER_SHA'] and a['edition']=='master'
+          PY
+          python3 .github/release/customer-release.py matrix reviewed > targets.json
+          python3 - <<'PY'
+          import json,os
+          targets=[x for x in json.load(open('targets.json'))['include'] if x['id']==os.environ['SCHOOL_ID']]
+          assert len(targets)==1, 'School is not explicitly approved and entitled'
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              for k in ['project','site','identity','account']:f.write(k+'='+targets[0][k]+'\n')
+          PY
+          python3 .github/release/customer-release.py prepare reviewed "$SCHOOL_ID" school-build
+          for f in school-build/*.js; do node --check "$f"; done
+      - uses: google-github-actions/auth@v2
+        id: auth
+        with:
+          token_format: access_token
+          workload_identity_provider: ${{ steps.school.outputs.identity }}
+          service_account: ${{ steps.school.outputs.account }}
+      - name: Confirm isolated project, reviewed rules and zero existing hosting releases
+        env:
+          PROJECT: ${{ steps.school.outputs.project }}
+          SITE: ${{ steps.school.outputs.site }}
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.error,urllib.parse
+          from pathlib import Path
+          p,s=os.environ['PROJECT'],os.environ['SITE']
+          def read(url,body=None):
+              req=urllib.request.Request(url,data=None if body is None else json.dumps(body).encode(),headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=30) as r:return json.load(r)
+          rules='https://firebaserules.googleapis.com/v1/'
+          live=read(rules+read(rules+'projects/'+p+'/releases/cloud.firestore')['rulesetName'])['source']['files']
+          assert len(live)==1 and live[0]['content'].strip()==Path('expected-customer.rules').read_text().strip()
+          hosting='https://firebasehosting.googleapis.com/v1beta1/'
+          try:site=read(hosting+'projects/'+p+'/sites/'+s)
+          except urllib.error.HTTPError as e:
+              if e.code!=404:raise
+              # New projects may not yet have a default Hosting site. Never create an alternative ID.
+              assert s==p, 'Only the exact default site may be provisioned'
+              existing=read(hosting+'projects/'+p+'/sites')
+              assert not existing.get('sites') and not existing.get('nextPageToken'), 'Project already contains a Hosting site'
+              site=read(hosting+'projects/'+p+'/sites?'+urllib.parse.urlencode({'siteId':s}),{})
+          assert site['name'].endswith('/sites/'+s)
+          releases=read(hosting+'sites/'+s+'/releases?pageSize=1')
+          assert not releases.get('releases') and not releases.get('nextPageToken'), 'Existing hosting release; use normal distributor instead'
+          PY
+      - name: Deploy new site only and verify read-back
+        env:
+          PROJECT: ${{ steps.school.outputs.project }}
+          SITE: ${{ steps.school.outputs.site }}
+        run: |
+          set -euo pipefail
+          npx --yes firebase-tools@14.27.0 deploy --only hosting --project "$PROJECT" --non-interactive
+          for n in $(seq 1 10); do
+            if curl -fsSL "https://$SITE.web.app/release-version.json?t=$GITHUB_RUN_ID-$n" -o verified-school.json && cmp school-build/release-version.json verified-school.json; then exit 0; fi
+            sleep 4
+          done
+          exit 1
