@@ -48,3 +48,12 @@ with tempfile.TemporaryDirectory() as d:
     assert m.read(root/'manifest.webmanifest')['short_name']=='TOSS'
     assert (root/'bootstrap.js').read_text()==c.MASTER+' '+c.UID
 print('TOSS branding and developer name changed without touching the master project or school identity')
+
+# Distinct themes are generated for customer builds only, never the master.
+assert set(c.THEMES)=={f'S{i:02}' for i in range(1,11)}
+assert len({theme[1] for theme in c.THEMES.values()})==10
+for slot,theme in c.THEMES.items():
+    css=c.theme_css(slot)
+    assert theme[0] in css and theme[1] in css and f'data-toss-school-theme="{slot}"' in css
+    assert css.count('{')==css.count('}')
+print('Ten independent school themes validated')

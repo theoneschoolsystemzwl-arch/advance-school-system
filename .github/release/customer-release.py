@@ -9,6 +9,118 @@ MASTER='advance-school-system-zwl-2026'
 UID='tP8gZ1zpK4bXmF7b51UaO0U4utB2'
 APIKEY='AIzaSyCVhfVT0tvmu1UboFqW5FG4rOs82EglWxk'
 PROJECT_NUMBER='175725072379'
+# School-only branding: master files and semantic status colours remain unchanged.
+THEMES={
+  "S01": [
+    "Royal Sapphire",
+    "#153A86",
+    "#356FE0",
+    "#D7E8FF",
+    "#EAF1FF",
+    "#94B9FF"
+  ],
+  "S02": [
+    "Ruby Rose",
+    "#780D35",
+    "#C82D58",
+    "#FFD4CF",
+    "#FFF0F4",
+    "#FFAAA9"
+  ],
+  "S03": [
+    "Imperial Purple",
+    "#4D187F",
+    "#9148D2",
+    "#E8D8FF",
+    "#F5EFFF",
+    "#D9B4FF"
+  ],
+  "S04": [
+    "Sunset Orange",
+    "#AB3807",
+    "#F88427",
+    "#FFF0AA",
+    "#FFF4E8",
+    "#FFD084"
+  ],
+  "S05": [
+    "Ocean Diamond",
+    "#075875",
+    "#00A2C4",
+    "#C4F8FF",
+    "#E9FBFF",
+    "#75DFEF"
+  ],
+  "S06": [
+    "Black Platinum",
+    "#171923",
+    "#454955",
+    "#F7F8FC",
+    "#EDEFF4",
+    "#CAD1DD"
+  ],
+  "S07": [
+    "Royal Pink",
+    "#A01476",
+    "#E34DB0",
+    "#FFE1F5",
+    "#FFF0FA",
+    "#FFBCE9"
+  ],
+  "S08": [
+    "Copper Bronze",
+    "#60351E",
+    "#AB7042",
+    "#FCE0BB",
+    "#F8EDE1",
+    "#EEC08E"
+  ],
+  "S09": [
+    "Electric Indigo",
+    "#2B2673",
+    "#5751C9",
+    "#BDF2FC",
+    "#EEF0FF",
+    "#8AE5F5"
+  ],
+  "S10": [
+    "Crimson Pearl",
+    "#79191C",
+    "#C83B39",
+    "#FFF5E5",
+    "#FFF5EE",
+    "#FBC4B3"
+  ]
+}
+
+def theme_css(school_id):
+    name,deep,bright,light,paper,edge=THEMES[school_id]
+    root='html[data-toss-school-theme="'+school_id+'"]'
+    nav=root+'[data-language] body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters)'
+    css=f'''/* {name}: exclusive school palette */
+{root} {{ --deep:{deep}; --green:{deep}; --gold:{edge}; --ink:{deep}; --paper:{paper}; --line:{edge}; background:{paper}; }}
+@media screen {{
+{root} body {{ background:{paper}!important; }}
+{root}[data-language] body :is(.top,.compact-top,.hero,.hero.smallhero) {{ background:radial-gradient(ellipse at 95% 10%,{bright} 0,transparent 65%),linear-gradient(135deg,{deep},{deep})!important; border-color:{edge}!important; color:white!important; }}
+{root}[data-language] body .hero.smallhero h1 {{ color:{light}!important; text-shadow:0 2px 2px #0008!important; }}
+{root}[data-language] body .hero.smallhero .owner {{ background:#0003!important; border-color:{edge}!important; }}
+{root}[data-language] body .hero.smallhero .owner :is(strong,small,p,h2,h3) {{ color:#fff!important; text-shadow:0 1px 3px #0008!important; }}
+{root}[data-language] body .hero.smallhero .owner .avatar {{ background:{light}!important; color:{deep}!important; border-color:{edge}!important; }}
+{root}[data-language] body .compact-top .actions button:not(.danger) {{ background:{deep}!important;color:white!important;border-color:{edge}!important; }}
+{root}[data-language] body .compact-top .actions button.gold {{ background:{light}!important;color:{deep}!important; }}
+{nav} button:not(.danger) {{ --face:{light}!important; --edge:{edge}!important; --glow:{bright}!important; background:linear-gradient(145deg,#fff,{light})!important; color:{deep}!important; border-color:{edge}!important; box-shadow:inset 0 1px 0 white,0 2px 0 {edge},0 4px 8px #0002!important; }}
+{nav} button:is(.active,.selected,.primary):not(.danger) {{ background:{deep}!important; color:white!important; border-color:{edge}!important; box-shadow:0 2px 0 {edge},0 0 9px {bright}80!important; }}
+{root}[data-language] body button.primary:not(.danger) {{ background:{deep}!important; color:white!important; border-color:{edge}!important; }}
+{root}[data-language] body button.gold:not(.danger) {{ background:{light}!important; color:{deep}!important; border-color:{edge}!important; }}
+{root}[data-language] body #root>.bottom {{ background:{paper}!important; border-color:{edge}!important; }}
+{root}[data-language] body #root>.bottom button:not(.danger) {{ background:linear-gradient(145deg,#fff,{light})!important; color:{deep}!important; border-color:{edge}!important; }}
+{root}[data-language] body #root>.bottom button:is(.active,.selected,.primary):not(.danger) {{ background:{deep}!important; color:white!important; }}
+{root}[data-language] body :is(.panel,.ad-block,.banner:not(.filled)) {{ border-color:{edge}!important; }}
+{root}[data-language] body button:focus-visible {{ outline-color:{deep}!important; }}
+}}
+'''
+    return css
+
 def eligible(s,release):
     return s['state'] in ('pilot','active') and s.get('approved') is True and set(release['requiredFeatures'])<=set(s['entitlements'])
 def validated(s):
@@ -32,6 +144,8 @@ def validated(s):
 def prepare(artifact,school,out):
     release=m.read(artifact/'hosting-public/release-version.json')
     assert eligible(school,release);s=validated(school)
+    theme=THEMES[s['id']]
+    assert re.fullmatch(r'[a-f0-9]{40}',release['version'])
     assert release['version']==os.environ['MASTER_SHA']
     base=artifact/'hosting-public'; out.mkdir(parents=True,exist_ok=False)
     # Explicit allowlist: no master gallery, photo, backup, database export, or credentials.
@@ -40,6 +154,7 @@ def prepare(artifact,school,out):
             shutil.copyfile(f,out/f.name)
     # Use a neutral icon and blank school images until the school uploads its own.
     neutral='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="64" fill="#174d43"/><path fill="#f9db8e" d="M64 196 256 92l192 104-192 104zM136 271l120 65 120-65v75c-72 65-168 65-240 0z"/></svg>'
+    neutral=neutral.replace('#174d43',theme[1]).replace('#f9db8e',theme[3])
     (out/'icon.svg').write_text(neutral)
     (out/'school-gallery').mkdir()
     for f in ['main-trio','admin-original']+[f'banner-{i:02}' for i in range(1,11)]:
@@ -61,13 +176,17 @@ def prepare(artifact,school,out):
             assert forbidden not in text, f"Master-specific identifier remained in {p.name}"
         p.write_text(text)
     manifest=m.read(out/'manifest.webmanifest')
-    manifest.update(name=s['name'],short_name=s['name'][:24],icons=[{'src':'/icon.svg','sizes':'any','type':'image/svg+xml','purpose':'any'}])
+    manifest.update(theme_color=theme[1],background_color=theme[4],name=s['name'],short_name=s['name'][:24],icons=[{'src':'/icon.svg','sizes':'any','type':'image/svg+xml','purpose':'any'}])
     m.write(out/'manifest.webmanifest',manifest)
     release={k:v for k,v in release.items() if k!='schools'}
-    release.update(edition='school',schoolId=s['id'],entitlements=s['entitlements'])
+    release.update(edition='school',schoolId=s['id'],entitlements=s['entitlements'],theme=theme[0])
     m.write(out/'release-version.json',release)
     index=out/'index.html';html=index.read_text()
     html,n=re.subn(r'<script type="application/json" id="advance-installed-release">.*?</script>','',html,flags=re.S);assert n==1
+    html,n=re.subn(r'<html(?=\s|>)','<html data-toss-school-theme="'+s['id']+'"',html,count=1);assert n==1
+    assert '</head>' in html
+    html=html.replace('</head>', '<link rel="stylesheet" href="/school-theme.css?v='+release['version']+'"></head>',1)
+    (out/'school-theme.css').write_text(theme_css(s['id']))
     index.write_text(m.embed_release(html,release))
     rules=(artifact/'hosting-public-reviewed.rules').read_text().replace(UID,s['ownerUid'])
     assert MASTER not in rules and UID not in rules
