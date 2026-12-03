@@ -50,7 +50,7 @@ def make_release(live,sha,policy,schools):
         previousSoftwareVersion=live.get('softwareVersion'),kind=policy['kind'],
         title=policy['title'],notesUr=policy['notesUr'],requiredFeatures=required,
         releasedAt=datetime.now(timezone.utc).isoformat(),edition='master',schoolId='MASTER',
-        schools=[dict(id=s['id'],name=slot_name(s['id']),state=s['state']) for s in schools['schools']])
+        schools=[dict(id=s['id'],name=slot_name(s['id']),state=s['state'],**({'projectId':s['projectId']} if s.get('projectId') else {})) for s in schools['schools']])
 
 def embed_release(html,data):
     payload=json.dumps(data,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')
@@ -83,7 +83,14 @@ def main():
     policy=read(HERE/'release-policy.json'); data=make_release(live,sha,policy,registry())
     apply_master_branding(root)
     write(root/'release-version.json',data)
-    # Install metadata only, no application data or authentication changes.
+    # Add self-only password controls to every edition; no account changes at build time.
+    import runpy,subprocess
+    runpy.run_path(str(HERE/'advance-password-build.py'))['apply'](root)
+    (root/'advance-owner-onboarding.js').write_text((HERE/'advance-owner-onboarding.js').read_text())
+    p=root/'index.html'; p.write_text(p.read_text().replace('</body>',f'<script src="/advance-owner-onboarding.js?v={sha}" defer></script></body>'))
+    for name in ('bootstrap.js','role-accounts.js','advance-password-ui.js','advance-owner-onboarding.js'):
+        subprocess.run(['node','--check',str(root/name)],check=True)
+    # Install release metadata.
     (root/'developer-release.js').write_text((HERE/'developer-release.js').read_text())
     p=root/'index.html'; s=p.read_text()
     assert '</body>' in s and 'developer-release.js' not in s

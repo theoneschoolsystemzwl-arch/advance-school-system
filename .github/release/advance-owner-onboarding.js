@@ -1,0 +1,27 @@
+(()=>{'use strict';
+const tr=(en,ur)=>document.documentElement.lang==='ur'?ur:en;
+const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e};
+let release;try{release=JSON.parse(document.getElementById('advance-installed-release').textContent)}catch{return}
+if(release.edition!=='master')return;
+const key='toss-master-school-owner-drafts-v1';
+function mount(){
+ const host=document.getElementById('owner-settings');
+ if(!host||host.querySelector('[data-toss-owner-onboarding]')||!window.owner?.()||!window.AdvancePasswordAvailable?.())return;
+ const panel=el('section');panel.className='panel section';panel.dataset.tossOwnerOnboarding='1';
+ panel.append(el('h3',tr('School Owner Setup · School One to Ten','اسکول اونر سیٹ اپ · اسکول ون تا ٹین')),el('p',tr('Only the developer prepares school owner invitations. Draft emails are kept in this browser session only. Saving a draft does not create a Firebase account.','صرف ڈیولپر اونر کی دعوت تیار کرتا ہے۔ ای میل کے ڈرافٹ صرف اس براؤزر سیشن میں ہیں۔ ڈرافٹ سے Firebase اکاؤنٹ نہیں بنتا۔')));
+ let drafts={};try{drafts=JSON.parse(sessionStorage.getItem(key)||'{}')}catch{}
+ for(const school of release.schools||[]){
+  const row=el('section');row.className='panel';row.append(el('strong',school.name),el('p',school.state==='unprovisioned'?tr('Firebase project not connected','Firebase پروجیکٹ ابھی منسلک نہیں'):tr('Project connected · verify owner account before invitation','پروجیکٹ منسلک · دعوت سے پہلے اونر اکاؤنٹ چیک کریں')));
+  const form=el('form');form.className='form';const label=el('label',tr('Customer owner email','کسٹمر اونر کی ای میل'));const email=el('input');email.type='email';email.autocomplete='off';email.maxLength=254;email.required=true;email.value=typeof drafts[school.id]==='string'?drafts[school.id]:'';label.append(email);
+  const save=el('button',tr('Save email draft','ای میل ڈرافٹ محفوظ کریں'));save.type='submit';const status=el('p');status.setAttribute('role','status');
+  form.addEventListener('submit',e=>{e.preventDefault();if(!window.owner?.()||!window.AdvancePasswordAvailable?.())return;try{drafts[school.id]=email.value.trim();sessionStorage.setItem(key,JSON.stringify(drafts));status.textContent=tr('Draft saved. Registration is still pending.','ڈرافٹ محفوظ؛ رجسٹریشن ابھی باقی ہے۔')}catch{status.textContent=tr('Draft could not be saved.','ڈرافٹ محفوظ نہیں ہو سکا۔')}});
+  const copy=el('button',tr('Copy owner setup request','اونر سیٹ اپ کی درخواست کاپی کریں'));copy.type='button';copy.onclick=async()=>{if(!email.reportValidity()||!window.owner?.()||!window.AdvancePasswordAvailable?.())return;try{await navigator.clipboard.writeText(school.name+'\nOwner email: '+email.value.trim()+'\nRequested: Create first Owner with a one-time password setup link.');status.textContent=tr('Request copied; no password or account has been created.','درخواست کاپی؛ ابھی پاس ورڈ یا اکاؤنٹ نہیں بنا۔')}catch{status.textContent=tr('Clipboard unavailable.','کاپی دستیاب نہیں۔')}};
+  form.append(label,save,copy,status);row.append(form);
+  if(school.projectId&&/^[a-z][a-z0-9-]{4,29}$/.test(school.projectId)){const a=el('a',tr('Open Firebase Authentication ↗','Firebase Authentication کھولیں ↗'));a.href='https://console.firebase.google.com/project/'+school.projectId+'/authentication/users';a.target='_blank';a.rel='noopener noreferrer';row.append(a)}
+  panel.append(row);
+ }
+ panel.append(el('p',tr('First owner activation requires the target project, verified owner UID and school-specific rules. Use a single-use Firebase password setup link; never save or share a permanent password.','پہلے اونر کی ایکٹیویشن کے لیے متعلقہ Firebase پروجیکٹ، تصدیق شدہ اونر UID اور قواعد ضروری ہیں۔ ایک بار استعمال ہونے والا Firebase پاس ورڈ سیٹ اپ لنک استعمال کریں؛ مستقل پاس ورڈ محفوظ یا شیئر نہ کریں۔')));
+ host.append(panel);
+}
+let queued=false;const root=document.getElementById('root');if(root)new MutationObserver(()=>{if(!queued){queued=true;queueMicrotask(()=>{queued=false;mount()})}}).observe(root,{subtree:true,childList:true});mount();
+})();

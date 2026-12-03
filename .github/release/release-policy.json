@@ -1,6 +1,6 @@
 {
-  "kind": "bugfix",
-  "title": "Attendance and Exam empty-session navigation",
-  "notesUr": "نئے اسکول میں Session بننے سے پہلے بھی Teacher/Student Attendance اور Term Exam/Friday Test کے بٹن نظر آئیں گے؛ ریکارڈ اسی اسکول کے Session سے وابستہ رہیں گے۔",
+  "kind": "development",
+  "title": "Self-service password changes and master school owner preparation",
+  "notesUr": "اونر، ایڈمن اور ٹیچر اپنے موجودہ پاس ورڈ کی تصدیق کر کے نیا پاس ورڈ رکھ سکیں گے۔ ماسٹر میں دس اسکولوں کی اونر رجسٹریشن کے ڈرافٹ اور Firebase سیٹ اپ کی رہنمائی شامل ہے۔",
   "requiredFeatures": []
 }
