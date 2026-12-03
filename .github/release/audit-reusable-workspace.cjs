@@ -67,12 +67,28 @@ const run=code=>vm.runInContext(code,ctx);
  // Missing/corrupt chunks are rejected; no partial workspace displayed or saved.
  const id=current.chunkIds[0],k='advanceOwnerWorkspace/test-owner/chunks/'+id,original=db.get(k);
  db.set(k,{content:'invalid'});await assert.rejects(run('readWorkspaceChunks(cloud, '+JSON.stringify(current)+')'),/invalid/);db.set(k,original);
+ // Exercise the owner-only API without real Firebase.
+ ctx.rev=restored.revision;ctx.lastSaved=second;ctx.pending=0;ctx.failed=false;ctx.flush=async()=>{};
+ vm.runInContext(source.slice(source.indexOf('// BEGIN WORKSPACE BACKUP API'),source.indexOf('// END WORKSPACE BACKUP API')),ctx);
+ const api=ctx.window.AdvanceWorkspaceBackup;
+ const saved=await api.capture();assert.equal(saved.snapshot,second);assert.equal(saved.revision,restored.revision);
+ ctx.mode='admin';await assert.rejects(api.capture(),/Only the authenticated/);ctx.mode='owner';
+ const old={...saved,snapshot:first};
+ await assert.rejects(api.restore({...old,projectId:'other-school'},saved.revision),/different school/);
+ await assert.rejects(api.restore(old,saved.revision-1),/changed since safety backup/);
+ assert.deepEqual(db.get('root'),restored);
+ const recovered=await api.restore(old,saved.revision);
+ assert.equal(recovered.revision,saved.revision+1);
+ assert.equal(await run('readWorkspaceChunks(cloud, '+JSON.stringify(db.get('root'))+')'),first);
+ assert.equal(run('backupRestoreLock'),true);
+ await assert.rejects(api.capture(),/Recovery in progress/);
+ console.log('Backup API: owner checks, stale revision and cross-school rejection, atomic restore and post-restore write lock passed');
  console.log(JSON.stringify({students:1800,initialChunks:initial.chunkIds.length,initialWrites,afterOneFeeEditWrites:editWrites,reusedChunks:reused,legacyRead:'passed',staleSave:'blocked',originalChunks:'preserved'}));
 })().catch(e=>{console.error(e);process.exit(1)});
 
 // Test the monitor's rendering and warning thresholds without a browser or Firebase.
 const panelSource=fs.readFileSync(require('node:path').join(__dirname,'developer-release.js'),'utf8');
-const panelBlock=panelSource.slice(panelSource.indexOf('const quotaFields='),panelSource.indexOf('function display(){'));
+const panelBlock=panelSource.slice(panelSource.indexOf('const quotaFields='),panelSource.indexOf('// BEGIN ENCRYPTED BACKUP'));
 const storage=new Map();
 const el=(name,text)=>({name,textContent:text||'',children:[],style:{},dataset:{},value:'',validity:{valid:true},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]}});
 const ui=vm.createContext({tag:el,tr:(en)=>en,window:{AdvanceWorkspaceUsage:()=>({day:'2026-12-03',projectId:'test-project',reads:42,writes:7,bytes:1048576})},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)}});
@@ -91,3 +107,32 @@ assert.equal(JSON.parse(storage.get('advance-quota-manual-v1:test-project')).val
 assert.equal(vm.runInContext('quotaStatus(0,50000).percent',ui),0);
 assert.equal(vm.runInContext('quotaStatus(null,50000).percent',ui),null);
 console.log('Quota UI: project link, tab-only counters, blank vs zero, thresholds and manual readings passed');
+
+const cryptoBlock=panelSource.slice(panelSource.indexOf('// BEGIN ENCRYPTED BACKUP'),panelSource.indexOf('function backupDownload('));
+const cryptoCtx=vm.createContext({TextEncoder,TextDecoder,Blob,ArrayBuffer,DataView,Uint8Array,crypto:webcrypto});
+vm.runInContext(cryptoBlock,cryptoCtx);
+(async()=>{
+ const record={projectId:'test-project',ownerUid:'test-owner',revision:4,createdAt:'2026-12-03T00:00:00Z',snapshot:JSON.stringify({school:{name:'Private student details اردو 😀'},users:[]})};
+ const seal=vm.runInContext('sealSchoolBackup',cryptoCtx),open=vm.runInContext('openSchoolBackup',cryptoCtx),pass='correct horse battery staple';
+ const file=await seal(record,pass),next=await seal(record,pass);
+ const buf=Buffer.from(await file.arrayBuffer());
+ assert.ok(!buf.includes('Private student details'));
+ assert.notDeepEqual(buf,Buffer.from(await next.arrayBuffer()),'Fresh salt and nonce');
+ const opened=await open(file,pass,record);assert.equal(opened.snapshot,record.snapshot);assert.equal(opened.revision,record.revision);
+ await assert.rejects(open(file,'incorrect passphrase',record),/Incorrect password/);
+ await assert.rejects(open(file,pass,{...record,projectId:'another-school'}),/another school/);
+ const tampered=Buffer.from(buf);tampered[tampered.length-1]^=1;
+ await assert.rejects(open(new Blob([tampered]),pass,record),/damaged backup/);
+ const headerTampered=Buffer.from(buf);const pos=headerTampered.indexOf('"revision":4');assert.ok(pos>=0);headerTampered[pos+11]=53;
+ await assert.rejects(open(new Blob([headerTampered]),pass,record),/damaged backup/);
+ console.log('Encrypted backup: AES-GCM roundtrip, unique salt/nonce, wrong password, school binding and ciphertext/header tampering passed');
+})().catch(e=>{console.error(e);process.exit(1)});
+const saferEl=(name,text)=>({...el(name,text),setAttribute(){},prepend(...nodes){this.children.unshift(...nodes)}});
+const backupUi=vm.createContext({TextEncoder,TextDecoder,Blob,crypto:webcrypto,tag:saferEl,tr:en=>en,window:{AdvanceWorkspaceBackup:{}},document:{}});
+vm.runInContext(panelSource.slice(panelSource.indexOf('// BEGIN ENCRYPTED BACKUP'),panelSource.indexOf('// END ENCRYPTED BACKUP')),backupUi);
+const backupNodes=all(vm.runInContext('backupPanel()',backupUi));
+assert.equal(backupNodes.find(n=>n.textContent==='Restore reviewed backup').disabled,true);
+assert.equal(backupNodes.find(n=>n.textContent==='Download current safety backup').disabled,true);
+assert.equal(backupNodes.find(n=>n.placeholder==='RESTORE').disabled,true);
+assert.equal(backupNodes.find(n=>n.type==='checkbox').disabled,true);
+console.log('Backup UI: restore disabled until inspection, safety backup and confirmation');

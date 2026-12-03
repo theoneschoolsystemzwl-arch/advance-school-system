@@ -166,4 +166,54 @@ once("throw Error('Chunk integrity mismatch. No data changed.');return}","throw 
 once("tx.set(r,{content,createdAt:f.db.serverTimestamp()});\n  })));","tx.set(r,{content,createdAt:f.db.serverTimestamp()});return true;\n  }).then(created=>{if(created)recordWorkspaceUsage(0,1)})));")
 once("const current=await tx.get(f.ref),actual=current.exists()?current.data().revision:0;","const current=await tx.get(f.ref),actual=current.exists()?current.data().revision:0;recordWorkspaceUsage(1);")
 once("rev=expected+1;lastSaved=snapshot;","recordWorkspaceUsage(0,1,snapshot);rev=expected+1;lastSaved=snapshot;")
+# The backup API exposes only the authenticated owner's confirmed workspace.
+# All real restores use the existing revision-checked save transaction.
+once("function persist(snapshot){","function persist(snapshot){if(backupRestoreLock)throw Error('Recovery in progress; reload after recovery.');")
+once("function script(src){", """// BEGIN WORKSPACE BACKUP API
+let backupRestoreLock=false,backupRestoreComplete=false;
+function backupOwner(){
+ if(mode!=='owner'||!cloud||cloud.authentication.currentUser?.uid!==OWNER_UID)throw Error('Only the authenticated school owner can use backup and recovery.');
+ return cloud;
+}
+function backupScope(){backupOwner();return {projectId:config.projectId,ownerUid:OWNER_UID}}
+function validateBackupSnapshot(snapshot){
+ if(typeof snapshot!=='string'||!snapshot.length||snapshot.length>MAX_CHUNKS*CHUNK_SIZE*2)throw Error('Invalid workspace backup size.');
+ const data=JSON.parse(snapshot);
+ if(!data||typeof data!=='object'||Array.isArray(data)||!data.school||typeof data.school!=='object'||Array.isArray(data.school))throw Error('Invalid school workspace backup.');
+ for(const key of ['banners','codes','users','requests','terms','exams','holidays'])if(key in data&&!Array.isArray(data[key]))throw Error('Invalid school record structure.');
+ if(reusableWorkspaceParts(snapshot).length>MAX_CHUNKS)throw Error('Workspace backup exceeds supported capacity.');
+ return true;
+}
+async function captureBackup(){
+ const f=backupOwner();if(backupRestoreLock)throw Error('Recovery in progress.');
+ await flush();backupOwner();
+ const snapshot=lastSaved,revision=rev;
+ if(typeof snapshot!=='string'||!Number.isSafeInteger(revision)||revision<1)throw Error('No saved workspace is available. Save school data first.');
+ const root=await countedWorkspaceRead(f,f.ref);
+ backupOwner();
+ if(pending||failed||rev!==revision||lastSaved!==snapshot||!root.exists()||root.data().revision!==revision)throw Error('Workspace changed or is not saved. Reload before backup.');
+ validateBackupSnapshot(snapshot);
+ return {...backupScope(),revision,snapshot,createdAt:new Date().toISOString()};
+}
+async function restoreBackup(candidate,expectedRevision){
+ backupOwner();if(backupRestoreLock)throw Error('Recovery already in progress.');
+ if(!candidate||candidate.projectId!==config.projectId||candidate.ownerUid!==OWNER_UID)throw Error('Backup belongs to a different school.');
+ validateBackupSnapshot(candidate.snapshot);
+ if(!Number.isSafeInteger(expectedRevision)||expectedRevision<1)throw Error('Current safety backup required.');
+ backupRestoreLock=true;
+ try{
+  await flush();backupOwner();
+  if(pending||failed||rev!==expectedRevision)throw Error('Workspace changed since safety backup. Reload and create a new safety backup.');
+  const root=await countedWorkspaceRead(cloud,cloud.ref);backupOwner();
+  if(!root.exists()||root.data().revision!==expectedRevision)throw Error('Workspace changed since safety backup. Reload and create a new safety backup.');
+  await saveCloud(candidate.snapshot);
+  // Do not allow any stale in-memory application state to save after recovery.
+  backupRestoreComplete=true;return {revision:rev};
+ }catch(error){backupRestoreLock=false;throw error}
+}
+window.AdvanceWorkspaceBackup=Object.freeze({scope:backupScope,capture:captureBackup,restore:restoreBackup});
+// END WORKSPACE BACKUP API
+function script(src){""")
+once("window.AdvanceUpdateReady=async()=>{await flush();","window.AdvanceUpdateReady=async()=>{if(backupRestoreLock)throw Error('Recovery in progress; reload after recovery.');await flush();")
+once("&&(pending||failed)){e.preventDefault();", "&&(pending||failed||(backupRestoreLock&&!backupRestoreComplete))){e.preventDefault();")
 p.write_text(s)

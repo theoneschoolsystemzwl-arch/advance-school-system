@@ -69,12 +69,87 @@ function quotaPanel(){
  manual.append(save,status);
  return section;
 }
+// BEGIN ENCRYPTED BACKUP
+const backupMax=120*1024*1024,backupIterations=600000;
+const backupEncode=new TextEncoder(),backupDecode=new TextDecoder('utf-8',{fatal:true});
+const backupHex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
+const backupUnhex=(v,n)=>{if(typeof v!=='string'||v.length!==n*2||!/^[0-9a-f]+$/.test(v))throw Error('Invalid backup header.');return Uint8Array.from(v.match(/../g),x=>parseInt(x,16))};
+function backupPassword(password){if(typeof password!=='string'||password.length<12||password.length>256)throw Error('Use a backup passphrase of 12–256 characters (16+ recommended).')}
+async function backupKey(password,salt){
+ backupPassword(password);
+ const base=await crypto.subtle.importKey('raw',backupEncode.encode(password),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:backupIterations},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function sealSchoolBackup(record,password){
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const header={format:'ASS-ENCRYPTED-BACKUP',version:1,kdf:'PBKDF2-SHA256',iterations:backupIterations,cipher:'AES-256-GCM',salt:backupHex(salt),iv:backupHex(iv),projectId:record.projectId,ownerUid:record.ownerUid,revision:record.revision,createdAt:record.createdAt};
+ const metadata=backupEncode.encode(JSON.stringify(header)),plain=backupEncode.encode(record.snapshot);
+ if(plain.length>backupMax||metadata.length>4096)throw Error('Backup exceeds supported file size.');
+ const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:metadata,tagLength:128},await backupKey(password,salt),plain);
+ const size=new ArrayBuffer(4);new DataView(size).setUint32(0,metadata.length);
+ return new Blob([size,metadata,cipher],{type:'application/octet-stream'});
+}
+async function openSchoolBackup(file,password,scope){
+ if(!file||file.size<50||file.size>backupMax+4116)throw Error('Invalid backup file size.');
+ const data=await file.arrayBuffer(),length=new DataView(data).getUint32(0);
+ if(length<20||length>4096||data.byteLength<4+length+16)throw Error('Invalid backup file.');
+ const metadata=new Uint8Array(data,4,length),header=JSON.parse(backupDecode.decode(metadata));
+ if(header.format!=='ASS-ENCRYPTED-BACKUP'||header.version!==1||header.kdf!=='PBKDF2-SHA256'||header.iterations!==backupIterations||header.cipher!=='AES-256-GCM'||!Number.isSafeInteger(header.revision)||header.revision<1||typeof header.createdAt!=='string'||!Number.isFinite(Date.parse(header.createdAt)))throw Error('Unsupported backup format.');
+ if(header.projectId!==scope.projectId||header.ownerUid!==scope.ownerUid)throw Error('This backup belongs to another school.');
+ const salt=backupUnhex(header.salt,16),iv=backupUnhex(header.iv,12);
+ let plain;
+ try{plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:metadata,tagLength:128},await backupKey(password,salt),new Uint8Array(data,4+length))}catch{throw Error('Incorrect password or damaged backup. No data changed.')}
+ const snapshot=backupDecode.decode(plain),parsed=JSON.parse(snapshot);
+ if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||!parsed.school||typeof parsed.school!=='object'||Array.isArray(parsed.school))throw Error('Invalid school workspace.');
+ return {...header,snapshot};
+}
+function backupDownload(blob,record,prefix){
+ const url=URL.createObjectURL(blob),a=tag('a');a.href=url;a.download=prefix+'-'+record.projectId+'-'+record.createdAt.slice(0,10)+'-r'+record.revision+'.assbackup';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+function backupPanel(){
+ const section=tag('section');section.className='panel section';section.dataset.backupRecovery='1';
+ section.append(tag('h3',tr('Backup & recovery · Owner only','بیک اپ اور ریکوری · صرف اونر')));
+ section.append(tag('p',tr('Encrypted school workspace backup, including saved admissions, fees, attendance and settings stored in this workspace. Firebase Auth logins and separate staff account documents are not backed up. Keep the file and passphrase separately; lost passphrases cannot be recovered.','محفوظ اسکول ورک اسپیس کا انکرپٹڈ بیک اپ، جس میں ورک اسپیس کے داخلے، فیس، حاضری اور سیٹنگز شامل ہیں۔ Firebase لاگ اِن اور الگ اسٹاف اکاؤنٹ کے ریکارڈ شامل نہیں۔ فائل اور پاس ورڈ الگ محفوظ کریں؛ گم شدہ پاس ورڈ واپس نہیں مل سکتا۔')));
+ const api=window.AdvanceWorkspaceBackup,status=tag('p');status.setAttribute('role','status');
+ const password=(label)=>{const wrap=tag('label',label),input=tag('input');input.type='password';input.autocomplete='new-password';input.minLength=12;input.maxLength=256;input.style.cssText='display:block;width:100%;box-sizing:border-box';wrap.append(input);return [wrap,input]};
+ const [p1,pw]=password(tr('Backup passphrase (12+ characters)','بیک اپ پاس ورڈ (کم از کم 12 حروف)'));
+ const [p2,repeat]=password(tr('Repeat backup passphrase','بیک اپ پاس ورڈ دوبارہ لکھیں'));
+ const download=tag('button',tr('Download encrypted backup','محفوظ بیک اپ ڈاؤن لوڈ کریں'));download.type='button';
+ const [p3,unlock]=password(tr('Backup file passphrase','بیک اپ فائل کا پاس ورڈ'));
+ const file=tag('input');file.type='file';file.accept='.assbackup,application/octet-stream';
+ const review=tag('button',tr('Inspect backup (no changes)','بیک اپ کی جانچ (کوئی تبدیلی نہیں)'));review.type='button';
+ const preview=tag('p'),safety=tag('button',tr('Download current safety backup','موجودہ ڈیٹا کا حفاظتی بیک اپ ڈاؤن لوڈ کریں'));safety.type='button';safety.disabled=true;
+ const confirm=tag('input');confirm.placeholder='RESTORE';confirm.autocomplete='off';confirm.disabled=true;
+ const ack=tag('input');ack.type='checkbox';ack.disabled=true;
+ const ackLabel=tag('label',tr('I saved the safety backup and know restoring replaces current workspace records.','حفاظتی بیک اپ محفوظ کر لیا ہے؛ ریکوری موجودہ ورک اسپیس ریکارڈ تبدیل کرے گی۔'));ackLabel.prepend(ack);
+ const restore=tag('button',tr('Restore reviewed backup','تصدیق شدہ بیک اپ بحال کریں'));restore.type='button';restore.disabled=true;restore.className='danger';
+ let busy=false,candidate=null,safetyRevision=null;
+ function refresh(){file.disabled=unlock.disabled=pw.disabled=repeat.disabled=busy;download.disabled=busy;review.disabled=busy;safety.disabled=busy||!candidate;ack.disabled=confirm.disabled=busy||!candidate||safetyRevision===null;restore.disabled=busy||!candidate||safetyRevision===null||!ack.checked||confirm.value!=='RESTORE'}
+ function invalidate(){candidate=null;safetyRevision=null;ack.checked=false;confirm.value='';preview.textContent='';refresh()}
+ function matchPassword(){backupPassword(pw.value);if(pw.value!==repeat.value)throw Error('Backup passphrases do not match.');return pw.value}
+ async function task(fn){if(busy)return;busy=true;refresh();try{if(!api)throw Error('Owner backup unavailable. Reload online.');await fn()}catch(e){status.textContent=e.message||String(e)}finally{busy=false;refresh()}}
+ download.onclick=()=>task(async()=>{const pass=matchPassword(),record=await api.capture(),blob=await sealSchoolBackup(record,pass);backupDownload(blob,record,'ASS');pw.value=repeat.value='';status.textContent=tr('Download started. Keep the encrypted file and password safely.','ڈاؤن لوڈ شروع ہوا۔ انکرپٹڈ فائل اور پاس ورڈ محفوظ رکھیں۔')});
+ file.onchange=()=>{invalidate();unlock.value=''};unlock.oninput=invalidate;
+ review.onclick=()=>task(async()=>{invalidate();candidate=await openSchoolBackup(file.files?.[0],unlock.value,api.scope());unlock.value='';preview.textContent=tr('Verified backup · revision ','تصدیق شدہ بیک اپ · ریویژن ')+candidate.revision+' · '+candidate.createdAt;status.textContent=tr('No records changed. Create the current safety backup before recovery.','کوئی ریکارڈ تبدیل نہیں ہوا؛ ریکوری سے پہلے حفاظتی بیک اپ بنائیں۔')});
+ safety.onclick=()=>task(async()=>{safetyRevision=null;ack.checked=false;confirm.value='';const pass=matchPassword(),record=await api.capture(),blob=await sealSchoolBackup(record,pass);backupDownload(blob,record,'ASS-SAFETY');safetyRevision=record.revision;pw.value=repeat.value='';status.textContent=tr('Safety download started. Confirm it is saved, then type RESTORE.','حفاظتی ڈاؤن لوڈ شروع ہوا۔ فائل محفوظ ہونے کی تصدیق کرکے RESTORE لکھیں۔')});
+ ack.onchange=confirm.oninput=refresh;
+ restore.onclick=()=>task(async()=>{
+  if(!candidate||safetyRevision===null||!ack.checked||confirm.value!=='RESTORE')throw Error('Recovery confirmation missing.');
+  if(!window.confirm(tr('Replace the current saved workspace with this backup? This cannot be undone without your safety backup.','موجودہ محفوظ ورک اسپیس کو اس بیک اپ سے بدلیں؟ حفاظتی بیک اپ کے بغیر واپسی ممکن نہیں۔')))return;
+  const overlay=tag('div',tr('Restoring verified backup… Please wait.','تصدیق شدہ بیک اپ بحال ہو رہا ہے… انتظار کریں۔'));overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#fff;color:#174d43;display:grid;place-items:center;padding:20px';document.body.append(overlay);
+  try{await api.restore(candidate,safetyRevision);candidate=null;status.textContent=tr('Recovery saved. Reloading…','ریکوری محفوظ ہوئی۔ دوبارہ کھل رہا ہے…');location.reload()}catch(e){overlay.remove();safetyRevision=null;ack.checked=false;confirm.value='';throw e}
+ });
+ section.append(p1,p2,download,tag('h4',tr('Recover saved workspace','محفوظ ورک اسپیس بحال کریں')),file,p3,review,preview,safety,ackLabel,tag('p',tr('Type RESTORE to confirm replacement','ریکوری کی تصدیق کے لیے RESTORE لکھیں')),confirm,restore,status);
+ return section;
+}
+// END ENCRYPTED BACKUP
+
 function display(){
  const host=document.querySelector('#owner-settings');if(!host||typeof window.owner!=='function'||!window.owner())return;
  if(host.querySelector('[data-developer-release]'))return;
  const panel=tag('section');panel.dataset.developerRelease='1';panel.className='panel section';
  const title=tag('h3',tr('Developer settings · Software updates','ڈیولپر سیٹنگ · سافٹ ویئر اپڈیٹ'));panel.append(title);
- const box=tag('div'),refresh=tag('button',tr('Check updates','اپڈیٹ چیک کریں'));refresh.type='button';panel.append(box,refresh,quotaPanel());host.append(panel);
+ const box=tag('div'),refresh=tag('button',tr('Check updates','اپڈیٹ چیک کریں'));refresh.type='button';panel.append(box,refresh,quotaPanel(),backupPanel());host.append(panel);
  function draw(){box.replaceChildren();
   if(!installed){box.append(tag('p',tr('Checking version…','ورژن چیک ہو رہا ہے…')));return}
   box.append(tag('p',tr('Installed version: ','موجودہ ورژن: ')+installed.softwareVersion),tag('p',tr('Release number: ','ریلیز نمبر: ')+installed.releaseNumber));
