@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Build numbered release metadata from the confirmed preceding live release."""
+import json, os, re, sys
+from datetime import datetime, timezone
+from pathlib import Path
+HERE=Path(__file__).resolve().parent
+
+def version(n):
+    if type(n) is not int or n<1: raise ValueError("Invalid release sequence")
+    if n<=11: return f"1.{n-1}"
+    i=n-12
+    return f"1.{2+i//10}.{1+i%10}"
+
+def read(p): return json.loads(Path(p).read_text())
+def write(p,d): Path(p).write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
+
+def registry():
+    data=json.loads(os.environ['ADVANCE_SCHOOL_REGISTRY']) if os.environ.get('ADVANCE_SCHOOL_REGISTRY') else read(HERE/'schools.json')
+    slots=data['schools']
+    assert [s['id'] for s in slots]==[f"S{i:02}" for i in range(1,11)]
+    ids={data['master']['projectId']}; sites={data['master']['site']}
+    for s in slots:
+        assert s['state'] in ('unprovisioned','pilot','active','paused')
+        assert isinstance(s['entitlements'],list) and len(set(s['entitlements']))==len(s['entitlements'])
+        if s['state'] in ('pilot','active'):
+            assert s.get('approved') is True and s.get('projectId') and s.get('site')
+            assert s['projectId'] not in ids and s['site'] not in sites
+            ids.add(s['projectId']);sites.add(s['site'])
+    return data
+
+def make_release(live,sha,policy,schools):
+    assert re.fullmatch('[0-9a-f]{40}',sha)
+    assert policy['kind'] in ('development','bugfix','feature')
+    required=policy['requiredFeatures']
+    assert isinstance(required,list) and len(set(required))==len(required)
+    assert all(re.fullmatch(r'[a-z][a-z0-9-]{0,59}',x) for x in required)
+    assert set(live.get('requiredFeatures',[])) <= set(required), 'Do not unintentionally remove cumulative paid feature gates'
+    if policy['kind']=='feature': assert required, 'A paid feature release needs a feature entitlement'
+    if live.get('releaseNumber') is not None:
+        n=live['releaseNumber']; assert live.get('softwareVersion')==version(n)
+        if live['version']!=sha: n+=1
+    else: n=1
+    return dict(schema=1,version=sha,softwareVersion=version(n),releaseNumber=n,
+        previousSoftwareVersion=live.get('softwareVersion'),kind=policy['kind'],
+        title=policy['title'],notesUr=policy['notesUr'],requiredFeatures=required,
+        releasedAt=datetime.now(timezone.utc).isoformat(),edition='master',schoolId='MASTER',
+        schools=[dict(id=s['id'],name='School '+s['id'][1:],state=s['state']) for s in schools['schools']])
+
+def embed_release(html,data):
+    payload=json.dumps(data,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')
+    return html.replace('</head>', '<script type="application/json" id="advance-installed-release">'+payload+'</script></head>',1)
+
+def main():
+    root=Path(sys.argv[1]); live=read(sys.argv[2]); sha=os.environ['GITHUB_SHA']
+    policy=read(HERE/'release-policy.json'); data=make_release(live,sha,policy,registry())
+    write(root/'release-version.json',data)
+    # Install metadata only, no application data or authentication changes.
+    (root/'developer-release.js').write_text((HERE/'developer-release.js').read_text())
+    p=root/'index.html'; s=p.read_text()
+    assert '</body>' in s and 'developer-release.js' not in s
+    p.write_text(embed_release(s,data).replace('</body>',f'<script src="/developer-release.js?v={sha}" defer></script></body>'))
+    print(f"Release {data['softwareVersion']} ({data['releaseNumber']})")
+
+if __name__=='__main__': main()

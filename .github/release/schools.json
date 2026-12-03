@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "master": {
+    "id": "MASTER",
+    "name": "The One School System Zafarwal",
+    "projectId": "advance-school-system-zwl-2026",
+    "site": "advance-school-system-zwl-2026"
+  },
+  "schools": [
+    {
+      "id": "S01",
+      "name": "School 01",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S02",
+      "name": "School 02",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S03",
+      "name": "School 03",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S04",
+      "name": "School 04",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S05",
+      "name": "School 05",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S06",
+      "name": "School 06",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S07",
+      "name": "School 07",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S08",
+      "name": "School 08",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S09",
+      "name": "School 09",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S10",
+      "name": "School 10",
+      "state": "unprovisioned",
+      "entitlements": []
+    }
+  ]
+}

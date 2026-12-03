@@ -1,0 +1,113 @@
+name: Distribute verified Advance master release to schools
+on:
+  workflow_run:
+    workflows: ["Advance production hosting"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: advance-customer-updates
+  cancel-in-progress: false
+jobs:
+  select:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.target.outputs.matrix }}
+      count: ${{ steps.target.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: advance-reviewed-master
+          path: reviewed
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Select only approved projects entitled to the full release
+        id: target
+        env:
+          ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
+          MASTER_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          matrix=$(python3 .github/release/customer-release.py matrix reviewed)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "count=$(python3 -c 'import sys,json;print(len(json.load(sys.stdin)["include"]))' <<< "$matrix")" >> "$GITHUB_OUTPUT"
+  publish:
+    needs: select
+    if: needs.select.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: advance-reviewed-master
+          path: reviewed
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build independent school edition without master records or photos
+        env:
+          ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
+          MASTER_SHA: ${{ github.event.workflow_run.head_sha }}
+          SCHOOL_ID: ${{ matrix.id }}
+        run: |
+          set -euo pipefail
+          python3 .github/release/customer-release.py prepare reviewed "$SCHOOL_ID" school-build
+          for f in school-build/*.js; do node --check "$f"; done
+      - uses: google-github-actions/auth@v2
+        id: auth
+        with:
+          token_format: access_token
+          workload_identity_provider: ${{ matrix.identity }}
+          service_account: ${{ matrix.account }}
+      - name: Stop if this school's security rules are not the reviewed school-specific rules
+        env:
+          PROJECT: ${{ matrix.project }}
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          from pathlib import Path
+          p=os.environ['PROJECT']
+          def read(path):
+              r=urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']})
+              with urllib.request.urlopen(r,timeout=30) as x: return json.load(x)
+          live=read(read('projects/'+p+'/releases/cloud.firestore')['rulesetName'])['source']['files']
+          assert len(live)==1 and live[0]['content'].strip()==Path('expected-customer.rules').read_text().strip(), 'Rules need explicit school-specific review; no hosting update'
+          PY
+      - name: Verify school-specific live baseline, then deploy hosting only
+        env:
+          PROJECT: ${{ matrix.project }}
+          SITE: ${{ matrix.site }}
+          SCHOOL_ID: ${{ matrix.id }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://$SITE.web.app/release-version.json?t=$GITHUB_RUN_ID" -o live-school.json
+          python3 - <<'PY'
+          import json,os
+          old=json.load(open('live-school.json'));new=json.load(open('school-build/release-version.json'))
+          assert old['edition']=='school' and old['schoolId']==os.environ['SCHOOL_ID']
+          assert old['releaseNumber']<=new['releaseNumber'], 'Refusing rollback'
+          PY
+          npx --yes firebase-tools@14.27.0 deploy --only hosting --project "$PROJECT" --non-interactive
+          for n in $(seq 1 10); do
+            if curl -fsSL "https://$SITE.web.app/release-version.json?t=$GITHUB_RUN_ID-$n" -o verified-school.json && cmp school-build/release-version.json verified-school.json; then exit 0; fi
+            sleep 4
+          done
+          exit 1

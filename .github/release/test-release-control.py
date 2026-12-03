@@ -1,0 +1,21 @@
+import importlib.util,json,os,tempfile
+from pathlib import Path
+HERE=Path(__file__).resolve().parent
+def load(name):
+    spec=importlib.util.spec_from_file_location(name,HERE/(name+'.py'))
+    mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod);return mod
+m=load('master-release');c=load('customer-release')
+assert [m.version(x) for x in [1,2,11,12,13,21,22]]==['1.0','1.1','1.10','1.2.1','1.2.2','1.2.10','1.3.1']
+os.environ.pop('ADVANCE_SCHOOL_REGISTRY',None)
+reg=m.registry();assert len(reg['schools'])==10 and not any(c.eligible(s,{'requiredFeatures':[]}) for s in reg['schools'])
+policy=m.read(HERE/'release-policy.json');first=m.make_release({'version':'0'*40},'a'*40,policy,reg);assert first['softwareVersion']=='1.0'
+second=m.make_release(first,'b'*40,policy,reg);assert second['softwareVersion']=='1.1'
+assert m.make_release(second,'b'*40,policy,reg)['releaseNumber']==2
+feature={**policy,'kind':'feature','requiredFeatures':['attendance-plus']}
+paid=m.make_release(second,'c'*40,feature,reg)
+assert not c.eligible({'state':'active','approved':True,'entitlements':[]},paid)
+assert c.eligible({'state':'active','approved':True,'entitlements':['attendance-plus']},paid)
+try:m.make_release(paid,'d'*40,policy,reg)
+except AssertionError:pass
+else:raise AssertionError('Paid feature could leak via later free release')
+print('Version ordering, ten isolated inactive slots, and paid feature entitlement gates passed')
