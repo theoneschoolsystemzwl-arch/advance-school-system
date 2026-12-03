@@ -7,7 +7,7 @@ def once(a,b):
     global s
     assert s.count(a)==1,(a[:100],s.count(a))
     s=s.replace(a,b,1)
-once("let lastSaved=null,lastFailure=null;", "let lastSaved=null,lastFailure=null;\nlet confirmedChunkContents=new Map();")
+once("let lastSaved=null,lastFailure=null;", "let lastSaved=null,lastFailure=null;\nlet confirmedChunkContents=new Map(),confirmedChunkIds=[];")
 old="else{if(d.format!==2||!/^g[a-f0-9]{32}$/.test(d.generation)||!Number.isSafeInteger(d.chunkCount)||d.chunkCount<1||d.chunkCount>MAX_CHUNKS)throw Error('Invalid cloud manifest. No data changed.');let parts=[];for(let start=0;start<d.chunkCount;start+=12){const group=await Promise.all(Array.from({length:Math.min(12,d.chunkCount-start)},(_,i)=>f.db.getDocFromServer(chunkRef(f,d.generation,start+i))));for(const p of group){if(!p.exists()||typeof p.data().content!=='string')throw Error('Cloud record incomplete. Retry; no data changed.');parts.push(p.data().content)}}text=parts.join('')}"
 once(old,"else{text=await readWorkspaceChunks(f,d)}")
 # There is no incompatible rewrite at login. Legacy records are still read with the same checks.
@@ -29,6 +29,29 @@ function reusableWorkspaceParts(snapshot){
  // Preserve the previous maximum capacity even if content-defined cuts create too many parts.
  return parts.length>MAX_CHUNKS?splitCloudSnapshot(snapshot,CHUNK_SIZE):parts;
 }
+// Preserve confirmed boundaries around a localized edit instead of allowing
+// a small insertion to shift subsequent chunks. Both plans use format 3.
+function chooseWorkspaceParts(snapshot){
+ const normal=reusableWorkspaceParts(snapshot);
+ if(typeof lastSaved!=='string'||!confirmedChunkIds.length)return normal;
+ const prior=confirmedChunkIds.map(id=>confirmedChunkContents.get(id));
+ if(prior.some(x=>typeof x!=='string')||prior.reduce((n,x)=>n+x.length,0)!==lastSaved.length)return normal;
+ let prefix=0,suffix=0,limit=Math.min(lastSaved.length,snapshot.length);
+ while(prefix<limit&&lastSaved.charCodeAt(prefix)===snapshot.charCodeAt(prefix))prefix++;
+ while(suffix<limit-prefix&&lastSaved.charCodeAt(lastSaved.length-1-suffix)===snapshot.charCodeAt(snapshot.length-1-suffix))suffix++;
+ let first=0,left=0,last=prior.length,right=0;
+ while(first<prior.length&&left+prior[first].length<=prefix)left+=prior[first++].length;
+ while(last>first&&right+prior[last-1].length<=suffix)right+=prior[--last].length;
+ // Boundaries originate in valid Unicode chunks and never cut a surrogate pair.
+ const middle=snapshot.slice(left,snapshot.length-right);
+ const localized=prior.slice(0,first).concat(middle?reusableWorkspaceParts(middle):[],prior.slice(last));
+ if(!localized.length||localized.length>MAX_CHUNKS||localized.join('')!==snapshot)return normal;
+ const cached=new Set(confirmedChunkContents.values());
+ const missing=parts=>[...new Set(parts)].filter(x=>!cached.has(x)).length;
+ // Do not fragment the manifest merely to break even on writes.
+ // Limit growth to at most one additional chunk per edit.
+ return localized.length<=normal.length+1&&missing(localized)<missing(normal)?localized:normal;
+}
 async function workspaceContentId(content){
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(content));
  return 'g'+Array.from(new Uint8Array(digest).subarray(0,16),x=>x.toString(16).padStart(2,'0')).join('')+'-0';
@@ -38,7 +61,7 @@ async function readWorkspaceChunks(f,d){
  if(d.format===2){
   if(!/^g[a-f0-9]{32}$/.test(d.generation)||!Number.isSafeInteger(d.chunkCount)||d.chunkCount<1||d.chunkCount>MAX_CHUNKS)throw Error('Invalid cloud manifest. No data changed.');
   let parts=[];for(let start=0;start<d.chunkCount;start+=12){const group=await Promise.all(Array.from({length:Math.min(12,d.chunkCount-start)},(_,i)=>f.db.getDocFromServer(chunkRef(f,d.generation,start+i))));for(const p of group){if(!p.exists()||typeof p.data().content!=='string')throw Error('Cloud record incomplete. Retry; no data changed.');parts.push(p.data().content)}}
-  confirmedChunkContents=new Map();return parts.join('');
+  confirmedChunkContents=new Map();confirmedChunkIds=[];return parts.join('');
  }
  if(d.format!==3||!Array.isArray(d.chunkIds)||d.chunkIds.length<1||d.chunkIds.length>MAX_CHUNKS||!d.chunkIds.every(id=>typeof id==='string'&&/^g[a-f0-9]{32}-0$/.test(id)))throw Error('Invalid cloud manifest. No data changed.');
  const unique=[...new Set(d.chunkIds)],contents=new Map();
@@ -48,11 +71,11 @@ async function readWorkspaceChunks(f,d){
   if(typeof value!=='string'||await workspaceContentId(value)!==id)throw Error('Cloud record incomplete or invalid. No data changed.');
   contents.set(id,value);
  }));
- confirmedChunkContents=contents;
+ confirmedChunkContents=contents;confirmedChunkIds=d.chunkIds.slice();
  return d.chunkIds.map(id=>contents.get(id)).join('');
 }
 async function prepareWorkspaceChunks(f,snapshot){
- const parts=reusableWorkspaceParts(snapshot);
+ const parts=chooseWorkspaceParts(snapshot);
  if(parts.length<1||parts.length>MAX_CHUNKS)throw Error('Workspace capacity exceeded. No data overwritten; contact support.');
  const ids=await Promise.all(parts.map(workspaceContentId)),next=new Map();
  for(let i=0;i<ids.length;i++){
@@ -86,9 +109,21 @@ async function saveCloud(snapshot){
   if(actual!==expected)throw Error('Workspace changed on another device. Preserve your unsaved changes and reload.');
   tx.set(f.ref,payload);
  });
- rev=expected+1;lastSaved=snapshot;confirmedChunkContents=nextChunks;
+ rev=expected+1;lastSaved=snapshot;confirmedChunkContents=nextChunks;confirmedChunkIds=payload.chunkIds||[];
 }'''
 s=s[:i]+new+s[j:]
 # Clear in-memory reuse evidence on loading a different workspace / inline revision.
-once("let data=null,loadedSnapshot=null;if(d){","let data=null,loadedSnapshot=null;confirmedChunkContents=new Map();if(d){")
+once("let data=null,loadedSnapshot=null;if(d){","let data=null,loadedSnapshot=null;confirmedChunkContents=new Map();confirmedChunkIds=[];if(d){")
+# Authenticate and check the root before redirecting, but do not load all chunks
+# twice (the actual dashboard loads and validates the entire snapshot after reload).
+once("await loadCloud(f);sessionStorage.removeItem('advance-enter-demo-once')",
+     "await verifyWorkspaceLogin(f);sessionStorage.removeItem('advance-enter-demo-once')")
+once("async function loadCloud(f,member=null){", """async function verifyWorkspaceLogin(f){
+ const user=f.authentication.currentUser;
+ if(!user||user.uid!==OWNER_UID)throw Error('This account is not authorized for the school workspace.');
+ const root=await f.db.getDocFromServer(f.ref);
+ if(!root.exists()&&localStorage.getItem(VAULT))throw Error('Existing encrypted Owner data must be migrated before creating a cloud workspace. No data was changed.');
+ if(root.exists()&&(!Number.isSafeInteger(root.data().revision)||root.data().revision<1))throw Error('Invalid cloud revision. No data changed.');
+}
+async function loadCloud(f,member=null){""")
 p.write_text(s)

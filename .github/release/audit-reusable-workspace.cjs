@@ -9,8 +9,10 @@ const f={authentication:{currentUser:{uid:'test-owner'}},ref:'root',db:{
  getDocFromServer:async r=>{reads.push(r);return makeSnapshot(r)},
  runTransaction:async (_,fn)=>{const staged=[];await fn({get:async r=>{reads.push(r);return makeSnapshot(r)},set:(r,d)=>staged.push([r,d])});for(const [r,d]of staged){writes.push(r);db.set(r,structuredClone(d))}}
 }};
-const ctx=vm.createContext({TextEncoder,crypto:webcrypto,Map,Set,Array,Math,Promise,JSON,Number,structuredClone,console,CHUNK_SIZE:180000,MAX_CHUNKS:160,OWNER_UID:'test-owner',mode:'owner',cloud:f,lastSaved:null,rev:0,confirmedChunkContents:new Map(),database:()=>{},chunkRef:(f,g,i)=>'advanceOwnerWorkspace/test-owner/chunks/'+g+'-'+i});
+const ctx=vm.createContext({TextEncoder,crypto:webcrypto,Map,Set,Array,Math,Promise,JSON,Number,structuredClone,console,CHUNK_SIZE:180000,MAX_CHUNKS:160,OWNER_UID:'test-owner',mode:'owner',cloud:f,lastSaved:null,rev:0,confirmedChunkContents:new Map(),confirmedChunkIds:[],database:()=>{},chunkRef:(f,g,i)=>'advanceOwnerWorkspace/test-owner/chunks/'+g+'-'+i});
 vm.runInContext(block,ctx);
+ctx.VAULT='test-vault';ctx.localStorage={getItem:()=>null};
+vm.runInContext(source.slice(source.indexOf('async function verifyWorkspaceLogin('),source.indexOf('async function loadCloud(')),ctx);
 const run=code=>vm.runInContext(code,ctx);
 (async()=>{
  const students=Array.from({length:1800},(_,i)=>({id:'ST'+i,name:'Student '+i,class:i%10,fees:Array.from({length:12},(_,j)=>({month:j,paid:(i*617+j*117)%10000,remarks:'مدرسہ فیس '+i+' '+j+' '+(i*92821+j)}))}));
@@ -19,6 +21,11 @@ const run=code=>vm.runInContext(code,ctx);
  ctx.input=first;
  await run('saveCloud(input)');
  const initial=db.get('root'),initialWrites=writes.length;
+ reads.length=0;await run('verifyWorkspaceLogin(cloud)');
+ assert.deepEqual(reads,['root'],'Owner login preflight must not download chunk data before dashboard load');
+ f.authentication.currentUser.uid='unauthorized';reads.length=0;
+ await assert.rejects(run('verifyWorkspaceLogin(cloud)'),/not authorized/);assert.equal(reads.length,0);
+ f.authentication.currentUser.uid='test-owner';
  assert.equal(initial.format,3);assert.ok(initial.chunkIds.length>4);
  assert.equal(await run('readWorkspaceChunks(cloud, '+JSON.stringify(initial)+')'),first);
  students[900].fees[5].paid=99;const second=JSON.stringify({school:{name:'Example'},students,notice:'اردو 😀'});
@@ -29,12 +36,28 @@ const run=code=>vm.runInContext(code,ctx);
  assert.ok(writes.length<=4,'Single fee edit must not rewrite the full workspace');
  assert.equal(await run('readWorkspaceChunks(cloud, '+JSON.stringify(current)+')'),second);
  const editWrites=writes.length;await run('saveCloud(input)');assert.equal(writes.length,editWrites,'Identical saves should be skipped');
+ // A long JSON record without content-defined anchors triggers fixed-size boundaries.
+ const boundaryFixture=JSON.stringify({students:Array.from({length:16},(_,i)=>({id:i,notes:String.fromCharCode(65+i).repeat(179960)}))});
+ ctx.input=boundaryFixture;await run('saveCloud(input)');
+ const boundaryManifest=db.get('root'),before=ctx.rev;
+ const insertion=boundaryFixture.replace('"notes":"A','"notes":"😀A');ctx.input=insertion;
+ const planned=run('chooseWorkspaceParts(input)'),normal=run('reusableWorkspaceParts(input)');
+ assert.equal(planned.join(''),insertion);
+ const known=new Set(ctx.confirmedChunkContents.values());
+ const cost=parts=>new Set(parts.filter(p=>!known.has(p))).size;
+ assert.ok(cost(planned)<cost(normal),'Localized plan must reduce writes for shifted boundaries');
+ writes.length=0;await run('saveCloud(input)');const boundaryWrites=writes.length;
+ assert.equal(ctx.rev,before+1);assert.ok(boundaryWrites<=3);
+ assert.equal(await run('readWorkspaceChunks(cloud, '+JSON.stringify(db.get('root'))+')'),insertion);
+ console.log(JSON.stringify({localizedEditWrites:boundaryWrites,phase1ExpectedWrites:cost(normal)+1,unicodeRoundtrip:'passed'}));
+ // Restore the primary fixture for the stale/conflict checks below.
+ ctx.input=second;await run('saveCloud(input)');const restored=db.get('root');
  const legacy='g'+'b'.repeat(32);db.set('advanceOwnerWorkspace/test-owner/chunks/'+legacy+'-0',{content:'{"legacy":'});db.set('advanceOwnerWorkspace/test-owner/chunks/'+legacy+'-1',{content:'true}'});
  assert.equal(await run('readWorkspaceChunks(cloud,{format:2,generation:"'+legacy+'",chunkCount:2})'),'{"legacy":true}');
  assert.ok(initial.chunkIds.every(x=>db.has('advanceOwnerWorkspace/test-owner/chunks/'+x)),'Original chunks preserved');
  // Stale concurrent manifest must not overwrite the newer school's records.
  ctx.input=second.replace('Example','Changed');ctx.rev=1;
- await assert.rejects(run('saveCloud(input)'),/Workspace changed/);assert.deepEqual(db.get('root'),current);
+ await assert.rejects(run('saveCloud(input)'),/Workspace changed/);assert.deepEqual(db.get('root'),restored);
  // Missing/corrupt chunks are rejected; no partial workspace displayed or saved.
  const id=current.chunkIds[0],k='advanceOwnerWorkspace/test-owner/chunks/'+id,original=db.get(k);
  db.set(k,{content:'invalid'});await assert.rejects(run('readWorkspaceChunks(cloud, '+JSON.stringify(current)+')'),/invalid/);db.set(k,original);
