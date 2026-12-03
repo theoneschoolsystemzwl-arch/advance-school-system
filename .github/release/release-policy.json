@@ -1,6 +1,6 @@
 {
   "kind": "development",
-  "title": "TOSS school project numbering",
-  "notesUr": "دس اسکولوں کے مستقل پروجیکٹ نام TOSS-SCHOOL-ONE-01 سے TOSS-SCHOOL-TEN-10 مقرر کیے گئے ہیں۔",
+  "title": "TOSS school project names without numeric suffixes",
+  "notesUr": "دس اسکولوں کے نام اب TOSS-SCHOOL-ONE سے TOSS-SCHOOL-TEN تک صرف الفاظ میں ہیں۔",
   "requiredFeatures": []
 }

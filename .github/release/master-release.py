@@ -18,7 +18,7 @@ SCHOOL_WORDS=('ONE','TWO','THREE','FOUR','FIVE','SIX','SEVEN','EIGHT','NINE','TE
 def slot_name(school_id):
     assert re.fullmatch(r'S(?:0[1-9]|10)',school_id)
     n=int(school_id[1:])
-    return f'TOSS-SCHOOL-{SCHOOL_WORDS[n-1]}-{n:02}'
+    return f'TOSS-SCHOOL-{SCHOOL_WORDS[n-1]}'
 
 def registry():
     data=json.loads(os.environ['ADVANCE_SCHOOL_REGISTRY']) if os.environ.get('ADVANCE_SCHOOL_REGISTRY') else read(HERE/'schools.json')

@@ -23,7 +23,7 @@ function display(){
    box.append(tag('p',document.documentElement.lang==='ur'?(available.notesUr||available.title):available.title));
   }else box.append(tag('p',tr('Master version could not be checked.','ماسٹر ورژن چیک نہیں ہو سکا۔')));
   if(installed.edition==='master'){
-   const list=tag('div');for(const s of installed.schools||[]){const state={unprovisioned:tr('Not connected','ابھی منسلک نہیں'),pilot:tr('Pilot','آزمائشی'),active:tr('Active','فعال'),paused:tr('Paused','موقوف')}[s.state];list.append(tag('p',s.id+' · '+s.name+' — '+state));}box.append(list);
+   const list=tag('div');for(const s of installed.schools||[]){const state={unprovisioned:tr('Not connected','ابھی منسلک نہیں'),pilot:tr('Pilot','آزمائشی'),active:tr('Active','فعال'),paused:tr('Paused','موقوف')}[s.state];list.append(tag('p',s.name+' — '+state));}box.append(list);
    box.append(tag('small',tr('School connections and paid feature approvals are managed in the secured release registry.','اسکول کنکشن اور ادا شدہ فیچرز کی منظوری محفوظ ریلیز رجسٹری سے ہوتی ہے۔')));
   }
   box.append(tag('small',tr('Developer: Dr Shiraz Anjum Sulari','ڈیولپر: ڈاکٹر شیراز انجم سولاری')));

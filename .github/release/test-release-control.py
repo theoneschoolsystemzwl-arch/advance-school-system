@@ -18,8 +18,8 @@ assert c.eligible({'state':'active','approved':True,'entitlements':['attendance-
 try:m.make_release(paid,'d'*40,policy,reg)
 except AssertionError:pass
 else:raise AssertionError('Paid feature could leak via later free release')
-assert m.slot_name('S01')=='TOSS-SCHOOL-ONE-01'
-assert m.slot_name('S04')=='TOSS-SCHOOL-FOUR-04'
-assert m.slot_name('S10')=='TOSS-SCHOOL-TEN-10'
+assert m.slot_name('S01')=='TOSS-SCHOOL-ONE'
+assert m.slot_name('S04')=='TOSS-SCHOOL-FOUR'
+assert m.slot_name('S10')=='TOSS-SCHOOL-TEN'
 assert [s['name'] for s in first['schools']]==[m.slot_name(s['id']) for s in reg['schools']]
 print('Version ordering, ten isolated inactive slots, and paid feature entitlement gates passed')
