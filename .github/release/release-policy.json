@@ -1,6 +1,6 @@
 {
-  "kind": "development",
-  "title": "TOSS Master Branding & Developer Name",
-  "notesUr": "نیا پروفیشنل نام TOSS Master (The One School System)، درست ڈیولپر نام ڈاکٹر شیراز انجم سلہری، اور پرانی انکرپٹڈ بیک اپ فائلوں کی مکمل مطابقت۔ Firebase پروجیکٹ، ڈیٹا، permissions اور سکول کی شناخت برقرار۔",
+  "kind": "bugfix",
+  "title": "Attendance and Exam empty-session navigation",
+  "notesUr": "نئے اسکول میں Session بننے سے پہلے بھی Teacher/Student Attendance اور Term Exam/Friday Test کے بٹن نظر آئیں گے؛ ریکارڈ اسی اسکول کے Session سے وابستہ رہیں گے۔",
   "requiredFeatures": []
 }
