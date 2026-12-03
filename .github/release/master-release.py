@@ -14,6 +14,12 @@ def version(n):
 def read(p): return json.loads(Path(p).read_text())
 def write(p,d): Path(p).write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
 
+SCHOOL_WORDS=('ONE','TWO','THREE','FOUR','FIVE','SIX','SEVEN','EIGHT','NINE','TEN')
+def slot_name(school_id):
+    assert re.fullmatch(r'S(?:0[1-9]|10)',school_id)
+    n=int(school_id[1:])
+    return f'TOSS-SCHOOL-{SCHOOL_WORDS[n-1]}-{n:02}'
+
 def registry():
     data=json.loads(os.environ['ADVANCE_SCHOOL_REGISTRY']) if os.environ.get('ADVANCE_SCHOOL_REGISTRY') else read(HERE/'schools.json')
     slots=data['schools']
@@ -44,7 +50,7 @@ def make_release(live,sha,policy,schools):
         previousSoftwareVersion=live.get('softwareVersion'),kind=policy['kind'],
         title=policy['title'],notesUr=policy['notesUr'],requiredFeatures=required,
         releasedAt=datetime.now(timezone.utc).isoformat(),edition='master',schoolId='MASTER',
-        schools=[dict(id=s['id'],name='School '+s['id'][1:],state=s['state']) for s in schools['schools']])
+        schools=[dict(id=s['id'],name=slot_name(s['id']),state=s['state']) for s in schools['schools']])
 
 def embed_release(html,data):
     payload=json.dumps(data,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')

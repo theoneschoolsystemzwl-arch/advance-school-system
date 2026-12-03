@@ -15,3 +15,5 @@ Update `.github/release/release-policy.json` in the same reviewed commit as an a
 
 ## Operator safety
 A change to security rules requires individual authorized deployment and independent verification before the hosting update. The distributor fails closed on a mismatch. Actual payment and per-school onboarding are not automated; the developer negotiates feature pricing, records entitlements only after approval, and releases. Do not disable access to purchased existing functionality or existing school data when an optional update is declined.
+
+The public project labels use TOSS-SCHOOL-ONE-01 through TOSS-SCHOOL-TEN-10; stable S01–S10 IDs remain unchanged. Actual Firebase project IDs depend on global availability and are verified at onboarding. Customer display names remain separate.

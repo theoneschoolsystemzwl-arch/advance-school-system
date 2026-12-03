@@ -9,61 +9,61 @@
   "schools": [
     {
       "id": "S01",
-      "name": "School 01",
+      "name": "TOSS-SCHOOL-ONE-01",
       "state": "unprovisioned",
       "entitlements": []
     },
     {
       "id": "S02",
-      "name": "School 02",
+      "name": "TOSS-SCHOOL-TWO-02",
       "state": "unprovisioned",
       "entitlements": []
     },
     {
       "id": "S03",
-      "name": "School 03",
+      "name": "TOSS-SCHOOL-THREE-03",
       "state": "unprovisioned",
       "entitlements": []
     },
     {
       "id": "S04",
-      "name": "School 04",
+      "name": "TOSS-SCHOOL-FOUR-04",
       "state": "unprovisioned",
       "entitlements": []
     },
     {
       "id": "S05",
-      "name": "School 05",
+      "name": "TOSS-SCHOOL-FIVE-05",
       "state": "unprovisioned",
       "entitlements": []
     },
     {
       "id": "S06",
-      "name": "School 06",
+      "name": "TOSS-SCHOOL-SIX-06",
       "state": "unprovisioned",
       "entitlements": []
     },
     {
       "id": "S07",
-      "name": "School 07",
+      "name": "TOSS-SCHOOL-SEVEN-07",
       "state": "unprovisioned",
       "entitlements": []
     },
     {
       "id": "S08",
-      "name": "School 08",
+      "name": "TOSS-SCHOOL-EIGHT-08",
       "state": "unprovisioned",
       "entitlements": []
     },
     {
       "id": "S09",
-      "name": "School 09",
+      "name": "TOSS-SCHOOL-NINE-09",
       "state": "unprovisioned",
       "entitlements": []
     },
     {
       "id": "S10",
-      "name": "School 10",
+      "name": "TOSS-SCHOOL-TEN-10",
       "state": "unprovisioned",
       "entitlements": []
     }
