@@ -23,3 +23,28 @@ assert m.slot_name('S04')=='TOSS-SCHOOL-FOUR'
 assert m.slot_name('S10')=='TOSS-SCHOOL-TEN'
 assert [s['name'] for s in first['schools']]==[m.slot_name(s['id']) for s in reg['schools']]
 print('Version ordering, ten isolated inactive slots, and paid feature entitlement gates passed')
+# Validate a realistic, fictional independent deployment identity; reject master reuse.
+school = dict(id='S01', name='TOSS-SCHOOL-ONE', nameUr='ٹاس سکول ون', state='pilot', approved=True,
+    projectId='fictional-school-one', site='fictional-school-one', ownerUid='fictionalOwnerUid123456789', entitlements=[],
+    firebase=dict(apiKey='AIza'+'X'*35, authDomain='fictional-school-one.firebaseapp.com',projectId='fictional-school-one',
+                  storageBucket='fictional-school-one.firebasestorage.app',messagingSenderId='123456789012',appId='1:123456789012:web:abcdef123456'),
+    identityProvider='projects/123456789012/locations/global/workloadIdentityPools/school-github/providers/github-main',
+    serviceAccount='school-deploy@fictional-school-one.iam.gserviceaccount.com')
+assert c.validated(school)==school
+for changed in ({'ownerUid':c.UID},{'serviceAccount':'school-deploy@'+c.MASTER+'.iam.gserviceaccount.com'}, {'projectId':c.MASTER}):
+    try:c.validated({**school,**changed})
+    except AssertionError:pass
+    else:raise AssertionError('Cross-project identity accepted')
+print('Independent customer deployment identity accepted; master identity reuse rejected')
+
+# Static branding is isolated from the school identity and release metadata.
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d)
+    (root/'index.html').write_text('<title>Advance School System Zafarwal</title>Dr. Sheraz Anjum Sulahri The One School System Zafarwal Center')
+    (root/'manifest.webmanifest').write_text('{"name":"Advance School System Zafarwal","short_name":"Advance School","start_url":"/"}')
+    (root/'bootstrap.js').write_text(c.MASTER+' '+c.UID)
+    m.apply_master_branding(root)
+    assert (root/'index.html').read_text()=='<title>The One School System</title>Dr. Shiraz Anjum Sulahri The One School System Zafarwal Center'
+    assert m.read(root/'manifest.webmanifest')['short_name']=='TOSS'
+    assert (root/'bootstrap.js').read_text()==c.MASTER+' '+c.UID
+print('TOSS branding and developer name changed without touching the master project or school identity')

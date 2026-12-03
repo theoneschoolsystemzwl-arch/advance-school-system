@@ -1,6 +1,6 @@
 {
   "kind": "development",
-  "title": "Encrypted Workspace Backup & Recovery",
-  "notesUr": "صرف اونر کے لیے پاس ورڈ سے انکرپٹڈ ورک اسپیس بیک اپ، فائل کی جانچ، اسی اسکول کی شناخت، حفاظتی بیک اپ اور ریویژن چیک کے ساتھ تصدیق شدہ ریکوری۔ Firebase Auth اور الگ اسٹاف اکاؤنٹس شامل نہیں۔ کوئی پیڈ سروس نہیں۔",
+  "title": "TOSS Master Branding & Developer Name",
+  "notesUr": "نیا پروفیشنل نام TOSS Master (The One School System)، درست ڈیولپر نام ڈاکٹر شیراز انجم سلہری، اور پرانی انکرپٹڈ بیک اپ فائلوں کی مکمل مطابقت۔ Firebase پروجیکٹ، ڈیٹا، permissions اور سکول کی شناخت برقرار۔",
   "requiredFeatures": []
 }

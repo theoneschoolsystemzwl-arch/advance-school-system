@@ -56,9 +56,32 @@ def embed_release(html,data):
     payload=json.dumps(data,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')
     return html.replace('</head>', '<script type="application/json" id="advance-installed-release">'+payload+'</script></head>',1)
 
+def apply_master_branding(root):
+    # Static product branding only. Never touch stored school records or project IDs.
+    replacements=(
+        ('Advance School System Zafarwal','The One School System'),
+        ('ADVANCE SCHOOL SYSTEM ZAFARWAL','THE ONE SCHOOL SYSTEM'),
+        ('Advance School System','The One School System'),
+        ('ADVANCE SCHOOL SYSTEM','THE ONE SCHOOL SYSTEM'),
+        ('ایڈوانس سکول سسٹم ظفروال','دی ون سکول سسٹم'),
+        ('ایڈوانس سکول سسٹم','دی ون سکول سسٹم'),
+        ('Dr. Sheraz Anjum Sulahri','Dr. Shiraz Anjum Sulahri'),
+        ('ڈاکٹر شراز انجم سلہری','ڈاکٹر شیراز انجم سلہری'),
+    )
+    for name in ('index.html','app.js','academic.js','role-accounts.js','language.js','manifest.webmanifest'):
+        p=root/name
+        if not p.exists():continue
+        content=p.read_text()
+        for old,new in replacements:content=content.replace(old,new)
+        p.write_text(content)
+    manifest_path=root/'manifest.webmanifest'
+    if manifest_path.exists():
+        manifest=read(manifest_path);manifest.update(name='The One School System',short_name='TOSS');write(manifest_path,manifest)
+
 def main():
     root=Path(sys.argv[1]); live=read(sys.argv[2]); sha=os.environ['GITHUB_SHA']
     policy=read(HERE/'release-policy.json'); data=make_release(live,sha,policy,registry())
+    apply_master_branding(root)
     write(root/'release-version.json',data)
     # Install metadata only, no application data or authentication changes.
     (root/'developer-release.js').write_text((HERE/'developer-release.js').read_text())

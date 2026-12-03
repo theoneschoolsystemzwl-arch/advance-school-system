@@ -82,7 +82,7 @@ async function backupKey(password,salt){
 }
 async function sealSchoolBackup(record,password){
  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
- const header={format:'ASS-ENCRYPTED-BACKUP',version:1,kdf:'PBKDF2-SHA256',iterations:backupIterations,cipher:'AES-256-GCM',salt:backupHex(salt),iv:backupHex(iv),projectId:record.projectId,ownerUid:record.ownerUid,revision:record.revision,createdAt:record.createdAt};
+ const header={format:'TOSS-ENCRYPTED-BACKUP',version:1,kdf:'PBKDF2-SHA256',iterations:backupIterations,cipher:'AES-256-GCM',salt:backupHex(salt),iv:backupHex(iv),projectId:record.projectId,ownerUid:record.ownerUid,revision:record.revision,createdAt:record.createdAt};
  const metadata=backupEncode.encode(JSON.stringify(header)),plain=backupEncode.encode(record.snapshot);
  if(plain.length>backupMax||metadata.length>4096)throw Error('Backup exceeds supported file size.');
  const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:metadata,tagLength:128},await backupKey(password,salt),plain);
@@ -94,7 +94,7 @@ async function openSchoolBackup(file,password,scope){
  const data=await file.arrayBuffer(),length=new DataView(data).getUint32(0);
  if(length<20||length>4096||data.byteLength<4+length+16)throw Error('Invalid backup file.');
  const metadata=new Uint8Array(data,4,length),header=JSON.parse(backupDecode.decode(metadata));
- if(header.format!=='ASS-ENCRYPTED-BACKUP'||header.version!==1||header.kdf!=='PBKDF2-SHA256'||header.iterations!==backupIterations||header.cipher!=='AES-256-GCM'||!Number.isSafeInteger(header.revision)||header.revision<1||typeof header.createdAt!=='string'||!Number.isFinite(Date.parse(header.createdAt)))throw Error('Unsupported backup format.');
+ if(!['TOSS-ENCRYPTED-BACKUP','ASS-ENCRYPTED-BACKUP'].includes(header.format)||header.version!==1||header.kdf!=='PBKDF2-SHA256'||header.iterations!==backupIterations||header.cipher!=='AES-256-GCM'||!Number.isSafeInteger(header.revision)||header.revision<1||typeof header.createdAt!=='string'||!Number.isFinite(Date.parse(header.createdAt)))throw Error('Unsupported backup format.');
  if(header.projectId!==scope.projectId||header.ownerUid!==scope.ownerUid)throw Error('This backup belongs to another school.');
  const salt=backupUnhex(header.salt,16),iv=backupUnhex(header.iv,12);
  let plain;
@@ -104,7 +104,7 @@ async function openSchoolBackup(file,password,scope){
  return {...header,snapshot};
 }
 function backupDownload(blob,record,prefix){
- const url=URL.createObjectURL(blob),a=tag('a');a.href=url;a.download=prefix+'-'+record.projectId+'-'+record.createdAt.slice(0,10)+'-r'+record.revision+'.assbackup';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ const url=URL.createObjectURL(blob),a=tag('a');a.href=url;a.download=prefix+'-'+record.projectId+'-'+record.createdAt.slice(0,10)+'-r'+record.revision+'.tossbackup';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 function backupPanel(){
  const section=tag('section');section.className='panel section';section.dataset.backupRecovery='1';
@@ -116,7 +116,7 @@ function backupPanel(){
  const [p2,repeat]=password(tr('Repeat backup passphrase','بیک اپ پاس ورڈ دوبارہ لکھیں'));
  const download=tag('button',tr('Download encrypted backup','محفوظ بیک اپ ڈاؤن لوڈ کریں'));download.type='button';
  const [p3,unlock]=password(tr('Backup file passphrase','بیک اپ فائل کا پاس ورڈ'));
- const file=tag('input');file.type='file';file.accept='.assbackup,application/octet-stream';
+ const file=tag('input');file.type='file';file.accept='.tossbackup,.assbackup,application/octet-stream';
  const review=tag('button',tr('Inspect backup (no changes)','بیک اپ کی جانچ (کوئی تبدیلی نہیں)'));review.type='button';
  const preview=tag('p'),safety=tag('button',tr('Download current safety backup','موجودہ ڈیٹا کا حفاظتی بیک اپ ڈاؤن لوڈ کریں'));safety.type='button';safety.disabled=true;
  const confirm=tag('input');confirm.placeholder='RESTORE';confirm.autocomplete='off';confirm.disabled=true;
@@ -128,10 +128,10 @@ function backupPanel(){
  function invalidate(){candidate=null;safetyRevision=null;ack.checked=false;confirm.value='';preview.textContent='';refresh()}
  function matchPassword(){backupPassword(pw.value);if(pw.value!==repeat.value)throw Error('Backup passphrases do not match.');return pw.value}
  async function task(fn){if(busy)return;busy=true;refresh();try{if(!api)throw Error('Owner backup unavailable. Reload online.');await fn()}catch(e){status.textContent=e.message||String(e)}finally{busy=false;refresh()}}
- download.onclick=()=>task(async()=>{const pass=matchPassword(),record=await api.capture(),blob=await sealSchoolBackup(record,pass);backupDownload(blob,record,'ASS');pw.value=repeat.value='';status.textContent=tr('Download started. Keep the encrypted file and password safely.','ڈاؤن لوڈ شروع ہوا۔ انکرپٹڈ فائل اور پاس ورڈ محفوظ رکھیں۔')});
+ download.onclick=()=>task(async()=>{const pass=matchPassword(),record=await api.capture(),blob=await sealSchoolBackup(record,pass);backupDownload(blob,record,'TOSS');pw.value=repeat.value='';status.textContent=tr('Download started. Keep the encrypted file and password safely.','ڈاؤن لوڈ شروع ہوا۔ انکرپٹڈ فائل اور پاس ورڈ محفوظ رکھیں۔')});
  file.onchange=()=>{invalidate();unlock.value=''};unlock.oninput=invalidate;
  review.onclick=()=>task(async()=>{invalidate();candidate=await openSchoolBackup(file.files?.[0],unlock.value,api.scope());unlock.value='';preview.textContent=tr('Verified backup · revision ','تصدیق شدہ بیک اپ · ریویژن ')+candidate.revision+' · '+candidate.createdAt;status.textContent=tr('No records changed. Create the current safety backup before recovery.','کوئی ریکارڈ تبدیل نہیں ہوا؛ ریکوری سے پہلے حفاظتی بیک اپ بنائیں۔')});
- safety.onclick=()=>task(async()=>{safetyRevision=null;ack.checked=false;confirm.value='';const pass=matchPassword(),record=await api.capture(),blob=await sealSchoolBackup(record,pass);backupDownload(blob,record,'ASS-SAFETY');safetyRevision=record.revision;pw.value=repeat.value='';status.textContent=tr('Safety download started. Confirm it is saved, then type RESTORE.','حفاظتی ڈاؤن لوڈ شروع ہوا۔ فائل محفوظ ہونے کی تصدیق کرکے RESTORE لکھیں۔')});
+ safety.onclick=()=>task(async()=>{safetyRevision=null;ack.checked=false;confirm.value='';const pass=matchPassword(),record=await api.capture(),blob=await sealSchoolBackup(record,pass);backupDownload(blob,record,'TOSS-SAFETY');safetyRevision=record.revision;pw.value=repeat.value='';status.textContent=tr('Safety download started. Confirm it is saved, then type RESTORE.','حفاظتی ڈاؤن لوڈ شروع ہوا۔ فائل محفوظ ہونے کی تصدیق کرکے RESTORE لکھیں۔')});
  ack.onchange=confirm.oninput=refresh;
  restore.onclick=()=>task(async()=>{
   if(!candidate||safetyRevision===null||!ack.checked||confirm.value!=='RESTORE')throw Error('Recovery confirmation missing.');
@@ -148,13 +148,14 @@ function display(){
  const host=document.querySelector('#owner-settings');if(!host||typeof window.owner!=='function'||!window.owner())return;
  if(host.querySelector('[data-developer-release]'))return;
  const panel=tag('section');panel.dataset.developerRelease='1';panel.className='panel section';
- const title=tag('h3',tr('Developer settings · Software updates','ڈیولپر سیٹنگ · سافٹ ویئر اپڈیٹ'));panel.append(title);
+ const title=tag('h3',tr('TOSS · Developer settings & updates','TOSS · ڈیولپر سیٹنگ اور اپڈیٹس'));panel.append(title);
  const box=tag('div'),refresh=tag('button',tr('Check updates','اپڈیٹ چیک کریں'));refresh.type='button';panel.append(box,refresh,quotaPanel(),backupPanel());host.append(panel);
  function draw(){box.replaceChildren();
   if(!installed){box.append(tag('p',tr('Checking version…','ورژن چیک ہو رہا ہے…')));return}
+  box.append(tag('h4',installed.edition==='master'?'TOSS MASTER':'TOSS'));
   box.append(tag('p',tr('Installed version: ','موجودہ ورژن: ')+installed.softwareVersion),tag('p',tr('Release number: ','ریلیز نمبر: ')+installed.releaseNumber));
   if(available){
-   box.append(tag('p',tr('Latest master version: ','تازہ ماسٹر ورژن: ')+available.softwareVersion));
+   box.append(tag('p',tr('TOSS Master version: ','TOSS ماسٹر ورژن: ')+available.softwareVersion));
    const newer=available.releaseNumber>installed.releaseNumber;
    const paid=installed.edition!=='master'&&(available.requiredFeatures||[]).some(k=>!(installed.entitlements||[]).includes(k));
    box.append(tag('strong',newer?(paid?tr('New feature · developer approval required','نیا فیچر · ڈیولپر کی منظوری ضروری'):tr('Update available · managed by developer','اپڈیٹ دستیاب · ڈیولپر کے ذریعے')):tr('Up to date','تازہ ترین ورژن')));
@@ -164,7 +165,7 @@ function display(){
    const list=tag('div');for(const s of installed.schools||[]){const state={unprovisioned:tr('Not connected','ابھی منسلک نہیں'),pilot:tr('Pilot','آزمائشی'),active:tr('Active','فعال'),paused:tr('Paused','موقوف')}[s.state];list.append(tag('p',s.name+' — '+state));}box.append(list);
    box.append(tag('small',tr('School connections and paid feature approvals are managed in the secured release registry.','اسکول کنکشن اور ادا شدہ فیچرز کی منظوری محفوظ ریلیز رجسٹری سے ہوتی ہے۔')));
   }
-  box.append(tag('small',tr('Developer: Dr Shiraz Anjum Sulari','ڈیولپر: ڈاکٹر شیراز انجم سولاری')));
+  box.append(tag('small',tr('Developer: Dr. Shiraz Anjum Sulahri','ڈیولپر: ڈاکٹر شیراز انجم سلہری')));
  }
  refresh.onclick=async()=>{refresh.disabled=true;try{await check();draw()}catch{box.textContent=tr('Version check failed. Retry online.','ورژن چیک نہیں ہوا۔ آن لائن دوبارہ کوشش کریں۔')}finally{refresh.disabled=false}};
  draw();if(!installed||Date.now()-lastCheck>60000)check().then(draw).catch(()=>{box.textContent=tr('Version check failed. Retry online.','ورژن چیک نہیں ہوا۔ آن لائن دوبارہ کوشش کریں۔')});
