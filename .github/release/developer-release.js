@@ -1,5 +1,5 @@
 (()=>{'use strict';
-const masterFeed='https://advance-school-system-zwl-2026.web.app/release-version.json';
+const masterFeed='https://advance-school-system-zwl-2026.web.app/release-update.json';
 const tag=(n,t)=>{const e=document.createElement(n);if(t!=null)e.textContent=t;return e};
 const tr=(en,ur)=>document.documentElement.lang==='ur'?ur:en;
 let installed=null,available=null,lastCheck=0,working=false;try{installed=JSON.parse(document.getElementById('advance-installed-release').textContent)}catch{}
@@ -148,24 +148,25 @@ function display(){
  const host=document.querySelector('#owner-settings');if(!host||typeof window.owner!=='function'||!window.owner())return;
  if(host.querySelector('[data-developer-release]'))return;
  const panel=tag('section');panel.dataset.developerRelease='1';panel.className='panel section';
- const title=tag('h3',tr('TOSS · Developer settings & updates','TOSS · ڈیولپر سیٹنگ اور اپڈیٹس'));panel.append(title);
+ const isMaster=installed?.edition==='master';
+ const title=tag('h3',isMaster?tr('TOSS · Developer settings & updates','TOSS · ڈیولپر سیٹنگ اور اپڈیٹس'):tr('School software · Settings & updates','اسکول سافٹ ویئر · سیٹنگ اور اپڈیٹس'));panel.append(title);
  const box=tag('div'),refresh=tag('button',tr('Check updates','اپڈیٹ چیک کریں'));refresh.type='button';panel.append(box,refresh,quotaPanel(),backupPanel());host.append(panel);
  function draw(){box.replaceChildren();
   if(!installed){box.append(tag('p',tr('Checking version…','ورژن چیک ہو رہا ہے…')));return}
-  box.append(tag('h4',installed.edition==='master'?'TOSS MASTER':'TOSS'));
+  box.append(tag('h4',installed.edition==='master'?'TOSS MASTER':(installed.schoolName||'TOSS')));
   box.append(tag('p',tr('Installed version: ','موجودہ ورژن: ')+installed.softwareVersion),tag('p',tr('Release number: ','ریلیز نمبر: ')+installed.releaseNumber));
   if(available){
-   box.append(tag('p',tr('TOSS Master version: ','TOSS ماسٹر ورژن: ')+available.softwareVersion));
+   box.append(tag('p',(isMaster?tr('TOSS Master version: ','TOSS ماسٹر ورژن: '):tr('Available software version: ','دستیاب سافٹ ویئر ورژن: '))+available.softwareVersion));
    const newer=available.releaseNumber>installed.releaseNumber;
    const paid=installed.edition!=='master'&&(available.requiredFeatures||[]).some(k=>!(installed.entitlements||[]).includes(k));
    box.append(tag('strong',newer?(paid?tr('New feature · developer approval required','نیا فیچر · ڈیولپر کی منظوری ضروری'):tr('Update available · managed by developer','اپڈیٹ دستیاب · ڈیولپر کے ذریعے')):tr('Up to date','تازہ ترین ورژن')));
-   box.append(tag('p',document.documentElement.lang==='ur'?(available.notesUr||available.title):available.title));
-  }else box.append(tag('p',tr('Master version could not be checked.','ماسٹر ورژن چیک نہیں ہو سکا۔')));
+   if(isMaster)box.append(tag('p',document.documentElement.lang==='ur'?(available.notesUr||available.title):available.title));
+  }else box.append(tag('p',isMaster?tr('Master version could not be checked.','ماسٹر ورژن چیک نہیں ہو سکا۔'):tr('Update availability could not be checked.','اپڈیٹ کی دستیابی چیک نہیں ہو سکی۔')));
   if(installed.edition==='master'){
    const list=tag('div');for(const s of installed.schools||[]){const state={unprovisioned:tr('Not connected','ابھی منسلک نہیں'),pilot:tr('Pilot','آزمائشی'),active:tr('Active','فعال'),paused:tr('Paused','موقوف')}[s.state];list.append(tag('p',s.name+' — '+state));}box.append(list);
    box.append(tag('small',tr('School connections and paid feature approvals are managed in the secured release registry.','اسکول کنکشن اور ادا شدہ فیچرز کی منظوری محفوظ ریلیز رجسٹری سے ہوتی ہے۔')));
   }
-  box.append(tag('small',tr('Developer: Dr. Shiraz Anjum Sulahri','ڈیولپر: ڈاکٹر شیراز انجم سلہری')));
+  if(isMaster)box.append(tag('small',tr('Developer: Dr. Shiraz Anjum Sulahri','ڈیولپر: ڈاکٹر شیراز انجم سلہری')));
  }
  refresh.onclick=async()=>{refresh.disabled=true;try{await check();draw()}catch{box.textContent=tr('Version check failed. Retry online.','ورژن چیک نہیں ہوا۔ آن لائن دوبارہ کوشش کریں۔')}finally{refresh.disabled=false}};
  draw();if(!installed||Date.now()-lastCheck>60000)check().then(draw).catch(()=>{box.textContent=tr('Version check failed. Retry online.','ورژن چیک نہیں ہوا۔ آن لائن دوبارہ کوشش کریں۔')});
@@ -173,3 +174,4 @@ function display(){
 let queued=false;new MutationObserver(()=>{if(!queued){queued=true;queueMicrotask(()=>{queued=false;display()})}}).observe(document.getElementById('root'),{subtree:true,childList:true});
 display();
 })();
+

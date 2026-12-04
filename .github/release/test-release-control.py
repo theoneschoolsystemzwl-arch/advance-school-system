@@ -84,3 +84,38 @@ except AssertionError:pass
 else:raise AssertionError('Refusing to hide an existing project')
 os.environ.pop('ADVANCE_SCHOOL_REGISTRY',None)
 print('Seven live registry slots, legacy compatibility, and safe retirement passed')
+
+
+# Customer settings must not expose the master registry, cross-school notes or owner setup panel.
+feed=m.public_update_feed(first)
+assert set(feed)=={'schema','softwareVersion','releaseNumber','requiredFeatures'}
+assert 'schools' not in feed and 'TOSS-SCHOOL-' not in json.dumps(feed)
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d); artifact=root/'reviewed'; base=artifact/'hosting-public'; base.mkdir(parents=True)
+    master={**first,'title':'MASTER PRIVATE SCHOOL NAME','notesUr':'TOSS-SCHOOL-THREE'}
+    m.write(base/'release-version.json',master)
+    m.write(base/'release-update.json',feed)
+    m.write(base/'manifest.webmanifest',{'name':'TOSS','start_url':'/'})
+    (base/'bootstrap.js').write_text('const config={dummy:1};\nconst OWNER_UID="'+c.UID+'";')
+    (base/'advance-owner-onboarding.js').write_text('/* master-only school directory */')
+    (base/'developer-release.js').write_text((HERE/'developer-release.js').read_text())
+    html='<html><head></head><body><script src="/advance-owner-onboarding.js?v=abc" defer></script></body></html>'
+    (base/'index.html').write_text(m.embed_release(html,master))
+    (artifact/'hosting-public-reviewed.rules').write_text('owner '+c.UID)
+    os.environ['MASTER_SHA']=first['version']
+    for target in (school,shared):
+        build=root/target['id'];c.prepare(artifact,target,build)
+        ver=m.read(build/'release-version.json')
+        assert ver['schoolName']==target['name'] and ver['schoolId']==target['id'] and ver['edition']=='school'
+        assert 'schools' not in ver
+        assert ver['title']=='School software update' and ver['notesUr']=='اسکول سافٹ ویئر اپڈیٹ'
+        page=(build/'index.html').read_text()
+        assert 'advance-owner-onboarding.js' not in page and 'MASTER PRIVATE SCHOOL NAME' not in page
+        assert 'TOSS-SCHOOL-THREE' not in page
+        assert not (build/'advance-owner-onboarding.js').exists() and not (build/'release-update.json').exists()
+        assert (root/'expected-customer.rules').read_text()=='owner '+target['ownerUid']
+    del os.environ['MASTER_SHA']
+print('Customer owner settings retain only the local school; master directory and notes are excluded')
+
+import subprocess
+subprocess.run(["node",str(HERE/"test-school-settings.cjs")],check=True)

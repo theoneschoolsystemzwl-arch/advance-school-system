@@ -60,6 +60,10 @@ def make_release(live,sha,policy,schools):
         releasedAt=datetime.now(timezone.utc).isoformat(),edition='master',schoolId='MASTER',
         schools=[dict(id=s['id'],name=slot_name(s['id']),state=s['state'],**({'projectId':s['projectId']} if s.get('projectId') else {})) for s in schools['schools']])
 
+def public_update_feed(data):
+    """Public release status contains no school names, projects, registry or notes."""
+    return {k:data[k] for k in ('schema','softwareVersion','releaseNumber','requiredFeatures')}
+
 def embed_release(html,data):
     payload=json.dumps(data,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')
     return html.replace('</head>', '<script type="application/json" id="advance-installed-release">'+payload+'</script></head>',1)
@@ -91,6 +95,12 @@ def main():
     policy=read(HERE/'release-policy.json'); data=make_release(live,sha,policy,registry())
     apply_master_branding(root)
     write(root/'release-version.json',data)
+    write(root/'release-update.json',public_update_feed(data))
+    # School editions may check only the registry-free version endpoint.
+    hosting_config=root.parent/'firebase.json'
+    config=read(hosting_config)
+    config['hosting']['headers'].append({'source':'/release-update.json','headers':[{'key':'Access-Control-Allow-Origin','value':'*'},{'key':'Cache-Control','value':'no-store'}]})
+    write(hosting_config,config)
     # Add self-only password controls to every edition; no account changes at build time.
     import runpy,subprocess
     runpy.run_path(str(HERE/'advance-password-build.py'))['apply'](root)
@@ -106,3 +116,4 @@ def main():
     print(f"Release {data['softwareVersion']} ({data['releaseNumber']})")
 
 if __name__=='__main__': main()
+

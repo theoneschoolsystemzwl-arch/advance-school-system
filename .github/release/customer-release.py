@@ -158,7 +158,7 @@ def prepare(artifact,school,out):
     base=artifact/'hosting-public'; out.mkdir(parents=True,exist_ok=False)
     # Explicit allowlist: no master gallery, photo, backup, database export, or credentials.
     for f in base.iterdir():
-        if f.is_file() and f.suffix in ('.js','.css','.html','.json','.svg','.webmanifest','.webp') and f.name!='icon.svg':
+        if f.is_file() and f.suffix in ('.js','.css','.html','.json','.svg','.webmanifest','.webp') and f.name not in ('icon.svg','advance-owner-onboarding.js','release-update.json'):
             shutil.copyfile(f,out/f.name)
     # Use a neutral icon and blank school images until the school uploads its own.
     neutral='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="64" fill="#174d43"/><path fill="#f9db8e" d="M64 196 256 92l192 104-192 104zM136 271l120 65 120-65v75c-72 65-168 65-240 0z"/></svg>'
@@ -186,10 +186,16 @@ def prepare(artifact,school,out):
     manifest=m.read(out/'manifest.webmanifest')
     manifest.update(theme_color=theme[1],background_color=theme[4],name=s['name'],short_name=s['name'][:24],icons=[{'src':'/icon.svg','sizes':'any','type':'image/svg+xml','purpose':'any'}])
     m.write(out/'manifest.webmanifest',manifest)
-    release={k:v for k,v in release.items() if k!='schools'}
-    release.update(edition='school',schoolId=s['id'],entitlements=s['entitlements'],theme=theme[0])
+    release={k:v for k,v in release.items() if k not in ('schools','title','notesUr')}
+    release.update(title='School software update',notesUr='اسکول سافٹ ویئر اپڈیٹ')
+    release.update(edition='school',schoolId=s['id'],schoolName=s['name'],entitlements=s['entitlements'],theme=theme[0])
     m.write(out/'release-version.json',release)
     index=out/'index.html';html=index.read_text()
+    # Master-only onboarding code and its UI must never be shipped to a school owner.
+    html=re.sub(r'<script\s+src="/advance-owner-onboarding\.js(?:\?[^"]*)?"\s+defer></script>','',html)
+    assert 'advance-owner-onboarding.js' not in html
+    assert not (out/'advance-owner-onboarding.js').exists()
+
     html,n=re.subn(r'<script type="application/json" id="advance-installed-release">.*?</script>','',html,flags=re.S);assert n==1
     html,n=re.subn(r'<html(?=\s|>)','<html data-toss-school-theme="'+s['id']+'"',html,count=1);assert n==1
     assert '</head>' in html
@@ -213,3 +219,4 @@ def main():
         school=next(s for s in data['schools'] if s['id']==sys.argv[3]);prepare(artifact,school,Path(sys.argv[4]))
     else: raise ValueError('Unknown action')
 if __name__=='__main__':main()
+
