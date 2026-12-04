@@ -49,14 +49,17 @@ def make_release(live,sha,policy,schools):
     assert isinstance(required,list) and len(set(required))==len(required)
     assert all(re.fullmatch(r'[a-z][a-z0-9-]{0,59}',x) for x in required)
     assert set(live.get('requiredFeatures',[])) <= set(required), 'Do not unintentionally remove cumulative paid feature gates'
-    if policy['kind']=='feature': assert required, 'A paid feature release needs a feature entitlement'
+    optional=policy.get('optionalFeatures',live.get('optionalFeatures',[]))
+    assert isinstance(optional,list) and len(set(optional))==len(optional)
+    assert all(re.fullmatch(r'[a-z][a-z0-9-]{0,59}',k) for k in optional)
+    if policy['kind']=='feature': assert required or optional, 'A paid feature release needs a feature entitlement'
     if live.get('releaseNumber') is not None:
         n=live['releaseNumber']; assert live.get('softwareVersion')==version(n)
         if live['version']!=sha: n+=1
     else: n=1
     return dict(schema=1,version=sha,softwareVersion=version(n),releaseNumber=n,
         previousSoftwareVersion=live.get('softwareVersion'),kind=policy['kind'],
-        title=policy['title'],notesUr=policy['notesUr'],requiredFeatures=required,
+        title=policy['title'],notesUr=policy['notesUr'],requiredFeatures=required,optionalFeatures=optional,
         releasedAt=datetime.now(timezone.utc).isoformat(),edition='master',schoolId='MASTER',
         schools=[dict(id=s['id'],name=slot_name(s['id']),state=s['state'],**({'projectId':s['projectId']} if s.get('projectId') else {})) for s in schools['schools']])
 
@@ -94,18 +97,33 @@ def main():
     root=Path(sys.argv[1]); live=read(sys.argv[2]); sha=os.environ['GITHUB_SHA']
     policy=read(HERE/'release-policy.json'); data=make_release(live,sha,policy,registry())
     apply_master_branding(root)
+    for feature in data.get('optionalFeatures',[]):
+        module = HERE/'paid-features'/(feature+'.js')
+        destination = root/'paid-features'/module.name
+        destination.parent.mkdir(exist_ok=True)
+        destination.write_bytes(module.read_bytes())
+
+    history = list(live.get('schoolReleaseHistory', []))
+    item = dict(number=data['releaseNumber'], version=data['softwareVersion'], at=data['releasedAt'],
+                paid=bool(data['kind']=='feature'))
+    if not history or history[-1]['number'] != item['number']:
+        history.append(item)
+    data['schoolReleaseHistory'] = history
+    write(root/'school-release-history.json',history)
+    (root/'master-school-controls.js').write_text((HERE/'master-school-controls.js').read_text())
     write(root/'release-version.json',data)
     write(root/'release-update.json',public_update_feed(data))
     # School editions may check only the registry-free version endpoint.
     hosting_config=root.parent/'firebase.json'
     config=read(hosting_config)
     config['hosting']['headers'].append({'source':'/release-update.json','headers':[{'key':'Access-Control-Allow-Origin','value':'*'},{'key':'Cache-Control','value':'no-store'}]})
+    config['hosting']['headers'].append({'source':'/school-release-history.json','headers':[{'key':'Access-Control-Allow-Origin','value':'*'},{'key':'Cache-Control','value':'no-store'}]})
     write(hosting_config,config)
     # Add self-only password controls to every edition; no account changes at build time.
     import runpy,subprocess
     runpy.run_path(str(HERE/'advance-password-build.py'))['apply'](root)
     (root/'advance-owner-onboarding.js').write_text((HERE/'advance-owner-onboarding.js').read_text())
-    p=root/'index.html'; p.write_text(p.read_text().replace('</body>',f'<script src="/advance-owner-onboarding.js?v={sha}" defer></script></body>'))
+    p=root/'index.html'; p.write_text(p.read_text().replace('</body>',f'<script src="/advance-owner-onboarding.js?v={sha}" defer></script><script src="/master-school-controls.js?v={sha}" defer></script></body>'))
     for name in ('bootstrap.js','role-accounts.js','advance-password-ui.js','advance-owner-onboarding.js'):
         subprocess.run(['node','--check',str(root/name)],check=True)
     # Install release metadata.

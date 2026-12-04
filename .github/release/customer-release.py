@@ -160,7 +160,7 @@ def prepare(artifact,school,out):
     base=artifact/'hosting-public'; out.mkdir(parents=True,exist_ok=False)
     # Explicit allowlist: no master gallery, photo, backup, database export, or credentials.
     for f in base.iterdir():
-        if f.is_file() and f.suffix in ('.js','.css','.html','.json','.svg','.webmanifest','.webp') and f.name not in ('icon.svg','advance-owner-onboarding.js','release-update.json'):
+        if f.is_file() and f.suffix in ('.js','.css','.html','.json','.svg','.webmanifest','.webp') and f.name not in ('icon.svg','advance-owner-onboarding.js','master-school-controls.js','school-release-history.json','release-update.json'):
             shutil.copyfile(f,out/f.name)
     # Use a neutral icon and blank school images until the school uploads its own.
     neutral='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="64" fill="#174d43"/><path fill="#f9db8e" d="M64 196 256 92l192 104-192 104zM136 271l120 65 120-65v75c-72 65-168 65-240 0z"/></svg>'
@@ -188,13 +188,30 @@ def prepare(artifact,school,out):
     manifest=m.read(out/'manifest.webmanifest')
     manifest.update(theme_color=theme[1],background_color=theme[4],name=s['name'],short_name=s['name'][:24],icons=[{'src':'/icon.svg','sizes':'any','type':'image/svg+xml','purpose':'any'}])
     m.write(out/'manifest.webmanifest',manifest)
-    release={k:v for k,v in release.items() if k not in ('schools','title','notesUr')}
+    release={k:v for k,v in release.items() if k not in ('schools','schoolReleaseHistory','title','notesUr')}
     release.update(title='School software update',notesUr='اسکول سافٹ ویئر اپڈیٹ')
     release.update(edition='school',schoolId=s['id'],schoolName=s['name'],entitlements=s['entitlements'],theme=theme[0])
     m.write(out/'release-version.json',release)
     index=out/'index.html';html=index.read_text()
+    approvals=Path('school-approved-features.json')
+    if release.get('optionalFeatures') and not approvals.is_file():
+        raise ValueError('School-specific feature approvals are required')
+    approved=set(json.loads(approvals.read_text())) if approvals.is_file() else set()
+    for feature in release.pop('optionalFeatures',[]):
+        if feature in approved:
+            assert re.fullmatch(r'[a-z][a-z0-9-]{0,59}',feature)
+            folder=out/'paid-features'
+            folder.mkdir(exist_ok=True)
+            shutil.copyfile(base/'paid-features'/(feature+'.js'),folder/(feature+'.js'))
+            html=html.replace('</body>',f'<script defer src="/paid-features/{feature}.js?v={release["version"]}"></script></body>')
+    m.write(out/'release-version.json',release)
     # Master-only onboarding code and its UI must never be shipped to a school owner.
     html=re.sub(r'<script\s+src="/advance-owner-onboarding\.js(?:\?[^"]*)?"\s+defer></script>','',html)
+    html=re.sub(r'<script\s+src="/master-school-controls\.js(?:\?[^"]*)?"\s+defer></script>', '',html)
+    assert 'master-school-controls.js' not in html and not (out/'master-school-controls.js').exists()
+    inbox=(HERE/'school-owner-inbox.js').read_text().replace('SCHOOL_OWNER_UID',json.dumps(s['ownerUid']))
+    (out/'school-owner-inbox.js').write_text(inbox)
+    html=html.replace('</body>', '<script src="/school-owner-inbox.js?v='+release['version']+'" defer></script></body>')
     assert 'advance-owner-onboarding.js' not in html
     assert not (out/'advance-owner-onboarding.js').exists()
 
@@ -206,7 +223,10 @@ def prepare(artifact,school,out):
     index.write_text(m.embed_release(html,release))
     rules=(artifact/'hosting-public-reviewed.rules').read_text().replace(UID,s['ownerUid'])
     assert MASTER not in rules and UID not in rules
-    (out.parent/'expected-customer.rules').write_text(rules)
+    (out.parent/'previous-customer.rules').write_text(rules)
+    import runpy
+    guarded=runpy.run_path(str(HERE/'school-control-rules.py'))['apply'](rules)
+    (out.parent/'expected-customer.rules').write_text(guarded)
     hosting={'site':s['site'],'public':out.name,'ignore':['**/.*','**/node_modules/**'],'headers':[{'source':'**','headers':[{'key':'Cache-Control','value':'no-cache'},{'key':'X-Robots-Tag','value':'noindex'}]}]}
     m.write(out.parent/'firebase.json',{'hosting':hosting})
 

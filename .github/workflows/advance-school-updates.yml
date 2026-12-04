@@ -61,6 +61,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: google-github-actions/auth@v2
+        id: auth
+        with:
+          token_format: access_token
+          workload_identity_provider: ${{ matrix.identity }}
+          service_account: ${{ matrix.account }}
+      - name: Load local paid feature approvals
+        env:
+          PROJECT: ${{ matrix.project }}
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: python3 .github/release/school-paid-approval.py
       - name: Build independent school edition without master records or photos
         env:
           ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
@@ -70,27 +81,11 @@ jobs:
           set -euo pipefail
           python3 .github/release/customer-release.py prepare reviewed "$SCHOOL_ID" school-build
           for f in school-build/*.js; do node --check "$f"; done
-      - uses: google-github-actions/auth@v2
-        id: auth
-        with:
-          token_format: access_token
-          workload_identity_provider: ${{ matrix.identity }}
-          service_account: ${{ matrix.account }}
       - name: Stop if this school's security rules are not the reviewed school-specific rules
         env:
           PROJECT: ${{ matrix.project }}
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: |
-          python3 - <<'PY'
-          import json, os, urllib.request
-          from pathlib import Path
-          p=os.environ['PROJECT']
-          def read(path):
-              r=urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']})
-              with urllib.request.urlopen(r,timeout=30) as x: return json.load(x)
-          live=read(read('projects/'+p+'/releases/cloud.firestore')['rulesetName'])['source']['files']
-          assert len(live)==1 and live[0]['content'].strip()==Path('expected-customer.rules').read_text().strip(), 'Rules need explicit school-specific review; no hosting update'
-          PY
+        run: python3 .github/release/school-controls-rollout.py
       - name: Verify school-specific live baseline, then deploy hosting only
         env:
           PROJECT: ${{ matrix.project }}

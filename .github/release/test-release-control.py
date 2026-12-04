@@ -101,7 +101,8 @@ with tempfile.TemporaryDirectory() as d:
     (base/'developer-release.js').write_text((HERE/'developer-release.js').read_text())
     html='<html><head></head><body><script src="/advance-owner-onboarding.js?v=abc" defer></script></body></html>'
     (base/'index.html').write_text(m.embed_release(html,master))
-    (artifact/'hosting-public-reviewed.rules').write_text('owner '+c.UID)
+    fixture='match /databases/{database}/documents {\n match /workspace/'+c.UID+' {\n  allow get: if true;\n  allow update: if true;\n }\n}'
+    (artifact/'hosting-public-reviewed.rules').write_text(fixture)
     os.environ['MASTER_SHA']=first['version']
     for target in (school,shared):
         build=root/target['id'];c.prepare(artifact,target,build)
@@ -115,7 +116,29 @@ with tempfile.TemporaryDirectory() as d:
         assert 'advance-owner-onboarding.js' not in page and 'MASTER PRIVATE SCHOOL NAME' not in page
         assert 'TOSS-SCHOOL-THREE' not in page
         assert not (build/'advance-owner-onboarding.js').exists() and not (build/'release-update.json').exists()
-        assert (root/'expected-customer.rules').read_text()=='owner '+target['ownerUid']
+        previous=(root/'previous-customer.rules').read_text()
+        guarded=(root/'expected-customer.rules').read_text()
+        assert previous==fixture.replace(c.UID,target['ownerUid'])
+        assert 'allow get: if true;' in guarded and 'schoolWritable() && (true)' in guarded
+        assert 'allow read: if owner();' in guarded
+        assert target['ownerUid'] in (build/'school-owner-inbox.js').read_text()
+        assert not (build/'master-school-controls.js').exists()
+    # The same free release reaches both schools; only an approved bundle is shipped.
+    (base/'paid-features').mkdir()
+    (base/'paid-features'/'reports.js').write_text('/* example */')
+    m.write(base/'release-version.json',{**master,'optionalFeatures':['reports']})
+    prior=Path.cwd()
+    try:
+        os.chdir(root)
+        for allowed in (False, True):
+            m.write(root/'school-approved-features.json',['reports'] if allowed else [])
+            out=root/('approved' if allowed else 'free')
+            c.prepare(artifact,school,out)
+            assert (out/'paid-features/reports.js').exists()==allowed
+            assert ('/paid-features/reports.js?' in (out/'index.html').read_text())==allowed
+            assert m.read(out/'release-version.json')['version']==first['version']
+    finally:
+        os.chdir(prior)
     del os.environ['MASTER_SHA']
 print('Customer owner settings retain only the local school; master directory and notes are excluded')
 

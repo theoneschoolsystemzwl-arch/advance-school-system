@@ -88,7 +88,8 @@ def main():
         check_no_hosting(p)
         has=existing_owner(get_users(p),expected)
         rules,old=current_rules(p)
-        desired=original.replace(c.UID,expected)
+        import runpy
+        desired=runpy.run_path(str(HERE/'school-control-rules.py'))['apply'](original.replace(c.UID,expected))
         assert c.UID not in desired and c.MASTER not in desired
         assert compact(rules) in DENY or (has and rules.strip()==desired.strip()), 'Existing non-starter rules: stop'
         prepared.append((row,desired,has))
