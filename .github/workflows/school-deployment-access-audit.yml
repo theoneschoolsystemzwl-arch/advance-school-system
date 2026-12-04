@@ -1,0 +1,48 @@
+name: Verify shared school deployment access
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/school-deployment-access-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Authenticate using the previously approved School One deployment account
+        id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+          create_credentials_file: false
+      - name: Verify permissions on only School Two through Seven
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.error
+          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
+          required={'firebasehosting.sites.get','firebasehosting.sites.update','firebasehosting.versions.create','firebasehosting.releases.create','firebaserules.releases.get','firebaserules.rulesets.get','apikeys.keys.get'}
+          forbidden={'resourcemanager.projects.setIamPolicy','iam.serviceAccounts.create','datastore.entities.get','datastore.entities.create','datastore.entities.update','firebaseauth.users.create','firebaserules.rulesets.create','firebaserules.releases.update'}
+          def fetch(url,body=None):
+              req=urllib.request.Request(url,headers=headers,data=json.dumps(body).encode() if body is not None else None)
+              with urllib.request.urlopen(req,timeout=20) as response: return json.load(response)
+          for word in ('two','three','four','five','six','seven'):
+              p='toss-school-'+word
+              try:
+                  allowed=set(fetch('https://cloudresourcemanager.googleapis.com/v1/projects/'+p+':testIamPermissions',{'permissions':sorted(required|forbidden)}).get('permissions',[]))
+                  print(p,'missing=',','.join(sorted(required-allowed)) or 'none','unexpected=',','.join(sorted(forbidden&allowed)) or 'none')
+                  if not required<=allowed or forbidden&allowed:continue
+                  hosting=fetch('https://firebasehosting.googleapis.com/v1beta1/projects/'+p+'/sites')
+                  print(p,'hosting sites=',len(hosting.get('sites',[])))
+                  rules=fetch('https://firebaserules.googleapis.com/v1/projects/'+p+'/releases/cloud.firestore')
+                  rule_data=fetch('https://firebaserules.googleapis.com/v1/'+rules['rulesetName'])
+                  print(p,'rules readable=',bool(rule_data.get('source',{}).get('files')))
+                  print(p,'deployment access verified')
+              except urllib.error.HTTPError as e: print(p,'HTTP',e.code)
+          PY
