@@ -1,6 +1,6 @@
 {
   "kind": "bugfix",
-  "title": "Eleven owner-selectable light and dark appearance themes",
-  "notesUr": "Owner Settings میں Basic، پانچ Dark Premium اور پانچ Light Themes کے ڈیمو، Preview اور Save؛ موجودہ ڈیٹا، قواعد، کیلنڈر اور پرنٹ محفوظ۔",
+  "title": "Refine mobile typography and exam result number readability",
+  "notesUr": "فونٹ، نمبر اور Exam Result کی لیبلنگ مزید واضح، تمام تھیمز کے رنگ، چار مضامین فی لائن، لے آؤٹ اور ڈیٹا برقرار۔",
   "requiredFeatures": []
 }

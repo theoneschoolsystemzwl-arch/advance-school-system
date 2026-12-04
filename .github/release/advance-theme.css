@@ -54,3 +54,32 @@ html body #root #advance-theme-settings button.adv-theme-demo[aria-pressed="true
 .adv-theme-actions{justify-content:flex-end;gap:8px}
 @media(max-width:370px){html body #root #advance-theme-settings .adv-theme-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}}
 }
+
+/* Typography polish only: keep all theme colours, borders, cards and grid columns. */
+@media screen {
+html:not([data-language="ur"]){font-family:"Inter","Roboto","Segoe UI",system-ui,Arial,sans-serif;font-optical-sizing:auto;font-kerning:normal}
+html:not([data-language="ur"]) :is(button,input,select,textarea){font-family:inherit}
+html:not([data-language="ur"]) :is(h1,h2,h3,h4){font-weight:700;letter-spacing:0.005em}
+html:not([data-language="ur"]) :is(.bottom button,.navgroups button,.subnav button){font-weight:650;letter-spacing:0.005em}
+html body #root .advance-exam{font-variant-numeric:tabular-nums;font-kerning:normal}
+html body #root .advance-exam .exam-details>strong{font-size:clamp(15px,3.8vw,19px)!important;font-weight:750;line-height:1.25;letter-spacing:0.01em}
+html body #root .advance-exam .exam-details>small{font-size:clamp(11px,2.9vw,13px)!important;line-height:1.35;font-weight:400;letter-spacing:0}
+html body #root .advance-exam .exam-details>small b{font-weight:600}
+html body #root .advance-exam .exam-subject-box>strong{font-size:clamp(11px,2.85vw,14px)!important;line-height:1.22;font-weight:700;letter-spacing:0;overflow-wrap:break-word}
+html body #root .advance-exam .exam-subject-box>small{font-size:clamp(10.5px,2.8vw,12px)!important;font-weight:500;line-height:1.25}
+html body #root .advance-exam .exam-term-mark>span{font-size:clamp(10px,2.7vw,12px)!important;font-weight:600;line-height:1.25}
+html body #root .advance-exam .exam-term-mark :is(input,output){font-size:clamp(12px,3.1vw,15px)!important;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.25}
+html body #root .advance-exam .exam-term-mark input{font-size:16px!important}
+html body #root .advance-exam .exam-totals-strip>strong{font-size:clamp(13px,3.3vw,16px);font-weight:700;line-height:1.25}
+html body #root .advance-exam .exam-totals-strip>div{font-size:clamp(10px,2.8vw,12px);line-height:1.3}
+html body #root .advance-exam .exam-totals-strip>div>small{font-size:inherit;font-weight:500;margin-inline-end:0.35em}
+html body #root .advance-exam .exam-totals-strip [data-exam-total]>b{font-size:clamp(12px,3.1vw,15px);font-weight:750;white-space:nowrap;margin-inline-end:0.3em}
+html body #root .advance-exam .exam-totals-strip [data-exam-total]>small{font-size:clamp(10px,2.6vw,12px);font-weight:500;white-space:nowrap}
+html body #root .advance-exam .exam-cumulative>section>strong{font-size:clamp(13px,3.4vw,16px)!important;line-height:1.28;font-weight:750;letter-spacing:0;margin-inline-end:0.3em}
+html body #root .advance-exam .exam-cumulative>section>small{font-size:clamp(10px,2.75vw,12px)!important;font-weight:500;line-height:1.28}
+html body #root .advance-exam .exam-cumulative dl div{font-size:clamp(11px,2.95vw,13px)!important;line-height:1.35}
+html body #root .advance-exam .exam-cumulative dt{font-weight:450;min-width:0}
+html body #root .advance-exam .exam-cumulative dd{font-weight:700;white-space:nowrap;text-align:end;font-variant-numeric:tabular-nums}
+html body #root .advance-exam .advance-exam-save{font-weight:700;letter-spacing:0.01em}
+html[data-language="ur"] body #root .advance-exam :is(.exam-details>small,.exam-subject-box>strong,.exam-cumulative dl div){line-height:1.5;letter-spacing:0}
+}
