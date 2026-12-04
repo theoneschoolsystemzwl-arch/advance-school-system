@@ -52,3 +52,58 @@ patch('employee.js',[
 patch('role-accounts.js',[
     ("function advanceCanOpenShared(p){",f"function advanceCanOpenShared(p){{if(p.role==='Teacher'&&advancePermissionRows(false).map(([k])=>k).sort().join(',')!=={keys}.sort().join(','))return false;"),
 ])
+
+# Teacher-only read authority for the idle/live Dashboard. Slot 25 is reserved
+# in the existing Firebase permission map, and is NOT an operational grant.
+# Do not change the shared workspace gate or the Owner/Admin policy.
+DASHBOARD_KEY='25'
+assert int(DASHBOARD_KEY) not in KEYS
+patch('employee.js',[
+    ("const summary=E('div');summary.className='permission-summary';",
+     """const dashboardToggle=r.role==='Teacher'?E('input'):null;
+ if(dashboardToggle){const row=E('label');row.className='permission-row';dashboardToggle.type='checkbox';dashboardToggle.name='teacher-dashboard-authority';dashboardToggle.checked=['read','write'].includes(current['25']);dashboardToggle.disabled=!editable;dashboardToggle.setAttribute('aria-label','Teacher Dashboard Authority');row.append(E('strong','Dashboard Authority'),dashboardToggle,E('small','View only'));f.append(row,E('small','Allow the live Dashboard overview. Other module Read/Edit permissions remain separate.'))}
+ const summary=E('div');summary.className='permission-summary';"""),
+    ("if(info.status!=='not-provisioned')await window.AdvanceRoles.ownerCall({action:'permissions',id,permissions:next});",
+     "if(dashboardToggle)next['25']=dashboardToggle.checked?'read':'none';if(info.status!=='not-provisioned')await window.AdvanceRoles.ownerCall({action:'permissions',id,permissions:next});"),
+])
+patch('app.js',[
+    ("function advanceDashboardAccess(){return owner()||advanceFullAdmin()||advanceFullTeacher()}",
+     """function advanceDashboardAccess(){return owner()||advanceFullAdmin()||advanceFullTeacher()}
+function advanceDashboardOverviewAllowed(){return owner()||advanceFullAdmin()||(advanceFullTeacher()&&auth?.permissions?.['25']?.view===true)}"""),
+])
+patch('academic.js',[
+    ("window.AdvanceDashboardSlides=function(){\n  if(!advanceDashboardAccess())return '';",
+     "window.AdvanceDashboardSlides=function(){\n  if(!advanceDashboardOverviewAllowed())return '';"),
+    ("window.AdvanceDashboardTiles=function(){\n  if(!advanceDashboardAccess())return '';",
+     "window.AdvanceDashboardTiles=function(){\n  if(!advanceDashboardOverviewAllowed())return '';"),
+])
+# A partial Teacher remains in the safe member shell (never load the raw school
+# workspace just because this box is checked). Other authorised tabs stay intact.
+patch('role-accounts.js',[
+    ("panel.replaceChildren(E('h2','Dashboard'),E('p','Your assigned classes, attendance and results require a class-scoped school data connection. No live school records are available in this Teacher session.'))",
+     "panel.replaceChildren(E('h2','Dashboard'),E('p',['read','write'].includes(p.permissions?.['25'])?'Dashboard Authority granted. Live school records require a secure summary connection.':'Dashboard Authority is not granted. Contact your school Owner.'))"),
+])
+# Observe checkbox changes in authenticated shared Teacher sessions.
+patch('bootstrap.js',[
+    ("base.auth.signOut(authentication).finally(()=>location.reload())}},()=>{",
+     "base.auth.signOut(authentication).finally(()=>location.reload())}else if(x.profile.role==='Teacher'&&s.data().profile?.permissions?.['25']!==x.profile.permissions?.['25']){location.reload()}},()=>{"),
+])
+# Verify role isolation and the read-only toggle without changing the existing
+# audit of shared workspace authorization.
+import subprocess
+subprocess.run(['node','-e',r"""
+const fs=require('node:fs'),vm=require('node:vm'),a=require('node:assert/strict');
+const app=fs.readFileSync('app.js','utf8'),ac=fs.readFileSync('academic.js','utf8'),employee=fs.readFileSync('employee.js','utf8');
+const start=app.indexOf('function advanceDashboardOverviewAllowed()'),end=app.indexOf('\n',start);
+a.ok(start>=0&&end>start);
+const ctx={auth:{role:'Teacher',permissions:{'25':{view:false}}},owner:()=>ctx.auth.role==='Owner',advanceFullAdmin:()=>ctx.auth.role==='Admin',advanceFullTeacher:()=>ctx.auth.role==='Teacher'};
+const allowed=vm.runInNewContext(app.slice(start,end)+';advanceDashboardOverviewAllowed',ctx);
+a.equal(allowed(),false);ctx.auth.permissions['25'].view=true;a.equal(allowed(),true);
+ctx.auth.permissions={};a.equal(allowed(),false);
+ctx.auth.role='Owner';a.equal(allowed(),true);ctx.auth.role='Admin';a.equal(allowed(),true);
+ctx.auth.role='Student';a.equal(allowed(),false);
+for(const fn of ['Slides','Tiles'])a.ok(ac.includes("window.AdvanceDashboard"+fn+"=function(){\n  if(!advanceDashboardOverviewAllowed())return '';"));
+a.ok(employee.includes("r.role==='Teacher'?E('input'):null"));
+a.ok(employee.includes("next['25']=dashboardToggle.checked?'read':'none'"));
+console.log('PASS teacher-only dashboard checkbox, read-only display and unchanged Owner/Admin access');
+"""],check=True)
