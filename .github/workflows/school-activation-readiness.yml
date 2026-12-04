@@ -1,0 +1,47 @@
+name: Check isolated school activation readiness
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/school-activation-readiness.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Authenticate with existing approved deployment identity
+        id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+          create_credentials_file: false
+      - name: Read only preflight
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
+          required={'firebaseauth.users.get','firebaseauth.users.create','firebaserules.rulesets.create','firebaserules.releases.update'}
+          def req(url, body=None):
+              r=urllib.request.Request(url,headers=headers,data=json.dumps(body).encode() if body is not None else None)
+              with urllib.request.urlopen(r, timeout=20) as f: return json.load(f)
+          for word in ('two','three','four','five','six','seven'):
+              project='toss-school-'+word
+              result=req('https://cloudresourcemanager.googleapis.com/v1/projects/'+project+':testIamPermissions',{'permissions':sorted(required)})
+              missing=required-set(result.get('permissions',[]))
+              print(project,'activation_permissions_missing='+(','.join(sorted(missing)) or 'none'))
+              try:
+                  data=req('https://identitytoolkit.googleapis.com/v1/projects/'+project+'/accounts:batchGet?maxResults=1')
+                  print(project,'auth_read=ok','existing_users='+str(bool(data.get('users'))))
+              except urllib.error.HTTPError as e:
+                  try: message=json.load(e).get('error',{}).get('message','')
+                  except Exception: message=''
+                  allowed={'INSUFFICIENT_PERMISSION','PERMISSION_DENIED','CONFIGURATION_NOT_FOUND','PROJECT_NOT_FOUND','INVALID_PROJECT_ID','OPERATION_NOT_ALLOWED'}
+                  print(project,'auth_read_http='+str(e.code),'reason='+(message if message in allowed else 'not disclosed'))
+          PY
