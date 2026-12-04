@@ -1,0 +1,19 @@
+from pathlib import Path
+import re, subprocess
+HERE=Path(__file__).resolve().parent
+
+def apply(root):
+    root=Path(root)
+    app=root/'app.js'
+    s=app.read_text()
+    js=(HERE/'advance-theme-ui.js').read_text()
+    assert 'advanceThemePresets' not in s
+    assert s.count('function render(){')==1
+    s=s.replace('function render(){',js+'\nfunction render(){advanceThemeRefresh();',1)
+    s,n=re.subn(r'(?<!function )\bownerSettingsDashboard\(\)',lambda m:'(ownerSettingsDashboard()+advanceThemePanel())',s)
+    assert n==1, 'Owner Settings menu anchor changed'
+    app.write_text(s)
+    css=root/'compact.css'
+    css.write_text(css.read_text()+'\n'+(HERE/'advance-theme.css').read_text()+'\n')
+    subprocess.run(['node','--check',str(app)],check=True)
+    subprocess.run(['node',str(HERE/'test-advance-themes.cjs')],check=True)

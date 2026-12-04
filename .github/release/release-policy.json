@@ -1,6 +1,6 @@
 {
   "kind": "bugfix",
-  "title": "Four-column term marks with colored result cards",
-  "notesUr": "Term Exam میں چار مضامین فی لائن اور تمام مضامین ایک ساتھ۔ رزلٹ کارڈ پر سنہری بارڈر اور رول نمبر کے مطابق رنگ۔ طالب علم فہرست سے منتخب کریں۔ Friday Test اور نتائج محفوظ رکھنے کا طریقہ برقرار ہے۔",
+  "title": "Eleven owner-selectable light and dark appearance themes",
+  "notesUr": "Owner Settings میں Basic، پانچ Dark Premium اور پانچ Light Themes کے ڈیمو، Preview اور Save؛ موجودہ ڈیٹا، قواعد، کیلنڈر اور پرنٹ محفوظ۔",
   "requiredFeatures": []
 }

@@ -1,0 +1,26 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const source=fs.readFileSync(path.join(__dirname,'advance-theme-ui.js'),'utf8');
+const css=fs.readFileSync(path.join(__dirname,'advance-theme.css'),'utf8');
+let isOwner=true, click, saves=0, renders=0;
+const dataset={language:'en'},state={school:{}},context={document:{documentElement:{dataset},addEventListener:(name,fn)=>{if(name==='click')click=fn;}},owner:()=>isOwner,ownerSettingsOpen:true,S:state,render:()=>{renders++},save:()=>{saves++;return true},BOOT:{cloud:true,flush:async()=>{}},WORKSPACE:'owner',toast:()=>{}};
+vm.createContext(context);
+vm.runInContext(source,context);
+const exec=s=>vm.runInContext(s,context);
+assert.equal(exec('advanceThemePresets.length'),11);
+assert.equal(exec('advanceThemePresets.filter(p=>p.id.startsWith("dark-")).length'),5);
+assert.equal(exec('advanceThemePresets.filter(p=>p.id.startsWith("light-")).length'),5);
+assert.equal(exec('advanceThemeSaved()'),'basic');
+assert.equal(exec('advanceThemePanel().match(/data-theme-choice=/g).length'),11);
+assert.ok(css.includes('@media screen'));
+assert.ok(css.includes('data-advance-theme="dark-navy"'));
+const event=(attr,v)=>({target:{closest:()=>({disabled:false,hasAttribute:k=>k===attr,dataset:{themeChoice:v}})}});
+(async()=>{
+ await click(event('data-theme-choice','dark-navy'));assert.equal(saves,0);
+ exec('advanceThemeRefresh()');assert.equal(dataset.advanceTheme,'dark-navy');
+ await click(event('data-advance-theme-cancel'));exec('advanceThemeRefresh()');assert.equal(dataset.advanceTheme,undefined);
+ await click(event('data-theme-choice','light-rose'));await click(event('data-advance-theme-save'));
+ assert.equal(saves,1);assert.equal(state.school.uiTheme,'light-rose');exec('advanceThemeRefresh()');assert.equal(dataset.advanceTheme,'light-rose');
+ isOwner=false;assert.equal(exec('advanceThemePanel()'),'');await click(event('data-theme-choice','dark-navy'));assert.equal(saves,1);
+ isOwner=true;await click(event('data-theme-choice','basic'));await click(event('data-advance-theme-save'));assert.equal(state.school.uiTheme,'basic');exec('advanceThemeRefresh()');assert.equal(dataset.advanceTheme,undefined);
+ console.log('11 themes, preview without writes, owner save, non-owner gate and Basic verified.');
+})().catch(e=>{console.error(e);process.exitCode=1});

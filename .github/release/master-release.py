@@ -94,6 +94,8 @@ def main():
     root=Path(sys.argv[1]); live=read(sys.argv[2]); sha=os.environ['GITHUB_SHA']
     policy=read(HERE/'release-policy.json'); data=make_release(live,sha,policy,registry())
     apply_master_branding(root)
+    import runpy
+    runpy.run_path(str(HERE/'advance-theme-build.py'))['apply'](root)
     write(root/'release-version.json',data)
     write(root/'release-update.json',public_update_feed(data))
     # School editions may check only the registry-free version endpoint.
