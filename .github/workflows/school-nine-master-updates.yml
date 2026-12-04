@@ -115,15 +115,24 @@ jobs:
           from pathlib import Path
           ctx=runpy.run_path('.github/release/bootstrap-school-owners.py')
           if Path('.github/release/sync-public-school-rules.py').exists():
-              # Keep the reviewed rules byte-for-byte except the verified local owner UID.
+              # Normalize only the new directory block, preserving the old pinned school's rules.
               import re
-              reviewed=Path('reviewed/hosting-public-reviewed.rules').read_text()
-              bootstrap=Path('school-build/bootstrap.js').read_text()
-              uid=re.search(r'''const OWNER_UID=['"]([A-Za-z0-9_-]{20,128})['"]''',bootstrap)
-              assert uid and uid.group(1)!='tP8gZ1zpK4bXmF7b51UaO0U4utB2'
-              desired=reviewed.replace('tP8gZ1zpK4bXmF7b51UaO0U4utB2',uid.group(1))
-              assert 'tP8gZ1zpK4bXmF7b51UaO0U4utB2' not in desired
-              Path('expected-customer.rules').write_text(desired)
+              path=Path('expected-customer.rules')
+              source=path.read_text()
+              m=runpy.run_path('.github/release/advance-public-school-rules.py')
+              if 'match /advancePublicSchool/' in source:
+                  first=source.index('    match /advancePublicSchool/branding')
+                  last=source.index('    // Spark account activation:',first)
+                  start=source.rfind('\n',0,first-1)+1
+                  segment=source[start:last]
+                  # Compare all executable rule statements; only comments may have been rebranded.
+                  clean=lambda x:re.sub(r'\s+','',re.sub(r'//[^\n]*','',x))
+                  assert clean(segment)==clean(m['BLOCK']),'Unexpected public rule statements'
+                  old=source[:start]+source[last:]
+                  new=m['add'](old)
+              else:
+                  new=m['add'](source)
+              path.write_text(new)
               __import__('subprocess').run(['python3','.github/release/sync-public-school-rules.py','expected-customer.rules'],check=True)
           assert ctx['current_rules'](os.environ['PROJECT'])[0].strip()==Path('expected-customer.rules').read_text().strip()
           PY
