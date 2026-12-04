@@ -46,18 +46,18 @@ const themes=['basic','dark-navy','dark-emerald','dark-ruby','dark-purple','dark
    for(const n of [3,4,6,8,12,16]){
     const subjects=names.slice(0,n).map((name,i)=>({name,id:'s'+i,maximum:100}));
     const students=[{id:'a',roll:1,name:'Muhammad Abdullah Shiraz'},{id:'b',roll:2,name:'احمد عبدالرحمن'}];
-    const source={yearResults:Object.fromEntries(students.map(st=>[st.id,{0:subjects.map(s=>({subject:s.id,maximum:100,obtained:95.25}))}]))};
+    const source={yearResults:Object.fromEntries(students.map(st=>[st.id,{0:subjects.map(s=>({subject:s.id,maximum:100,obtained:st.id==='a'?100:95.25}))}]))};
     const markup=sandbox.examClassResultPage(source,{subjects,students,c:{name:'Nursery'}});
     await page.setContent('<!DOCTYPE html><html data-language="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style></head><body><div id="root"><section class="panel advance-exam">'+markup+'</section></div></body></html>');
     const v=await page.evaluate(()=>{
      const f=document.querySelector('.exam-class-result-frame'),t=f.querySelector('table'),rows=[...t.querySelectorAll('tbody tr')],cells=[...t.querySelectorAll('td,th')];
-     return {frame:f.clientWidth,scroll:f.scrollWidth,table:t.getBoundingClientRect().width,counts:rows.map(r=>r.children.length),clipped:cells.filter(c=>c.getBoundingClientRect().width===0||c.scrollWidth>c.clientWidth+2).map(c=>c.textContent)};
+     return {frame:f.clientWidth,scroll:f.scrollWidth,table:t.getBoundingClientRect().width,counts:rows.map(r=>r.children.length),oneLine:rows.every(r=>getComputedStyle(r).display==='table-row'&&new Set([...r.cells].map(c=>Math.round(c.getBoundingClientRect().top*10))).size===1),nameTitles:rows.map(r=>r.cells[1].title),clipped:cells.filter(c=>c.getBoundingClientRect().width===0||c.scrollWidth>c.clientWidth+2).map(c=>c.textContent)};
     });
     const label=JSON.stringify({width,n,...v});
     assert.ok(v.scroll<=v.frame+1,label);assert.ok(v.table<=v.frame+1,label);
-    assert.ok(v.counts.every(c=>c===n+6),label);assert.deepEqual(v.clipped,[],label);
+    assert.ok(v.counts.every(c=>c===n+6),label);assert.ok(v.oneLine,label);assert.deepEqual(v.nameTitles,students.map(s=>s.name));assert.deepEqual(v.clipped,[],label);
    }
   }
-  console.log('Class Result: 42 screen/subject combinations, all marks visible, no horizontal overflow.');
+  console.log('Class Result: 42 screen/subject combinations, single row per student, all marks visible, no horizontal overflow.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
