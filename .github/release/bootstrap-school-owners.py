@@ -18,6 +18,9 @@ DENY={
 "servicecloud.firestore{match/databases/{database}/documents{match/{document=**}{allowread,write:iffalse;}}}"
 }
 def uid(project):
+    # School Two was provisioned in Firebase before this workflow. Preserve its rules-bound identity.
+    if project == 'toss-school-two':
+        return 'MGAhfMyXRTMTqNxkjYla1pEl21j1'
     return 'toss-primary-'+hashlib.sha256(('toss-owner-v1:'+project+':'+EMAIL).encode()).hexdigest()[:36]
 def compact(rule):
     return re.sub(r'\s+','',re.sub(r'//[^\n]*|/\*[\s\S]*?\*/','',rule))
