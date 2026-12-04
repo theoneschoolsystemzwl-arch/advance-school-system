@@ -5,10 +5,49 @@ let release;try{release=JSON.parse(document.getElementById('advance-installed-re
 if(release.edition!=='master')return;
 const key='toss-master-school-owner-drafts-v1';
 const developerEmail='theoneschoolsystemzwl@gmail.com';
+const versionReportUrl='https://raw.githubusercontent.com/theoneschoolsystemzwl-arch/advance-school-system/main/school-versions.json';
+function schoolVersions(){
+ const section=el('section');
+ section.dataset.schoolVersions='1';
+ section.append(el('h3',tr('School versions','سکولوں کے ورژن')));
+ const table=el('table');table.style.width='100%';
+ const header=el('tr');
+ header.append(el('th',tr('School','سکول')),el('th',tr('Live version','لائیو ورژن')));
+ table.createTHead().append(header);
+ const body=table.createTBody(),cells=new Map();
+ for(const school of release.schools||[]){
+  const row=el('tr'),cell=el('td','…');
+  const name=school.name.replace(/^TOSS-SCHOOL-([A-Z]+)$/,(_,word)=>'School '+word[0]+word.slice(1).toLowerCase());
+  row.append(el('td',name),cell);body.append(row);cells.set(school.id,cell);
+ }
+ const time=el('small'),refresh=el('button',tr('Refresh versions','ورژن تازہ کریں'));
+ refresh.type='button';section.append(table,time,refresh);
+ async function update(){
+  refresh.disabled=true;
+  try{
+   const response=await fetch(versionReportUrl+'?t='+Date.now(),{cache:'no-store',credentials:'omit'});
+   if(!response.ok)throw Error();
+   const report=await response.json(),checked=new Date(report.checkedAt);
+   if(!report.versions||!Number.isFinite(checked.getTime()))throw Error();
+   for(const [id,cell] of cells){
+    const version=report.versions[id];
+    cell.textContent=typeof version==='string'&&/^\d+(?:\.\d+)+$/.test(version)?'v'+version:tr('Unavailable','دستیاب نہیں');
+   }
+   time.textContent=tr('Last verified · ','آخری تصدیق · ')+checked.toLocaleString();
+  }catch{
+   if(!time.textContent){
+    for(const cell of cells.values())cell.textContent='—';
+   }
+   time.textContent=tr('Report unavailable. Try again.','رپورٹ دستیاب نہیں۔ دوبارہ کوشش کریں۔');
+  }finally{refresh.disabled=false}
+ }
+ refresh.onclick=update;update();return section;
+}
 function mount(){
  const host=document.getElementById('owner-settings');
  if(!host||host.querySelector('[data-toss-owner-onboarding]')||!window.owner?.()||!window.AdvancePasswordAvailable?.())return;
  const panel=el('section');panel.className='panel section';panel.dataset.tossOwnerOnboarding='1';
+ panel.append(schoolVersions());
  panel.append(el('h3',tr('School Owner Setup · School One to Seven','اسکول اونر سیٹ اپ · اسکول ون تا سیون')),el('p',tr('The permanent developer account remains separate. Prepare secondary owner invitations here. Drafts stay in this browser session; saving does not create an account.','مستقل ڈیولپر اکاؤنٹ الگ رہے گا۔ یہاں سیکنڈری اونر کی دعوت تیار کریں۔ ڈرافٹ صرف اس براؤزر سیشن میں ہے؛ اس سے اکاؤنٹ نہیں بنتا۔')));
  panel.append(el('p',tr('Permanent developer account: ','مستقل ڈیولپر اکاؤنٹ: ')+developerEmail));
  let drafts={};try{drafts=JSON.parse(sessionStorage.getItem(key)||'{}')}catch{}
