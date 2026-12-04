@@ -228,6 +228,8 @@ def prepare(artifact,school,out):
     guarded=runpy.run_path(str(HERE/'school-control-rules.py'))['apply'](rules)
     (out.parent/'expected-customer.rules').write_text(guarded)
     hosting={'site':s['site'],'public':out.name,'ignore':['**/.*','**/node_modules/**'],'headers':[{'source':'**','headers':[{'key':'Cache-Control','value':'no-cache'},{'key':'X-Robots-Tag','value':'noindex'}]}]}
+    import runpy
+    runpy.run_path(str(Path(__file__).with_name('startup-brand.py')))['secure_hosting'](hosting)
     m.write(out.parent/'firebase.json',{'hosting':hosting})
 
 def main():

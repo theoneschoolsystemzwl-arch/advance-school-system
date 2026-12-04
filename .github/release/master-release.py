@@ -96,7 +96,10 @@ def apply_master_branding(root):
 def main():
     root=Path(sys.argv[1]); live=read(sys.argv[2]); sha=os.environ['GITHUB_SHA']
     policy=read(HERE/'release-policy.json'); data=make_release(live,sha,policy,registry())
+    import runpy
+    startup = runpy.run_path(str(HERE/"startup-brand.py"))
     apply_master_branding(root)
+    startup["apply"](root)
     for feature in data.get('optionalFeatures',[]):
         module = HERE/'paid-features'/(feature+'.js')
         destination = root/'paid-features'/module.name
@@ -116,6 +119,7 @@ def main():
     # School editions may check only the registry-free version endpoint.
     hosting_config=root.parent/'firebase.json'
     config=read(hosting_config)
+    startup['secure_hosting'](config['hosting'])
     config['hosting']['headers'].append({'source':'/release-update.json','headers':[{'key':'Access-Control-Allow-Origin','value':'*'},{'key':'Cache-Control','value':'no-store'}]})
     config['hosting']['headers'].append({'source':'/school-release-history.json','headers':[{'key':'Access-Control-Allow-Origin','value':'*'},{'key':'Cache-Control','value':'no-store'}]})
     write(hosting_config,config)
