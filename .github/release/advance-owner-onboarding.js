@@ -48,7 +48,7 @@ function mount(){
  if(!host||host.querySelector('[data-toss-owner-onboarding]')||!window.owner?.()||!window.AdvancePasswordAvailable?.())return;
  const panel=el('section');panel.className='panel section';panel.dataset.tossOwnerOnboarding='1';
  panel.append(schoolVersions());
- panel.append(el('h3',tr('School Owner Setup · School One to Seven','اسکول اونر سیٹ اپ · اسکول ون تا سیون')),el('p',tr('The permanent developer account remains separate. Prepare secondary owner invitations here. Drafts stay in this browser session; saving does not create an account.','مستقل ڈیولپر اکاؤنٹ الگ رہے گا۔ یہاں سیکنڈری اونر کی دعوت تیار کریں۔ ڈرافٹ صرف اس براؤزر سیشن میں ہے؛ اس سے اکاؤنٹ نہیں بنتا۔')));
+ panel.append(el('h3',tr('School Owner Setup · School One to Seventeen','اسکول اونر سیٹ اپ · اسکول ون تا سیونٹین')),el('p',tr('The permanent developer account remains separate. Prepare secondary owner invitations here. Drafts stay in this browser session; saving does not create an account.','مستقل ڈیولپر اکاؤنٹ الگ رہے گا۔ یہاں سیکنڈری اونر کی دعوت تیار کریں۔ ڈرافٹ صرف اس براؤزر سیشن میں ہے؛ اس سے اکاؤنٹ نہیں بنتا۔')));
  panel.append(el('p',tr('Permanent developer account: ','مستقل ڈیولپر اکاؤنٹ: ')+developerEmail));
  let drafts={};try{drafts=JSON.parse(sessionStorage.getItem(key)||'{}')}catch{}
  for(const school of release.schools||[]){

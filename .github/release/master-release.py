@@ -14,23 +14,19 @@ def version(n):
 def read(p): return json.loads(Path(p).read_text())
 def write(p,d): Path(p).write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
 
-SCHOOL_WORDS=('ONE','TWO','THREE','FOUR','FIVE','SIX','SEVEN','EIGHT','NINE','TEN')
+SCHOOL_WORDS=('ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN', 'TWELVE', 'THIRTEEN', 'FOURTEEN', 'FIFTEEN', 'SIXTEEN', 'SEVENTEEN')
 def slot_name(school_id):
-    assert re.fullmatch(r'S(?:0[1-9]|10)',school_id)
+    assert re.fullmatch(r'S(?:0[1-9]|1[0-7])',school_id)
     n=int(school_id[1:])
     return f'TOSS-SCHOOL-{SCHOOL_WORDS[n-1]}'
 
 def registry():
     data=json.loads(os.environ['ADVANCE_SCHOOL_REGISTRY']) if os.environ.get('ADVANCE_SCHOOL_REGISTRY') else read(HERE/'schools.json')
     slots=data['schools']
-    enabled_ids=[f"S{i:02}" for i in range(1,8)]
-    legacy_ids=[f"S{i:02}" for i in range(1,11)]
-    assert [s['id'] for s in slots] in (enabled_ids,legacy_ids)
-    # Existing private registries may still contain the three unused placeholders.
-    # Refuse to silently remove any actual or approved project.
-    for s in slots[7:]:
-        assert s['state']=='unprovisioned' and not s.get('approved') and not s.get('projectId') and not s.get('site'), 'Cannot retire a provisioned school'
-    slots=slots[:7]
+    defaults=read(HERE/'schools.json')['schools']
+    assert len(slots) in (7,10,17)
+    assert [s['id'] for s in slots]==[s['id'] for s in defaults[:len(slots)]]
+    slots=slots+defaults[len(slots):]
     data={**data,'schools':slots}
     ids={data['master']['projectId']}; sites={data['master']['site']}
     for s in slots:

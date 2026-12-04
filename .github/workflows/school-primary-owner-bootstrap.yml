@@ -1,4 +1,4 @@
-name: Prepare six isolated permanent school owners
+name: Prepare isolated permanent school owners
 on:
   workflow_dispatch:
     inputs:
@@ -6,8 +6,13 @@ on:
         description: Successful reviewed master hosting run ID
         required: true
         type: string
+      group:
+        description: School group to initialise
+        type: choice
+        default: original
+        options: [original, second]
       confirm_empty_schools:
-        description: Confirm S02 through S07 only, with temporary Auth and Rules roles
+        description: Confirm the selected school group only, with temporary Auth and Rules roles
         required: true
         type: boolean
         default: false
@@ -72,6 +77,7 @@ jobs:
           create_credentials_file: false
       - name: Preflight every empty project, create exact owner, publish reviewed rules
         env:
+          SCHOOL_GROUP: ${{ inputs.group }}
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
           ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
           MASTER_SHA: ${{ steps.master.outputs.sha }}

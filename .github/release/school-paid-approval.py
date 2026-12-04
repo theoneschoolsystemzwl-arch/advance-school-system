@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 def read(project, token):
-    if not re.fullmatch(r'toss-school-(one|two|three|four|five|six|seven)', project):
+    if not re.fullmatch(r'toss-school-(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)', project):
         raise ValueError('Unknown project')
     url = f'https://firestore.googleapis.com/v1/projects/{project}/databases/(default)/documents/tossSubscription/paid'
     try:

@@ -48,6 +48,66 @@
       "name": "TOSS-SCHOOL-SEVEN",
       "state": "unprovisioned",
       "entitlements": []
+    },
+    {
+      "id": "S08",
+      "name": "TOSS-SCHOOL-EIGHT",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S09",
+      "name": "TOSS-SCHOOL-NINE",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S10",
+      "name": "TOSS-SCHOOL-TEN",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S11",
+      "name": "TOSS-SCHOOL-ELEVEN",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S12",
+      "name": "TOSS-SCHOOL-TWELVE",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S13",
+      "name": "TOSS-SCHOOL-THIRTEEN",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S14",
+      "name": "TOSS-SCHOOL-FOURTEEN",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S15",
+      "name": "TOSS-SCHOOL-FIFTEEN",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S16",
+      "name": "TOSS-SCHOOL-SIXTEEN",
+      "state": "unprovisioned",
+      "entitlements": []
+    },
+    {
+      "id": "S17",
+      "name": "TOSS-SCHOOL-SEVENTEEN",
+      "state": "unprovisioned",
+      "entitlements": []
     }
   ]
 }

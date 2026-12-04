@@ -2,7 +2,7 @@
   'use strict';
   const release = JSON.parse(document.querySelector('#advance-installed-release').textContent);
   if (release.edition !== 'master') return;
-  const words = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
+  const words = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen'];
   const tr = (en, ur) => document.documentElement.lang === 'ur' ? ur : en;
   const make = (tag, text) => Object.assign(document.createElement(tag), {textContent:text || ''});
   const scope = 'https://www.googleapis.com/auth/datastore';

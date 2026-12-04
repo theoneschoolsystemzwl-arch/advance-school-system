@@ -7,7 +7,7 @@ def load(name):
 m=load('master-release');c=load('customer-release')
 assert [m.version(x) for x in [1,2,11,12,13,21,22]]==['1.0','1.1','1.10','1.2.1','1.2.2','1.2.10','1.3.1']
 os.environ.pop('ADVANCE_SCHOOL_REGISTRY',None)
-reg=m.registry();assert len(reg['schools'])==7 and not any(c.eligible(s,{'requiredFeatures':[]}) for s in reg['schools'])
+reg=m.registry();assert len(reg['schools'])==17 and not any(c.eligible(s,{'requiredFeatures':[]}) for s in reg['schools'])
 policy=m.read(HERE/'release-policy.json');first=m.make_release({'version':'0'*40},'a'*40,policy,reg);assert first['softwareVersion']=='1.0'
 second=m.make_release(first,'b'*40,policy,reg);assert second['softwareVersion']=='1.1'
 assert m.make_release(second,'b'*40,policy,reg)['releaseNumber']==2
@@ -22,7 +22,7 @@ assert m.slot_name('S01')=='TOSS-SCHOOL-ONE'
 assert m.slot_name('S04')=='TOSS-SCHOOL-FOUR'
 assert m.slot_name('S10')=='TOSS-SCHOOL-TEN'
 assert [s['name'] for s in first['schools']]==[m.slot_name(s['id']) for s in reg['schools']]
-print('Version ordering, seven isolated inactive slots, and paid feature entitlement gates passed')
+print('Version ordering, seventeen isolated inactive slots, and paid feature entitlement gates passed')
 # Validate a realistic, fictional independent deployment identity; reject master reuse.
 school = dict(id='S01', name='TOSS-SCHOOL-ONE', nameUr='ٹاس سکول ون', state='pilot', approved=True,
     projectId='fictional-school-one', site='fictional-school-one', ownerUid='fictionalOwnerUid123456789', entitlements=[],
@@ -49,7 +49,11 @@ for change in ({'sharedDeployment':False},{'id':'S01'},{'id':'S08'},{'site':'tos
     try:c.validated({**shared,**change})
     except AssertionError:pass
     else:raise AssertionError('Unauthorized shared deployment identity accepted')
-print('Explicit shared deploy grant remains restricted to matching schools Two through Seven')
+for i in range(8,18):
+    sid=f'S{i:02}'
+    project=m.slot_name(sid).lower()
+    assert c.validated({**shared,'id':sid,'projectId':project,'site':project,'firebase':{**shared['firebase'],'projectId':project,'authDomain':project+'.firebaseapp.com','storageBucket':project+'.appspot.com'}})
+print('Restricted shared deployment identity validated for the new group')
 
 
 # Static branding is isolated from the school identity and release metadata.
@@ -65,27 +69,20 @@ with tempfile.TemporaryDirectory() as d:
 print('TOSS branding and developer name changed without touching the master project or school identity')
 
 # Distinct themes are generated for customer builds only, never the master.
-assert set(c.THEMES)=={f'S{i:02}' for i in range(1,11)}
-assert len({theme[1] for theme in c.THEMES.values()})==10
+assert set(c.THEMES)=={f'S{i:02}' for i in range(1,18)}
+assert len({theme[1] for theme in c.THEMES.values()})==17
 for slot,theme in c.THEMES.items():
     css=c.theme_css(slot)
     assert theme[0] in css and theme[1] in css and f'data-toss-school-theme="{slot}"' in css
     assert css.count('{')==css.count('}')
-print('Ten independent school themes validated')
+print('Seventeen independent school themes validated')
 
-# A legacy ten-slot secret is accepted only when its last three are unused.
-legacy={**reg,'schools':reg['schools']+[dict(id=f'S{i:02}',name=m.slot_name(f'S{i:02}'),state='unprovisioned',entitlements=[]) for i in range(8,11)]}
-os.environ['ADVANCE_SCHOOL_REGISTRY']=json.dumps(legacy)
-assert m.registry()==reg
-legacy['schools'][-1]['projectId']='existing-project'
-os.environ['ADVANCE_SCHOOL_REGISTRY']=json.dumps(legacy)
-try:m.registry()
-except AssertionError:pass
-else:raise AssertionError('Refusing to hide an existing project')
+for count in (7,10,17):
+    old={**reg,'schools':reg['schools'][:count]}
+    os.environ['ADVANCE_SCHOOL_REGISTRY']=json.dumps(old)
+    assert m.registry()==reg
 os.environ.pop('ADVANCE_SCHOOL_REGISTRY',None)
-print('Seven live registry slots, legacy compatibility, and safe retirement passed')
-
-
+assert m.slot_name('S17')=='TOSS-SCHOOL-SEVENTEEN'
 # Customer settings must not expose the master registry, cross-school notes or owner setup panel.
 feed=m.public_update_feed(first)
 assert set(feed)=={'schema','softwareVersion','releaseNumber','requiredFeatures'}

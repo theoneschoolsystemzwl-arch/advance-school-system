@@ -6,10 +6,12 @@ import importlib.util
 HERE = Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location('customer_release', HERE/'customer-release.py')
 c=importlib.util.module_from_spec(spec);spec.loader.exec_module(c)
-EMAIL='theoneschoolsystemzwl@gmail.com'
+GROUP=os.environ.get('SCHOOL_GROUP','original')
+assert GROUP in ('original','second')
+EMAIL='tosszwl786@gmail.com' if GROUP=='second' else 'theoneschoolsystemzwl@gmail.com'
 ACCOUNT='school-deploy@toss-school-one.iam.gserviceaccount.com'
 PROVIDER='projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main'
-SLOTS={f'S{i:02}' for i in range(2,8)}
+SLOTS={f'S{i:02}' for i in (range(8,18) if GROUP=='second' else range(2,8))}
 RULES='https://firebaserules.googleapis.com/v1/'
 AUTH='https://identitytoolkit.googleapis.com/v1/'
 HOST='https://firebasehosting.googleapis.com/v1beta1/'
@@ -75,8 +77,22 @@ def main():
     assert release['edition']=='master' and release['version']==os.environ['MASTER_SHA']
     registry=c.m.registry()
     assert registry['schools'][0]['id']=='S01' and registry['schools'][0].get('approved') is True
-    targets=json.loads((HERE/'school-bootstrap-targets.json').read_text())
-    assert {x['id'] for x in targets}==SLOTS and len(targets)==6
+    if GROUP=='second':
+        targets=[]
+        for sid in sorted(SLOTS):
+            name=c.m.slot_name(sid)
+            project=name.lower()
+            base='https://firebase.googleapis.com/v1beta1/projects/'+project
+            apps=req(base+'/webApps')
+            assert not apps.get('nextPageToken') and len(apps.get('apps',[]))==1, 'Expected one registered web app'
+            app=apps['apps'][0]
+            config=req(base+'/webApps/'+app['appId']+'/config')
+            assert config['projectId']==project and config['appId']==app['appId']
+            keys=('apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId')
+            targets.append(dict(id=sid,name=name,projectId=project,site=project,firebase={k:config[k] for k in keys}))
+    else:
+        targets=json.loads((HERE/'school-bootstrap-targets.json').read_text())
+    assert {x['id'] for x in targets}==SLOTS and len(targets)==len(SLOTS)
     original=(reviewed/'hosting-public-reviewed.rules').read_text()
     assert c.UID in original
     prepared=[]
@@ -120,5 +136,5 @@ def main():
         registry['schools']=[row if s['id']==row['id'] else s for s in registry['schools']]
     # All six verified before preparing the replacement private registry. No password or token is stored.
     output.write_text(json.dumps(registry,indent=2,ensure_ascii=False)+'\n')
-    print('Six isolated primary owners and rules verified; private registry ready.')
+    print('Selected isolated primary owners and rules verified; private registry ready.')
 if __name__=='__main__': main()

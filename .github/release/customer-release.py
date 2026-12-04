@@ -93,6 +93,8 @@ THEMES={
   ]
 }
 
+THEMES.update({'S11': ['Eleven', '#543051', '#543051', '#FAF4D7', '#FAFAF5', '#CDAE69'], 'S12': ['Twelve', '#304655', '#304655', '#FAF4D7', '#FAFAF5', '#CDAE69'], 'S13': ['Thirteen', '#37502D', '#37502D', '#FAF4D7', '#FAFAF5', '#CDAE69'], 'S14': ['Fourteen', '#62391C', '#62391C', '#FAF4D7', '#FAFAF5', '#CDAE69'], 'S15': ['Fifteen', '#32346A', '#32346A', '#FAF4D7', '#FAFAF5', '#CDAE69'], 'S16': ['Sixteen', '#234746', '#234746', '#FAF4D7', '#FAFAF5', '#CDAE69'], 'S17': ['Seventeen', '#522B38', '#522B38', '#FAF4D7', '#FAFAF5', '#CDAE69']})
+
 def theme_css(school_id):
     name,deep,bright,light,paper,edge=THEMES[school_id]
     root='html[data-toss-school-theme="'+school_id+'"]'
@@ -140,7 +142,7 @@ def validated(s):
     assert re.fullmatch(r'projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+',s['identityProvider'])
     if s.get('sharedDeployment') is True:
         # Only the approved existing TOSS deployment identity may span these isolated projects.
-        assert s['id'] in ('S02','S03','S04','S05','S06','S07')
+        assert s['id'] in {f'S{i:02}' for i in range(2,18)}
         assert s['projectId']==s['site']==m.slot_name(s['id']).lower()
         assert s['serviceAccount']=='school-deploy@toss-school-one.iam.gserviceaccount.com'
         assert s['identityProvider']=='projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main'

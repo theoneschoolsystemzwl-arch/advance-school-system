@@ -4,7 +4,7 @@ from pathlib import Path
 
 def run():
     project=os.environ['PROJECT']
-    if not re.fullmatch(r'toss-school-(one|two|three|four|five|six|seven)',project):
+    if not re.fullmatch(r'toss-school-(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)',project):
         raise ValueError('Unknown target')
     root='https://firebaserules.googleapis.com/v1/'
     def call(path, body=None, method=None):
