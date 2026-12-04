@@ -36,6 +36,21 @@ for changed in ({'ownerUid':c.UID},{'serviceAccount':'school-deploy@'+c.MASTER+'
     except AssertionError:pass
     else:raise AssertionError('Cross-project identity accepted')
 print('Independent customer deployment identity accepted; master identity reuse rejected')
+# The shared account is accepted only for the exact designated schools, with an explicit grant.
+shared={**school,'id':'S02','projectId':'toss-school-two','site':'toss-school-two',
+    'sharedDeployment':True,'serviceAccount':'school-deploy@toss-school-one.iam.gserviceaccount.com',
+    'identityProvider':'projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main',
+    'firebase':{**school['firebase'],'projectId':'toss-school-two',
+        'authDomain':'toss-school-two.firebaseapp.com','storageBucket':'toss-school-two.firebasestorage.app'}}
+assert c.validated(shared)==shared
+for change in ({'sharedDeployment':False},{'id':'S01'},{'id':'S08'},{'site':'toss-school-three'},
+               {'identityProvider':school['identityProvider']},{'serviceAccount':school['serviceAccount']},
+               {'ownerUid':c.UID}):
+    try:c.validated({**shared,**change})
+    except AssertionError:pass
+    else:raise AssertionError('Unauthorized shared deployment identity accepted')
+print('Explicit shared deploy grant remains restricted to matching schools Two through Seven')
+
 
 # Static branding is isolated from the school identity and release metadata.
 with tempfile.TemporaryDirectory() as d:
