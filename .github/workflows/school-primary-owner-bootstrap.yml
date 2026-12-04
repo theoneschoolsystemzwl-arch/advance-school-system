@@ -1,0 +1,87 @@
+name: Prepare six isolated permanent school owners
+on:
+  workflow_dispatch:
+    inputs:
+      master_run_id:
+        description: Successful reviewed master hosting run ID
+        required: true
+        type: string
+      confirm_empty_schools:
+        description: Confirm S02 through S07 only, with temporary Auth and Rules roles
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: advance-customer-updates
+  cancel-in-progress: false
+jobs:
+  bootstrap:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_empty_schools == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate successful reviewed master run
+        id: master
+        env:
+          RUN_ID: ${{ inputs.master_run_id }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > master-run.json
+          python3 - <<'PY'
+          import json,os,re
+          d=json.load(open('master-run.json'))
+          assert d['id']==int(os.environ['RUN_ID']) and d['conclusion']=='success' and d['head_branch']=='main'
+          assert d['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY']
+          assert d['path'].split('@')[0]=='.github/workflows/advance-production-hosting.yml'
+          assert re.fullmatch('[0-9a-f]{40}',d['head_sha'])
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('sha='+d['head_sha']+'\n')
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: advance-reviewed-master
+          path: reviewed
+          run-id: ${{ inputs.master_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Refuse stale or unreviewed master release
+        env:
+          MASTER_SHA: ${{ steps.master.outputs.sha }}
+        run: |
+          curl -fsSL "https://advance-school-system-zwl-2026.web.app/release-version.json?t=$GITHUB_RUN_ID" -o current-master.json
+          python3 - <<'PY'
+          import json,os
+          a=json.load(open('reviewed/hosting-public/release-version.json'))
+          b=json.load(open('current-master.json'))
+          assert a==b and a['edition']=='master' and a['version']==os.environ['MASTER_SHA']
+          assert not a['requiredFeatures'],'Paid feature entitlements must be approved individually'
+          PY
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+          create_credentials_file: false
+      - name: Preflight every empty project, create exact owner, publish reviewed rules
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
+          MASTER_SHA: ${{ steps.master.outputs.sha }}
+        run: |
+          umask 077
+          python3 .github/release/bootstrap-school-owners.py reviewed prepared-registry.json
+      - name: Save verified registry for operator only
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-private-school-registry
+          path: prepared-registry.json
+          if-no-files-found: error
+          retention-days: 1
