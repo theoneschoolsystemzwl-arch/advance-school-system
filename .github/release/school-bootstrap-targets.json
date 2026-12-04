@@ -1,0 +1,86 @@
+[
+  {
+    "id": "S02",
+    "name": "TOSS-SCHOOL-TWO",
+    "projectId": "toss-school-two",
+    "site": "toss-school-two",
+    "firebase": {
+      "apiKey": "AIzaSyC4ZqoJcGxE3Nz73zPy3SjOUWhOaDTEGpQ",
+      "authDomain": "toss-school-two.firebaseapp.com",
+      "projectId": "toss-school-two",
+      "storageBucket": "toss-school-two.firebasestorage.app",
+      "messagingSenderId": "377404364077",
+      "appId": "1:377404364077:web:6dfd5c4f33c766e48e6fa4"
+    }
+  },
+  {
+    "id": "S03",
+    "name": "TOSS-SCHOOL-THREE",
+    "projectId": "toss-school-three",
+    "site": "toss-school-three",
+    "firebase": {
+      "apiKey": "AIzaSyD1XkzOO9yC3RRYpk9rlhGdUbxjJnhKxnY",
+      "authDomain": "toss-school-three.firebaseapp.com",
+      "projectId": "toss-school-three",
+      "storageBucket": "toss-school-three.firebasestorage.app",
+      "messagingSenderId": "456392479999",
+      "appId": "1:456392479999:web:19a019edc0561a3d7d68ca"
+    }
+  },
+  {
+    "id": "S04",
+    "name": "TOSS-SCHOOL-FOUR",
+    "projectId": "toss-school-four",
+    "site": "toss-school-four",
+    "firebase": {
+      "apiKey": "AIzaSyD8TILtjmKqBCHV-kDISWdKHqgiAqQjucI",
+      "authDomain": "toss-school-four.firebaseapp.com",
+      "projectId": "toss-school-four",
+      "storageBucket": "toss-school-four.firebasestorage.app",
+      "messagingSenderId": "1008602959342",
+      "appId": "1:1008602959342:web:eb0ef9e36d8d1d15e052ff"
+    }
+  },
+  {
+    "id": "S05",
+    "name": "TOSS-SCHOOL-FIVE",
+    "projectId": "toss-school-five",
+    "site": "toss-school-five",
+    "firebase": {
+      "apiKey": "AIzaSyBpwooNQhFivmeYSqa9Y_U2gdePmwm-KwQ",
+      "authDomain": "toss-school-five.firebaseapp.com",
+      "projectId": "toss-school-five",
+      "storageBucket": "toss-school-five.firebasestorage.app",
+      "messagingSenderId": "1045908019122",
+      "appId": "1:1045908019122:web:c0e11720dbbb545b2a36ab"
+    }
+  },
+  {
+    "id": "S06",
+    "name": "TOSS-SCHOOL-SIX",
+    "projectId": "toss-school-six",
+    "site": "toss-school-six",
+    "firebase": {
+      "apiKey": "AIzaSyDZUasBYF4yH-II88dRSzg_Fnj_SqQRcsU",
+      "authDomain": "toss-school-six.firebaseapp.com",
+      "projectId": "toss-school-six",
+      "storageBucket": "toss-school-six.firebasestorage.app",
+      "messagingSenderId": "244532203384",
+      "appId": "1:244532203384:web:2c052be97b9f46107e028d"
+    }
+  },
+  {
+    "id": "S07",
+    "name": "TOSS-SCHOOL-SEVEN",
+    "projectId": "toss-school-seven",
+    "site": "toss-school-seven",
+    "firebase": {
+      "apiKey": "AIzaSyDdU_a65lzZQouXQkZKJ-u0X-vaD3OldTg",
+      "authDomain": "toss-school-seven.firebaseapp.com",
+      "projectId": "toss-school-seven",
+      "storageBucket": "toss-school-seven.firebasestorage.app",
+      "messagingSenderId": "1000210090294",
+      "appId": "1:1000210090294:web:a248be2de8337accd0cb97"
+    }
+  }
+]
