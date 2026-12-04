@@ -127,15 +127,23 @@ function examStudentTiles(x,ctx,index){
 function examReportModel(x,ctx,j){
  const st=ctx.students[j],e=x.familyEnrollments?.[st.id]||{},r=registry.students?.[st.id]||{},account=e.account||e.profile?.account||r.account;
  const parent=x.familyAccounts?.[account]?.profile||registry.parents?.[account]||{};
- const marks=ctx.students.map(k=>ctx.terms.map((_,t)=>{
+ const includedTerms=ctx.terms.slice(0,advanceExamTerm+1);
+ const marks=ctx.students.map(k=>includedTerms.map((_,t)=>{
   const data=new Map((x.yearResults?.[k.id]?.[t]||[]).map(v=>[String(v.subject),v]));
   return advanceExamStats(ctx.subjects.map(s=>data.get(s.id)?.obtained??''),ctx.subjects.map(s=>Number(data.get(s.id)?.maximum||s.maximum)));
  }));
  const cumulative=marks.map(ts=>ts.reduce((a,b)=>({total:a.total+b.total,obtained:a.obtained+b.obtained,complete:a.complete&&b.complete}),{total:0,obtained:0,complete:true}));
  const row=(name,s,rank)=>[name,s.total,s.complete?s.obtained:'—',s.complete&&s.total?(100*s.obtained/s.total).toFixed(2)+'%':'—',s.complete&&s.total?advanceExamGrade(100*s.obtained/s.total):'—',rank??'—'];
- const terms=ctx.terms.map((_,t)=>row(advanceExamLabels[t],marks[j][t],advanceExamRanks(marks.map(m=>m[t]))[j]));
- terms.push(row('Combined Result',cumulative[j],advanceExamRanks(cumulative)[j]));
- const sections=[{title:'Examination Results',head:['Term','Total','Obtained','%','Grade','Position'],rows:terms},{title:'Subject-wise Marks',head:['Subject',...ctx.terms.map((_,t)=>'T'+(t+1))],rows:ctx.subjects.map(s=>[s.name,...ctx.terms.map((_,t)=>{const v=(x.yearResults?.[st.id]?.[t]||[]).find(r=>String(r.subject)===s.id);return v?v.obtained+' / '+v.maximum:'—'})])}];
+ const terms=includedTerms.map((_,t)=>row(advanceExamLabels[t],marks[j][t],advanceExamRanks(marks.map(m=>m[t]))[j]));
+ terms.push(row('Overall Result',cumulative[j],advanceExamRanks(cumulative)[j]));
+ const subjectRows=ctx.subjects.map(s=>{
+  const entries=includedTerms.map((_,t)=>(x.yearResults?.[st.id]?.[t]||[]).find(r=>String(r.subject)===s.id));
+  const max=entries.map(v=>Number(v?.maximum||s.maximum));
+  const q=advanceExamStats(entries.map(v=>v?.obtained??''),max);
+  return [s.name,...entries.map((v,i)=>v?.obtained!==undefined&&v.obtained!==null&&v.obtained!==''?v.obtained+' / '+max[i]:'— / '+max[i]),(q.complete?q.obtained:'—')+' / '+q.total];
+ });
+ subjectRows.push(['Total',...marks[j].map(q=>(q.complete?q.obtained:'—')+' / '+q.total),(cumulative[j].complete?cumulative[j].obtained:'—')+' / '+cumulative[j].total]);
+ const sections=[{title:'Examination Results',head:['Term','Total','Obtained','%','Grade','Position'],rows:terms},{title:'Subject-wise Marks',head:['Subject',...includedTerms.map((_,t)=>'T'+(t+1)),'Total'],rows:subjectRows}];
  const t=ctx.terms[advanceExamTerm],fridays=Object.entries(x.fridayExamResults||{}).filter(([date,m])=>date>=t.start&&date<=t.end&&Array.isArray(m[st.id])).sort(([a],[b])=>a.localeCompare(b));
  sections.push({title:'Friday Test · '+advanceExamLabels[advanceExamTerm],head:['Date','Total','Obtained','%','Grade'],rows:fridays.length?fridays.map(([d,m])=>{const data=new Map(m[st.id].map(v=>[String(v.subject),v])),q=advanceExamStats(ctx.subjects.map(s=>data.get(s.id)?.obtained??''),ctx.subjects.map(s=>Number(data.get(s.id)?.maximum||s.maximum)));return row(d,q,null).slice(0,5)}):[['No saved test records','—','—','—','—']]});
  if(typeof owner==='function'&&owner()&&typeof taStatus==='function'){
@@ -152,7 +160,7 @@ function examReportModel(x,ctx,j){
  }
  return {school:typeof S!=='undefined'?S.school?.name||'The One School System':'The One School System',session:x.name||x.start?.slice(0,4)||'',term:advanceExamLabels[advanceExamTerm],className:ctx.c.name,name:st.name,roll:st.roll??'—',photo:e.profile?.photo||r.photo||'',father:parent.father?.name||parent.name||'',sections};
 }
-const examPaperCSS='.exam-paper{background:#fffdf8;color:#202020;border:2px solid #c8a35a;border-radius:7px;padding:10px;font:12px Arial,sans-serif;box-sizing:border-box}.exam-paper *{box-sizing:border-box}.exam-letterhead{background:#15202b;color:#ffe0a0;border-bottom:3px solid #c8a35a;padding:12px;text-align:center}.exam-letterhead strong{display:block;font: bold 18px Georgia,serif}.exam-letterhead small{color:#ffe0a0}.exam-paper h2{text-align:center;color:#6e521e;font-size:15px;margin:9px 0}.exam-paper-profile{display:flex;align-items:center;gap:9px;border:1px solid #d7bd8b;padding:7px;background:#faf2e2}.exam-paper-profile img{width:54px;height:60px;object-fit:cover;border:1px solid #a78342;border-radius:4px}.exam-paper h3{color:#77561e;font-size:12px;margin:12px 0 4px;border-bottom:1px solid #bca064;padding-bottom:3px}.exam-paper table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center;font-size:10px}.exam-paper th{background:#29333b;color:#fff;padding:5px 2px}.exam-paper td{padding:5px 2px;border-bottom:1px solid #e2d8c3;overflow-wrap:anywhere;color:#202020}.exam-paper tr:nth-child(even) td{background:#f6f0e5}.exam-paper th:first-child,.exam-paper td:first-child{text-align:left;width:27%}.exam-paper footer{border-top:1px solid #c8a35a;margin-top:18px;padding-top:8px;display:flex;justify-content:space-between;color:#6e521e}';
+const examPaperCSS='.exam-paper{background:#fffdf8;color:#202020;border:2px solid #c8a35a;border-radius:7px;padding:10px;font:12px Arial,sans-serif;box-sizing:border-box}.exam-paper *{box-sizing:border-box}.exam-letterhead{background:#15202b;color:#ffe0a0;border-bottom:3px solid #c8a35a;padding:12px;text-align:center}.exam-letterhead strong{display:block;font: bold 18px Georgia,serif}.exam-letterhead small{color:#ffe0a0}.exam-paper h2{text-align:center;color:#6e521e;font-size:15px;margin:9px 0}.exam-paper-profile{display:flex;align-items:center;gap:9px;border:1px solid #d7bd8b;padding:7px;background:#faf2e2}.exam-paper-profile img{width:1in;height:1.5in;object-fit:cover;border:1px solid #a78342;border-radius:4px}.exam-paper h3{color:#77561e;font-size:12px;margin:12px 0 4px;border-bottom:1px solid #bca064;padding-bottom:3px}.exam-paper table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center;font-size:10px}.exam-paper th{background:#29333b;color:#fff;padding:5px 2px}.exam-paper td{padding:5px 2px;border-bottom:1px solid #e2d8c3;overflow-wrap:anywhere;color:#202020}.exam-paper tr:nth-child(even) td{background:#f6f0e5}.exam-paper th:first-child,.exam-paper td:first-child{text-align:left;width:27%}.exam-paper footer{border-top:1px solid #c8a35a;margin-top:18px;padding-top:8px;display:flex;justify-content:space-between;color:#6e521e}';
 function examPaper(m){return '<article class="exam-paper"><div class="exam-letterhead"><strong>'+esc(m.school)+'</strong><small>ACADEMIC SESSION '+esc(m.session)+'</small></div><h2>STUDENT RESULT CARD</h2><div class="exam-paper-profile">'+(m.photo?'<img src="'+esc(m.photo)+'" alt="">':'')+'<div><b>'+esc(m.name)+'</b><br>Roll '+esc(m.roll)+' · '+esc(m.className)+'<br>Father Name: '+esc(m.father||'—')+' · '+esc(m.term)+'</div></div>'+m.sections.map((s,i)=>'<h3>'+String(i+1).padStart(2,'0')+' · '+esc(s.title)+'</h3><table><thead><tr>'+s.head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+s.rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>').join('')+'<footer><span>Class Teacher __________________</span><span>Principal __________________</span></footer></article>'}
 // The picture view, print and PDF use the same A4 page renderer.
 let examPictureSequence=0;
@@ -168,7 +176,7 @@ function examPictureView(m){
    if(host.isConnected&&id===examPictureSequence)host.innerHTML=examPaper(m);
   }
  });
- return '<div class="exam-picture-toolbar"><button type="button" data-exam-picture-zoom aria-pressed="false">Zoom +</button><small>A4 · 3 × 4 in photo</small></div><div class="exam-picture-view" data-exam-picture-id="'+id+'" aria-label="A4 Result Card picture view"><div class="exam-picture-loading">Preparing A4 Result Card…</div></div>';
+ return '<div class="exam-picture-toolbar"><button type="button" data-exam-picture-zoom aria-pressed="false">Zoom +</button><small>A4 · 1 × 1.5 in photo</small></div><div class="exam-picture-view" data-exam-picture-id="'+id+'" aria-label="A4 Result Card picture view"><div class="exam-picture-loading">Preparing A4 Result Card…</div></div>';
 }
 function examPictureImages(pages,m){
  return pages.map((c,i)=>'<img class="exam-a4-picture" width="'+c.width+'" height="'+c.height+'" alt="'+esc('Result Card · '+m.name+' · A4 page '+(i+1)+' of '+pages.length)+'" src="'+c.toDataURL('image/jpeg',.95)+'">').join('');
@@ -184,9 +192,9 @@ function examReportSelect(x,ctx,j){
  render();const next=document.querySelector('[data-exam-report-search]');if(next&&input===document.activeElement){next.value=value;next.focus()}
 }
 async function examRenderPages(m){
- // A4 portrait, 150 dpi: a 450 × 600 px student photo prints at 3 × 4 inches.
+ // A4 portrait, 150 dpi: 150 × 225 pixels prints at 1 × 1.5 inches.
  const W=1240,H=1754,margin=42,available=W-2*margin,footerY=1680,gap=18;
- const photoW=450,photoH=600,photoX=W-margin-photoW,photoY=194;
+ const photoW=150,photoH=225,photoX=W-margin-photoW,photoY=194;
  const leftW=photoX-gap-margin,top=photoY+106,lowerTop=photoY+photoH+13;
  const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
  const g=canvas.getContext('2d');
@@ -200,13 +208,13 @@ async function examRenderPages(m){
  text('Student Name: '+m.name,margin+10,photoY+26,28,'#26333b','left',true,leftW-20);
  text('Roll No. '+m.roll+'  ·  Class: '+m.className+'  ·  '+m.term,margin+10,photoY+56,24,'#26333b','left',false,leftW-20);
  text('Father Name: '+(m.father||'—'),margin+10,photoY+83,26,'#26333b','left',true,leftW-20);
- // Portrait frame is physically 3 × 4 inches; only the student photo is loaded.
+ // Portrait frame is physically 1 × 1.5 inches; only the student photo is loaded.
  g.fillStyle='#f1e8d6';g.fillRect(photoX,photoY,photoW,photoH);
  let photoDrawn=false;
  if(m.photo){try{
   const img=new Image();if(!/^(data:|blob:)/i.test(m.photo))img.crossOrigin='anonymous';img.src=m.photo;await img.decode();
   const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
-  if(iw&&ih){const sw=Math.min(iw,ih*3/4),sh=sw*4/3;g.drawImage(img,(iw-sw)/2,(ih-sh)/2,sw,sh,photoX,photoY,photoW,photoH);photoDrawn=true}
+  if(iw&&ih){const aspect=photoW/photoH,sw=Math.min(iw,ih*aspect),sh=sw/aspect;g.drawImage(img,(iw-sw)/2,(ih-sh)/2,sw,sh,photoX,photoY,photoW,photoH);photoDrawn=true}
  }catch{}}
  if(!photoDrawn)text('Student Photo',photoX+photoW/2,photoY+photoH/2,32,'#826841','center',true,photoW-20);
  g.strokeStyle='#c8a35a';g.lineWidth=4;g.strokeRect(photoX,photoY,photoW,photoH);
@@ -215,7 +223,7 @@ async function examRenderPages(m){
   let full=[],lanes=[[],[]];
   // A subject table with many term columns remains full width whenever below the portrait.
   for(const section of sections){
-   if(section.title==='Subject-wise Marks'){full.push(section);continue}
+   if(section.title==='Subject-wise Marks'||section.title==='Examination Results'){full.push(section);continue}
    const chunks=section.title.startsWith('Friday Test')&&section.rows.length>22
     ?[{...section,rows:section.rows.slice(0,Math.ceil(section.rows.length/2))},{...section,title:section.title+' (continued)',rows:section.rows.slice(Math.ceil(section.rows.length/2))}]:[section];
    for(const q of chunks)lanes[stackUnits(lanes[0])<=stackUnits(lanes[1])?0:1].push(q);
@@ -227,9 +235,9 @@ async function examRenderPages(m){
  // No individual rows are discarded, even if a class has many tests.
  const above=photoY+photoH-top-4,below=footerY-lowerTop-10;
  let plan=null;
- for(let k=1;k<=m.sections.length;k++){
+ for(let k=0;k<=m.sections.length;k++){
   const upper=m.sections.slice(0,k),tail=tailLayout(m.sections.slice(k));
-  const upStep=Math.min(44,above/(stackUnits(upper)||1)),downStep=Math.min(44,below/(tail.count||1));
+  const upStep=upper.length?Math.min(44,above/stackUnits(upper)):44,downStep=Math.min(44,below/(tail.count||1));
   const score=Math.min(upStep,downStep)+(upStep+downStep)*.04;
   if(!plan||score>plan.score)plan={upper,tail,upStep,downStep,score};
  }
@@ -491,7 +499,7 @@ html body #root .advance-exam .exam-a4-picture{display:block!important;width:100
 .exam-picture-loading{aspect-ratio:210/297;display:grid;place-items:center;background:#fffdf8;color:#5a4525;border:1px solid #c8a35a;border-radius:2px;text-align:center}
 html body #root .advance-exam .exam-paper :is(td,h2,h3,footer,.exam-paper-profile){color:#202020!important}
 html body #root .advance-exam .exam-paper th{color:white!important;background:#29333b!important}
-.exam-paper{background:#fffdf8;color:#202020;border:2px solid #c8a35a;border-radius:7px;padding:10px;font:12px Arial,sans-serif;box-sizing:border-box}.exam-paper *{box-sizing:border-box}.exam-letterhead{background:#15202b;color:#ffe0a0;border-bottom:3px solid #c8a35a;padding:12px;text-align:center}.exam-letterhead strong{display:block;font: bold 18px Georgia,serif}.exam-letterhead small{color:#ffe0a0}.exam-paper h2{text-align:center;color:#6e521e;font-size:15px;margin:9px 0}.exam-paper-profile{display:flex;align-items:center;gap:9px;border:1px solid #d7bd8b;padding:7px;background:#faf2e2}.exam-paper-profile img{width:54px;height:60px;object-fit:cover;border:1px solid #a78342;border-radius:4px}.exam-paper h3{color:#77561e;font-size:12px;margin:12px 0 4px;border-bottom:1px solid #bca064;padding-bottom:3px}.exam-paper table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center;font-size:10px}.exam-paper th{background:#29333b;color:#fff;padding:5px 2px}.exam-paper td{padding:5px 2px;border-bottom:1px solid #e2d8c3;overflow-wrap:anywhere;color:#202020}.exam-paper tr:nth-child(even) td{background:#f6f0e5}.exam-paper th:first-child,.exam-paper td:first-child{text-align:left;width:27%}.exam-paper footer{border-top:1px solid #c8a35a;margin-top:18px;padding-top:8px;display:flex;justify-content:space-between;color:#6e521e}
+.exam-paper{background:#fffdf8;color:#202020;border:2px solid #c8a35a;border-radius:7px;padding:10px;font:12px Arial,sans-serif;box-sizing:border-box}.exam-paper *{box-sizing:border-box}.exam-letterhead{background:#15202b;color:#ffe0a0;border-bottom:3px solid #c8a35a;padding:12px;text-align:center}.exam-letterhead strong{display:block;font: bold 18px Georgia,serif}.exam-letterhead small{color:#ffe0a0}.exam-paper h2{text-align:center;color:#6e521e;font-size:15px;margin:9px 0}.exam-paper-profile{display:flex;align-items:center;gap:9px;border:1px solid #d7bd8b;padding:7px;background:#faf2e2}.exam-paper-profile img{width:1in;height:1.5in;object-fit:cover;border:1px solid #a78342;border-radius:4px}.exam-paper h3{color:#77561e;font-size:12px;margin:12px 0 4px;border-bottom:1px solid #bca064;padding-bottom:3px}.exam-paper table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center;font-size:10px}.exam-paper th{background:#29333b;color:#fff;padding:5px 2px}.exam-paper td{padding:5px 2px;border-bottom:1px solid #e2d8c3;overflow-wrap:anywhere;color:#202020}.exam-paper tr:nth-child(even) td{background:#f6f0e5}.exam-paper th:first-child,.exam-paper td:first-child{text-align:left;width:27%}.exam-paper footer{border-top:1px solid #c8a35a;margin-top:18px;padding-top:8px;display:flex;justify-content:space-between;color:#6e521e}
 ''')
 PY
 node --check app.js
@@ -577,8 +585,28 @@ const c=vm.createContext({window:{},registry:{students:{},parents:{}},document:{
 vm.runInContext(src.slice(a,b),c);
 vm.runInContext("advanceExamMode='report'",c);
 const html=c.window.AdvanceExamPage();
-assert.match(html,/A4 Result Card picture view/);assert.match(html,/Download PDF/);const model=vm.runInContext('examReportModel(current(),advanceExamContext(current()),0)',c);assert.equal(model.sections[0].rows[0][3],'90.00%');assert.equal(model.sections[0].rows[3][2],135);assert.match(model.sections[2].title,/Friday Test/);
+assert.match(html,/A4 Result Card picture view/);assert.match(html,/Download PDF/);const model=vm.runInContext('examReportModel(current(),advanceExamContext(current()),0)',c);assert.equal(model.sections[0].rows[0][3],'90.00%');assert.equal(model.sections[0].rows[1][2],45);assert.match(model.sections[2].title,/Friday Test/);
 assert.ok(html.indexOf('exam-term-grid')<html.indexOf('exam-class-grid'));
+fixture.terms.push({start:'2027-01-01',end:'2027-03-31'});
+fixture.yearResults.A[3]=[{subject:'s',obtained:0,maximum:50}];
+for(const [i,expected] of [45,85,135,135].entries()){
+ vm.runInContext('advanceExamTerm='+i,c);
+ const report=vm.runInContext('examReportModel(current(),advanceExamContext(current()),0)',c);
+ assert.equal(report.sections[0].rows.length,i+2);
+ assert.equal(report.sections[0].rows.at(-1)[0],'Overall Result');
+ assert.equal(report.sections[0].rows.at(-1)[1],(i+1)*50);
+ assert.equal(report.sections[0].rows.at(-1)[2],expected);
+ assert.equal(report.sections[0].rows.at(-1)[3],(expected/((i+1)*50)*100).toFixed(2)+'%');
+ assert.equal(report.sections[0].rows.at(-1)[5],1);
+ assert.deepEqual(Array.from(report.sections[1].head),['Subject',...Array.from({length:i+1},(_,t)=>'T'+(t+1)),'Total']);
+ assert.equal(report.sections[1].rows[0].at(-1),expected+' / '+(i+1)*50);
+ assert.equal(report.sections[1].rows.at(-1).at(-1),expected+' / '+(i+1)*50);
+ assert.equal(report.sections[1].rows[0].length,report.sections[1].head.length);
+}
+assert.equal(vm.runInContext('examReportModel(current(),advanceExamContext(current()),0).sections[1].rows[0][4]',c),'0 / 50');
+const incomplete=vm.runInContext('examReportModel(current(),advanceExamContext(current()),1)',c);
+assert.equal(incomplete.sections[0].rows.at(-1)[3],'—');
+assert.equal(incomplete.sections[1].rows[0].at(-1),'— / 200');
 JS
 
 node <<'JS'
@@ -597,7 +625,7 @@ vm.runInContext(src.slice(a,b),c);
  {title:'Shared Family Ledger',head:['Month','Previous','Total','Paid','Balance'],rows:[['December',10,20,10,10]]}
  ]};
 const pages=await c.examRenderPages(m);assert.equal(pages.length,1);assert.ok(pages.every(p=>p.width===1240&&p.height===1754));const pictures=c.examPictureImages(pages,m);assert.equal((pictures.match(/class="exam-a4-picture"/g)||[]).length,1);
-assert.ok(rects.some(([, ,w,h])=>w===450&&h===600));assert.ok(drawn.some(([v])=>v==='Father Name: Test father'));for(let i=0;i<52;i++)assert.ok(drawn.some(([v])=>v==='Friday '+i));for(let i=0;i<12;i++)assert.ok(drawn.some(([v])=>v==='Subject '+i));for(let i=0;i<7;i++)assert.ok(drawn.some(([v])=>v==='Fee '+i));assert.ok(drawn.every(([,y])=>y>=0&&y<1754));
+assert.ok(rects.some(([, ,w,h])=>w===150&&h===225));assert.ok(drawn.some(([v])=>v==='Father Name: Test father'));for(let i=0;i<52;i++)assert.ok(drawn.some(([v])=>v==='Friday '+i));for(let i=0;i<12;i++)assert.ok(drawn.some(([v])=>v==='Subject '+i));for(let i=0;i<7;i++)assert.ok(drawn.some(([v])=>v==='Fee '+i));assert.ok(drawn.every(([,y])=>y>=0&&y<1754));
 drawn.length=0;const normal={...m,sections:m.sections.map((s,i)=>({...s,rows:s.rows.slice(0,[4,8,8,1,7,1][i])}))};await c.examRenderPages(normal);assert.ok(drawn.some(([v,,f])=>v==='Subject 0'&&Number(f.match(/([\d.]+)px/)[1])>21));
 const pdf=await c.examPdf(m);assert.equal(pdf.type,'application/pdf');const data=await pdf.text();assert.match(data,/MediaBox \[0 0 595.28 841.89\]/);assert.match(data,/\/Count 1\b/);})().catch(e=>{console.error(e);process.exitCode=1});
 JS
