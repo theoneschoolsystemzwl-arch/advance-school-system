@@ -168,7 +168,7 @@ function examPictureView(m){
    if(host.isConnected&&id===examPictureSequence)host.innerHTML=examPaper(m);
   }
  });
- return '<div class="exam-picture-view" data-exam-picture-id="'+id+'" aria-label="A4 Result Card picture view"><div class="exam-picture-loading">Preparing A4 Result Card…</div></div>';
+ return '<div class="exam-picture-toolbar"><button type="button" data-exam-picture-zoom aria-pressed="false">Zoom +</button><small>A4 · 3 × 4 in photo</small></div><div class="exam-picture-view" data-exam-picture-id="'+id+'" aria-label="A4 Result Card picture view"><div class="exam-picture-loading">Preparing A4 Result Card…</div></div>';
 }
 function examPictureImages(pages,m){
  return pages.map((c,i)=>'<img class="exam-a4-picture" width="'+c.width+'" height="'+c.height+'" alt="'+esc('Result Card · '+m.name+' · A4 page '+(i+1)+' of '+pages.length)+'" src="'+c.toDataURL('image/jpeg',.95)+'">').join('');
@@ -184,54 +184,75 @@ function examReportSelect(x,ctx,j){
  render();const next=document.querySelector('[data-exam-report-search]');if(next&&input===document.activeElement){next.value=value;next.focus()}
 }
 async function examRenderPages(m){
- // Every report is one physical A4 portrait sheet. The row size adapts to
- // the full saved data set, without truncating Friday tests or other entries.
- const W=1240,H=1754,margin=50,available=W-2*margin,footerY=1658,top=308,gap=18;
+ // A4 portrait, 150 dpi: a 450 × 600 px student photo prints at 3 × 4 inches.
+ const W=1240,H=1754,margin=42,available=W-2*margin,footerY=1680,gap=18;
+ const photoW=450,photoH=600,photoX=W-margin-photoW,photoY=194;
+ const leftW=photoX-gap-margin,top=photoY+106,lowerTop=photoY+photoH+13;
  const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
  const g=canvas.getContext('2d');
- function text(s,x,yy,size=25,color='#26333b',align='left',bold=false,max=available){
+ function text(s,x,yy,size=28,color='#26333b',align='left',bold=false,max=available){
   g.font=(bold?'bold ':'')+size+'px Arial';g.fillStyle=color;g.textAlign=align;g.fillText(String(s??''),x,yy,max);
  }
- g.fillStyle='#fffdf8';g.fillRect(0,0,W,H);g.strokeStyle='#c8a35a';g.lineWidth=3;g.strokeRect(24,24,W-48,H-48);
- g.fillStyle='#15202b';g.fillRect(margin,margin,available,100);text(m.school,W/2,96,39,'#ffe0a0','center',true);text('ACADEMIC SESSION '+m.session,W/2,130,23,'#ffe0a0','center');
- text('STUDENT RESULT CARD',W/2,188,31,'#77561e','center',true);
- g.fillStyle='#faf2e2';g.fillRect(margin,205,available,88);g.strokeStyle='#d5bd90';g.lineWidth=1;g.strokeRect(margin,205,available,88);
- text('Student Name: '+m.name,margin+12,231,25,'#26333b','left',true,available-160);
- text('Roll No. '+m.roll+'  ·  Class: '+m.className+'  ·  '+m.term,margin+12,258,22,'#26333b','left',false,available-160);
- text('Father Name: '+(m.father||'—'),margin+12,283,23,'#26333b','left',true,available-160);
- // Only the enrolled student's portrait is used; never a parent photograph.
- if(m.photo){try{const img=new Image();if(!/^(data:|blob:)/i.test(m.photo))img.crossOrigin='anonymous';img.src=m.photo;await img.decode();g.drawImage(img,W-margin-87,210,79,79)}catch{}}
- const main=m.sections.slice(0,2),tail=m.sections.slice(2);
- const units=s=>s.rows.length+2.55,stackUnits=ss=>ss.reduce((n,s)=>n+units(s),0);
- let lanes=[[],[]];
- // Long Friday lists are split into two readable tables, each preserving dates.
- for(const section of tail){
-  const chunks=section.title.startsWith('Friday Test')&&section.rows.length>22
+ g.fillStyle='#fffdf8';g.fillRect(0,0,W,H);g.strokeStyle='#c8a35a';g.lineWidth=3;g.strokeRect(20,20,W-40,H-40);
+ g.fillStyle='#15202b';g.fillRect(margin,margin,available,93);text(m.school,W/2,84,41,'#ffe0a0','center',true);text('ACADEMIC SESSION '+m.session,W/2,117,25,'#ffe0a0','center');
+ text('STUDENT RESULT CARD',W/2,174,34,'#77561e','center',true);
+ g.fillStyle='#faf2e2';g.fillRect(margin,photoY,leftW,95);g.strokeStyle='#d5bd90';g.lineWidth=2;g.strokeRect(margin,photoY,leftW,95);
+ text('Student Name: '+m.name,margin+10,photoY+26,28,'#26333b','left',true,leftW-20);
+ text('Roll No. '+m.roll+'  ·  Class: '+m.className+'  ·  '+m.term,margin+10,photoY+56,24,'#26333b','left',false,leftW-20);
+ text('Father Name: '+(m.father||'—'),margin+10,photoY+83,26,'#26333b','left',true,leftW-20);
+ // Portrait frame is physically 3 × 4 inches; only the student photo is loaded.
+ g.fillStyle='#f1e8d6';g.fillRect(photoX,photoY,photoW,photoH);
+ let photoDrawn=false;
+ if(m.photo){try{
+  const img=new Image();if(!/^(data:|blob:)/i.test(m.photo))img.crossOrigin='anonymous';img.src=m.photo;await img.decode();
+  const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+  if(iw&&ih){const sw=Math.min(iw,ih*3/4),sh=sw*4/3;g.drawImage(img,(iw-sw)/2,(ih-sh)/2,sw,sh,photoX,photoY,photoW,photoH);photoDrawn=true}
+ }catch{}}
+ if(!photoDrawn)text('Student Photo',photoX+photoW/2,photoY+photoH/2,32,'#826841','center',true,photoW-20);
+ g.strokeStyle='#c8a35a';g.lineWidth=4;g.strokeRect(photoX,photoY,photoW,photoH);
+ const units=s=>s.rows.length+2.25,stackUnits=ss=>ss.reduce((n,s)=>n+units(s),0);
+ function tailLayout(sections){
+  let full=[],lanes=[[],[]];
+  // A subject table with many term columns remains full width whenever below the portrait.
+  for(const section of sections){
+   if(section.title==='Subject-wise Marks'){full.push(section);continue}
+   const chunks=section.title.startsWith('Friday Test')&&section.rows.length>22
     ?[{...section,rows:section.rows.slice(0,Math.ceil(section.rows.length/2))},{...section,title:section.title+' (continued)',rows:section.rows.slice(Math.ceil(section.rows.length/2))}]:[section];
-  for(const q of chunks)lanes[stackUnits(lanes[0])<=stackUnits(lanes[1])?0:1].push(q);
+   for(const q of chunks)lanes[stackUnits(lanes[0])<=stackUnits(lanes[1])?0:1].push(q);
+  }
+  const split=lanes[0].length>0&&lanes[1].length>0;
+  return {full,lanes,split,count:stackUnits(full)+(split?Math.max(...lanes.map(stackUnits)):stackUnits(lanes[0])+stackUnits(lanes[1]))};
  }
- const split=lanes[0].length>0&&lanes[1].length>0;
- const tailUnits=split?Math.max(...lanes.map(stackUnits)):stackUnits(tail);
- const step=Math.min(39,(footerY-top-8)/(stackUnits(main)+tailUnits||1));
- function table(section,x,y,width){
-  const titleHeight=step*1.2,font=Math.min(24,step*.62);
-  text(section.title,x,y+titleHeight*.73,font,'#77561e','left',true,width-4);y+=titleHeight;
-  const n=section.head.length,first=n===1?1:(n===2?.54:.28),widths=section.head.map((_,i)=>i?width*(1-first)/(n-1):width*first);
+ // Select the most readable division between the upper-left record and lower full-width area.
+ // No individual rows are discarded, even if a class has many tests.
+ const above=photoY+photoH-top-4,below=footerY-lowerTop-10;
+ let plan=null;
+ for(let k=1;k<=m.sections.length;k++){
+  const upper=m.sections.slice(0,k),tail=tailLayout(m.sections.slice(k));
+  const upStep=Math.min(44,above/(stackUnits(upper)||1)),downStep=Math.min(44,below/(tail.count||1));
+  const score=Math.min(upStep,downStep)+(upStep+downStep)*.04;
+  if(!plan||score>plan.score)plan={upper,tail,upStep,downStep,score};
+ }
+ function table(section,x,y,width,step){
+  const titleHeight=step*1.03,font=Math.min(30,step*.77);
+  text(section.title,x,y+titleHeight*.81,font,'#77561e','left',true,width-4);y+=titleHeight;
+  const n=section.head.length,first=n===1?1:(n===2?.54:.27),widths=section.head.map((_,i)=>i?width*(1-first)/(n-1):width*first);
   function row(cells,header,index){
    let left=x;g.fillStyle=header?'#29333b':index%2?'#fffdf8':'#f6f0e5';g.fillRect(x,y,width,step);
-   cells.forEach((v,i)=>{text(v,left+(i?widths[i]/2:5),y+step*.72,Math.min(21,step*.60),header?'#ffffff':'#202020',i?'center':'left',header,widths[i]-8);left+=widths[i]});
+   cells.forEach((v,i)=>{text(v,left+(i?widths[i]/2:5),y+step*.78,Math.min(28,step*.74),header?'#ffffff':'#202020',i?'center':'left',header,widths[i]-8);left+=widths[i]});
    g.strokeStyle='#d8c5a0';g.lineWidth=.7;g.beginPath();g.moveTo(x,y+step);g.lineTo(x+width,y+step);g.stroke();y+=step;
   }
-  row(section.head,true,0);section.rows.forEach((r,i)=>row(r,false,i));return y+step*.35;
+  row(section.head,true,0);section.rows.forEach((r,i)=>row(r,false,i));return y+step*.22;
  }
- let y=top;
- for(const section of main)y=table(section,margin,y,available);
- if(split){
-  const half=(available-gap)/2;
-  for(let i=0;i<2;i++){let yy=y;for(const section of lanes[i])yy=table(section,margin+i*(half+gap),yy,half)}
- }else for(const section of tail)y=table(section,margin,y,available);
- g.strokeStyle='#c8a35a';g.lineWidth=1;g.beginPath();g.moveTo(margin,footerY+12);g.lineTo(W-margin,footerY+12);g.stroke();
- text('Class Teacher __________________',margin,footerY+50,22,'#77561e');text('Principal __________________',W-margin,footerY+50,22,'#77561e','right');
+ if(plan){
+  let y=top;for(const section of plan.upper)y=table(section,margin,y,leftW,plan.upStep);
+  y=lowerTop;
+  for(const section of plan.tail.full)y=table(section,margin,y,available,plan.downStep);
+  if(plan.tail.split){const half=(available-gap)/2;for(let i=0;i<2;i++){let yy=y;for(const section of plan.tail.lanes[i])yy=table(section,margin+i*(half+gap),yy,half,plan.downStep)}}
+  else for(const section of plan.tail.lanes.flat())y=table(section,margin,y,available,plan.downStep);
+ }
+ g.strokeStyle='#c8a35a';g.lineWidth=1;g.beginPath();g.moveTo(margin,footerY);g.lineTo(W-margin,footerY);g.stroke();
+ text('Class Teacher __________________',margin,footerY+36,24,'#77561e');text('Principal __________________',W-margin,footerY+36,24,'#77561e','right');
  return [canvas];
 }
 async function examPdf(m){
@@ -325,7 +346,8 @@ document.addEventListener('input',e=>{if(e.target.matches?.('[data-exam-mark]'))
 function advanceExamCanNavigate(){return !advanceExamBusy&&(!document.querySelector('[data-advance-exam-form] [data-dirty="1"]')||confirm('Discard unsaved examination marks?'))}
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-exam-pick]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!allowed(26)||!advanceExamCanNavigate())return;const k=b.dataset.examPick,v=b.dataset.examValue;if(k==='mode')advanceExamMode=['term','friday','report'].includes(v)?v:'term';else if(k==='class')advanceExamClass=v;else if(k==='term')advanceExamTerm=Number(v);render()},true);
 document.addEventListener('click',e=>{
- const b=e.target.closest?.('[data-exam-student-tile],[data-exam-report-move],[data-exam-report-action]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!allowed(26)||advanceExamBusy)return;
+ const b=e.target.closest?.('[data-exam-student-tile],[data-exam-report-move],[data-exam-report-action],[data-exam-picture-zoom]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!allowed(26)||advanceExamBusy)return;
+ if(b.hasAttribute('data-exam-picture-zoom')){const view=b.closest('[data-exam-report-paper]')?.querySelector('[data-exam-picture-id]');if(view){const zoom=view.classList.toggle('exam-picture-zoomed');b.setAttribute('aria-pressed',String(zoom));b.textContent=zoom?'Fit A4':'Zoom +'}return}
  if(b.hasAttribute('data-exam-report-action')){examReportExport(b.dataset.examReportAction).catch(ex=>toast(ex.message));return}
  const x=current(),ctx=advanceExamContext(x);
  const index=b.hasAttribute('data-exam-student-tile')?Number(b.dataset.examStudentTile):ctx.students.findIndex(s=>s.id===advanceExamStudent)+Number(b.dataset.examReportMove);
@@ -465,6 +487,7 @@ html body #root .advance-exam .exam-report-actions button{background:#176444!imp
 html body #root .advance-exam .exam-paper{background:#fffdf8!important;color:#202020!important}
 .exam-picture-view{display:grid;gap:8px;width:100%;max-width:794px;margin:0 auto;min-width:0}
 html body #root .advance-exam .exam-a4-picture{display:block!important;width:100%!important;height:auto!important;max-width:100%;max-height:none!important;aspect-ratio:210/297;object-fit:contain;border:0!important;border-radius:2px;box-shadow:0 4px 16px #0006;background:#fffdf8}
+.exam-picture-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0;color:inherit}.exam-picture-toolbar button{min-height:33px;padding:5px 12px}.exam-picture-view.exam-picture-zoomed{display:block;overflow:auto;max-width:100%;overscroll-behavior:contain}html body #root .advance-exam .exam-picture-view.exam-picture-zoomed .exam-a4-picture{width:1240px!important;max-width:none!important}
 .exam-picture-loading{aspect-ratio:210/297;display:grid;place-items:center;background:#fffdf8;color:#5a4525;border:1px solid #c8a35a;border-radius:2px;text-align:center}
 html body #root .advance-exam .exam-paper :is(td,h2,h3,footer,.exam-paper-profile){color:#202020!important}
 html body #root .advance-exam .exam-paper th{color:white!important;background:#29333b!important}
@@ -561,7 +584,7 @@ JS
 node <<'JS'
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const src=fs.readFileSync('academic.js','utf8'),a=src.indexOf("let advanceExamMode="),b=src.indexOf("const prevPage=page;",a);
-const drawn=[];const g={fillRect(){},strokeRect(){},fillText(v,x,y){drawn.push([v,y])},beginPath(){},moveTo(){},lineTo(){},stroke(){}};
+const drawn=[],rects=[];const g={fillRect(){},strokeRect(x,y,w,h){rects.push([x,y,w,h])},fillText(v,x,y){drawn.push([v,y,this.font])},beginPath(){},moveTo(){},lineTo(){},stroke(){}};
 const doc={addEventListener(){},createElement(){return {getContext:()=>g,toDataURL:()=> 'data:image/jpeg;base64,AA=='}}};
 const c=vm.createContext({window:{},document:doc,esc:v=>String(v??''),Blob,TextEncoder,Uint8Array,atob});
 vm.runInContext(src.slice(a,b),c);
@@ -574,6 +597,7 @@ vm.runInContext(src.slice(a,b),c);
  {title:'Shared Family Ledger',head:['Month','Previous','Total','Paid','Balance'],rows:[['December',10,20,10,10]]}
  ]};
 const pages=await c.examRenderPages(m);assert.equal(pages.length,1);assert.ok(pages.every(p=>p.width===1240&&p.height===1754));const pictures=c.examPictureImages(pages,m);assert.equal((pictures.match(/class="exam-a4-picture"/g)||[]).length,1);
-assert.ok(drawn.some(([v])=>v==='Father Name: Test father'));for(let i=0;i<52;i++)assert.ok(drawn.some(([v])=>v==='Friday '+i));for(let i=0;i<12;i++)assert.ok(drawn.some(([v])=>v==='Subject '+i));for(let i=0;i<7;i++)assert.ok(drawn.some(([v])=>v==='Fee '+i));assert.ok(drawn.every(([,y])=>y>=0&&y<1754));
+assert.ok(rects.some(([, ,w,h])=>w===450&&h===600));assert.ok(drawn.some(([v])=>v==='Father Name: Test father'));for(let i=0;i<52;i++)assert.ok(drawn.some(([v])=>v==='Friday '+i));for(let i=0;i<12;i++)assert.ok(drawn.some(([v])=>v==='Subject '+i));for(let i=0;i<7;i++)assert.ok(drawn.some(([v])=>v==='Fee '+i));assert.ok(drawn.every(([,y])=>y>=0&&y<1754));
+drawn.length=0;const normal={...m,sections:m.sections.map((s,i)=>({...s,rows:s.rows.slice(0,[4,8,8,1,7,1][i])}))};await c.examRenderPages(normal);assert.ok(drawn.some(([v,,f])=>v==='Subject 0'&&Number(f.match(/([\d.]+)px/)[1])>21));
 const pdf=await c.examPdf(m);assert.equal(pdf.type,'application/pdf');const data=await pdf.text();assert.match(data,/MediaBox \[0 0 595.28 841.89\]/);assert.match(data,/\/Count 1\b/);})().catch(e=>{console.error(e);process.exitCode=1});
 JS
