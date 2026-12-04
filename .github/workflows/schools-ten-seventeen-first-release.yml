@@ -85,6 +85,26 @@ jobs:
               assert verified_uid and len(verified_uid)<=128
               original_uid=owners.uid
               owners.uid=lambda p: verified_uid if p==project else original_uid(p)
+          # A newly provisioned database can have no rules release yet. Initialise only
+          # an absent default release, never overwrite existing or inaccessible rules.
+          try:
+              owners.current_rules(project)
+          except RuntimeError as exc:
+              if not str(exc).startswith('Google API HTTP 404 '):
+                  raise
+              owners.check_no_hosting(project)
+              parent='projects/'+project
+              release_name=parent+'/releases/cloud.firestore'
+              existing=owners.req(owners.RULES+parent+'/releases')
+              assert not existing.get('nextPageToken'), 'Unexpected rules release pagination'
+              assert all(r['name']!=release_name for r in existing.get('releases',[])), 'Rules release exists; no overwrite'
+              deny="rules_version = '2'; service cloud.firestore { match /databases/{database}/documents { match /{document=**} { allow read, write: if false; } } }"
+              assert owners.compact(deny) in owners.DENY
+              new=owners.req(owners.RULES+parent+'/rulesets',{'source':{'files':[{'name':'firestore.rules','content':deny}]}})['name']
+              assert new.startswith(parent+'/rulesets/')
+              owners.req(owners.RULES+parent+'/releases',{'name':release_name,'rulesetName':new})
+              assert owners.compact(owners.current_rules(project)[0]) in owners.DENY
+              print(project,'initial deny-all rules safely created')
           owners.main()
           # UID is an identifier, not a credential; retain only the verified owner identity for the release mapping.
           print('VERIFIED_OWNER_UID',project,owners.uid(project))
