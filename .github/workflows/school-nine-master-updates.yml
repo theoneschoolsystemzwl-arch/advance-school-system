@@ -1,0 +1,111 @@
+name: Update School Nine from verified master releases
+on:
+  workflow_run:
+    workflows: ["Advance production hosting"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/school-nine-master-updates.yml']
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: advance-customer-updates
+  cancel-in-progress: false
+jobs:
+  install:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PROJECT: toss-school-nine
+      SCHOOL_GROUP: second
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 42571cecfd09f4c9b511b8da3030bd9cf1fea010
+          persist-credentials: false
+      - name: Find the verified production build currently live
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 3 "https://advance-school-system-zwl-2026.web.app/release-version.json?t=$GITHUB_RUN_ID" > live.json
+          sha=$(jq -er 'select(.edition=="master")|.version' live.json)
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/advance-production-hosting.yml/runs?head_sha=$sha&status=success&branch=main" --jq '.workflow_runs[0].id')
+          [[ "$run" =~ ^[0-9]+$ ]]
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n advance-reviewed-master -D reviewed
+          python -c "import json; assert json.load(open('live.json')) == json.load(open('reviewed/hosting-public/release-version.json'))"
+          echo "MASTER_SHA=$sha" >> "$GITHUB_ENV"
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Resolve the installed school and check update eligibility
+        id: scope
+        env:
+          ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          umask 077
+          python - <<'PY'
+          import json, os, runpy, sys
+          from pathlib import Path
+          sys.argv=['bootstrap-school-owners.py','reviewed','private-nine.json']
+          ctx=runpy.run_path('.github/release/bootstrap-school-owners.py')
+          # Reuse the verified, manually registered owner, not a generated UID.
+          original_uid=ctx['target'].__globals__['uid']
+          ctx['target'].__globals__['uid']=lambda project: 'isvQMrR2ZshyJNfF5BwbhIrZwWC3' if project=='toss-school-nine' else original_uid(project)
+          registry=ctx['c'].m.registry()
+          row=next(x for x in registry['schools'] if x['id']=='S09')
+          if row['state']!='unprovisioned':
+              print('Explicit registry setting takes precedence; standard release workflow controls this school.')
+              sys.exit(0)
+          assert not row.get('projectId') and not row.get('approved')
+          p=os.environ['PROJECT']
+          base='https://firebase.googleapis.com/v1beta1/projects/'+p+'/webApps'
+          apps=ctx['req'](base)
+          assert len(apps['apps'])==1 and not apps.get('nextPageToken')
+          app=apps['apps'][0]
+          cfg=ctx['req'](base+'/'+app['appId']+'/config')
+          assert cfg['projectId']==p and cfg['appId']==app['appId']
+          cfg={k:cfg[k] for k in ('apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId')}
+          release=json.loads(Path('live.json').read_text())
+          school=ctx['target'](dict(id='S09',name=ctx['c'].m.slot_name('S09'),projectId=p,site=p,firebase=cfg),release)
+          registry['schools']=[school if x['id']=='S09' else x for x in registry['schools']]
+          Path('private-nine.json').write_text(json.dumps(registry))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out: print('publish=true',file=out)
+          PY
+      - name: Verify installed baseline and rules before hosting update
+        if: steps.scope.outputs.publish == 'true'
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          SCHOOL_ID: S09
+        run: |
+          set -euo pipefail
+          export ADVANCE_SCHOOL_REGISTRY="$(cat private-nine.json)"
+          python3 .github/release/school-paid-approval.py
+          python3 .github/release/customer-release.py prepare reviewed S09 school-build
+          for file in school-build/*.js; do node --check "$file"; done
+          jq -e '.hosting.site=="toss-school-nine" and .hosting.public=="school-build"' firebase.json
+          python - <<'PY'
+          import os,runpy
+          from pathlib import Path
+          ctx=runpy.run_path('.github/release/bootstrap-school-owners.py')
+          assert ctx['current_rules'](os.environ['PROJECT'])[0].strip()==Path('expected-customer.rules').read_text().strip()
+          PY
+          curl -fsS "https://toss-school-nine.web.app/release-version.json?t=$GITHUB_RUN_ID" -o installed.json
+          jq -e --slurpfile next school-build/release-version.json '.edition=="school" and .schoolId=="S09" and (.releaseNumber|type)=="number" and .releaseNumber <= $next[0].releaseNumber' installed.json
+          if cmp -s installed.json school-build/release-version.json; then echo "School Nine is current"; exit 0; fi
+          npx --yes firebase-tools@14.27.0 deploy --project toss-school-nine --only hosting --non-interactive
+          for n in $(seq 1 12); do
+            if curl -fsS "https://toss-school-nine.web.app/release-version.json?t=$GITHUB_RUN_ID-$n" -o remote.json && cmp remote.json school-build/release-version.json; then exit 0; fi
+            sleep 5
+          done
+          exit 1
