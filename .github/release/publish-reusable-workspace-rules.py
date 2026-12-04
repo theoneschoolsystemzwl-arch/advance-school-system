@@ -15,7 +15,7 @@ desired=Path('/tmp/expected-teacher.rules').read_text().strip()
 if live[0]['content'].strip()==desired:
     print('Rules already current')
 else:
-    assert live[0]['content'].strip()==expected,'Live rules differ from exact reviewed baseline; no update'
+    assert live[0]['content'].strip() in (expected,Path('/tmp/public-school-baseline.rules').read_text().strip()),'Live rules differ from exact reviewed baseline; no update'
     # The rules API compiles before the release can be changed.
     new=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})
     assert call(release)['rulesetName']==old['rulesetName'],'Concurrent rules change; no update'

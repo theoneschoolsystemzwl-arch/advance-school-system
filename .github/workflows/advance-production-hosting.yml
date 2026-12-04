@@ -2195,6 +2195,8 @@ jobs:
           python3 .release-input/.github/release/advance-teacher-workspace-rules.py /tmp/previous-teacher.rules
           cp /tmp/previous-teacher.rules /tmp/expected-teacher.rules
           python3 .release-input/.github/release/advance-reusable-workspace-rules.py /tmp/expected-teacher.rules
+          cp /tmp/expected-teacher.rules /tmp/public-school-baseline.rules
+          python3 .release-input/.github/release/advance-public-school-rules.py /tmp/expected-teacher.rules
           cp /tmp/expected-teacher.rules firestore-owner.rules
           cp .release-input/.github/release/audit-teacher-workspace.cjs .
           cp .release-input/.github/release/audit-reusable-workspace-rules.cjs .

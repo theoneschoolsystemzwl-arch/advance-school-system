@@ -95,6 +95,8 @@ jobs:
           import os,runpy
           from pathlib import Path
           ctx=runpy.run_path('.github/release/bootstrap-school-owners.py')
+          if Path('.github/release/sync-public-school-rules.py').exists():
+              __import__('subprocess').run(['python3','.github/release/sync-public-school-rules.py','expected-customer.rules'],check=True)
           assert ctx['current_rules'](os.environ['PROJECT'])[0].strip()==Path('expected-customer.rules').read_text().strip()
           PY
           curl -fsS "https://toss-school-eight.web.app/release-version.json?t=$GITHUB_RUN_ID" -o installed.json

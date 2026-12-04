@@ -159,16 +159,25 @@ function tossContractStatus(r,today=tossToday()){
  return today<=end?{label:'Active',color:'green'}:today<=grace?{label:'Grace until '+grace,color:'amber'}:{label:'Expired',color:'red'};
 }
 function tossNextPeriod(r){const start=r.payments.length?tossAddDays(r.payments.at(-1).end,1):r.start;return {start,end:r.plan==='lifetime'?'':tossPeriodEnd(start,tossPlans[r.plan].months)};}
+async function tossReadPresence(name){
+ const project='toss-school-'+name.toLowerCase();
+ try{const url='https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents/advancePublicSchool/presence';
+ const r=await fetch(url,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)});
+ if(r.status===404)return 'No activity yet';if(!r.ok)return 'Status unavailable';
+ const stamp=Date.parse((await r.json()).fields?.seenAt?.timestampValue||'');
+ return Number.isFinite(stamp)&&Date.now()-stamp<5*60*1000&&Date.now()-stamp>=-60000?'Online':'Not recently online';
+ }catch{return 'Status unavailable';}
+}
 function tossActivationPanel(){
  const section=tag('section');section.className='panel section toss-activation-panel';section.append(tag('h3','17 School Activation & Payments'));
  const api=window.AdvanceDeveloperLicenseStore;
  if(!api){section.append(tag('p','Open Master Owner settings after signing in.'));return section;}
  let records;try{records=api.read()}catch(e){section.append(tag('p',e.message));return section;}
- const tabs=tag('div');tabs.className='toss-school-tabs';const body=tag('div'),note=tag('small','Private contract records · Login enforcement and live user presence require a separate trusted server integration. Reachability is not user presence.');section.append(tabs,body,note);
- let chosen=null;const idAt=i=>'S'+String(i+1).padStart(2,'0'),statusFor=id=>tossContractStatus(records[id]);
+ const tabs=tag('div');tabs.className='toss-school-tabs';const body=tag('div'),note=tag('small','Private contract records · Online means an authorized owner or shared-workspace staff session was active within the last 5 minutes. Login enforcement requires a trusted server.');section.append(tabs,body,note);
+ let chosen=null;const presence={};const idAt=i=>'S'+String(i+1).padStart(2,'0'),statusFor=id=>tossContractStatus(records[id]);
  function drawTabs(){
   tabs.replaceChildren();
-  tossSchoolWords.forEach((name,i)=>{const id=idAt(i),s=statusFor(id),b=tag('button');b.type='button';b.className=chosen===id?'primary':'';b.setAttribute('aria-pressed',String(chosen===id));const dot=tag('i');dot.className='toss-contract-dot '+s.color;b.append(dot,tag('small',id),tag('strong',name));b.title=s.label;b.onclick=()=>{chosen=chosen===id?null:id;drawTabs();draw()};tabs.append(b)});
+  tossSchoolWords.forEach((name,i)=>{const id=idAt(i),s=statusFor(id),b=tag('button');b.type='button';b.className=chosen===id?'primary':'';b.setAttribute('aria-pressed',String(chosen===id));const dot=tag('i');dot.className='toss-contract-dot '+s.color;const live=tag('small',presence[id]||'Checking…');live.className='toss-online-state '+(presence[id]==='Online'?'online':'');b.append(dot,tag('small',id),tag('strong',name),live);b.title=s.label;b.onclick=()=>{chosen=chosen===id?null:id;drawTabs();draw()};tabs.append(b)});
  }
  function draw(){
   body.replaceChildren();if(!chosen)return;
@@ -194,7 +203,10 @@ function tossActivationPanel(){
   if(r.payments.length){ledger.append(tag('h4','Payment history'));for(const p of r.payments){const row=tag('p',p.start+' — '+(p.end||'Lifetime')+' · PKR '+p.amount);ledger.append(row)}}body.append(ledger);
   const authLink=tag('a','Open Firebase owner account settings ↗');authLink.href='https://console.firebase.google.com/project/toss-school-'+name.toLowerCase()+'/authentication/users';authLink.target='_blank';authLink.rel='noopener noreferrer';body.append(authLink);
  }
- drawTabs();return section;
+ drawTabs();
+ let reading=false;async function refreshPresence(){if(reading||!section.isConnected)return;reading=true;try{await Promise.all(tossSchoolWords.map(async(name,i)=>{presence[idAt(i)]=await tossReadPresence(name)}));drawTabs()}finally{reading=false}}
+ setTimeout(refreshPresence,250);const timer=setInterval(()=>{if(!section.isConnected){clearInterval(timer);return}void refreshPresence()},60000);
+ return section;
 }
 
 function display(){

@@ -149,6 +149,8 @@ jobs:
           def read(path):
               r=urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']})
               with urllib.request.urlopen(r,timeout=30) as x: return json.load(x)
+          if Path('.github/release/sync-public-school-rules.py').exists():
+              __import__('subprocess').run(['python3','.github/release/sync-public-school-rules.py','expected-customer.rules'],check=True)
           live=read(read('projects/'+p+'/releases/cloud.firestore')['rulesetName'])['source']['files']
           assert len(live)==1 and live[0]['content'].strip()==Path('expected-customer.rules').read_text().strip(), 'Rules need explicit school-specific review; no hosting update'
           PY

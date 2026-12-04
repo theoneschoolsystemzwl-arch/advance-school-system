@@ -3,6 +3,7 @@ set -euo pipefail
 python3 .release-input/.github/release/advance-dashboard-compact.py
 node .release-input/.github/release/test-session-landing.cjs
 python3 .release-input/.github/release/advance-branding-fees.py
+python3 .release-input/.github/release/advance-school-directory.py
 node .release-input/.github/release/test-branding-fees.cjs .release-input/.github/release/developer-release.js
 for f in *.js; do node --check "$f"; done
 mkdir -p hosting-public
@@ -478,3 +479,6 @@ bootstrap.write_text(js)
 (p/'release-version.json').write_text(json.dumps({'version':release})+'\n')
 PY
 printf '%s\n' '{"hosting":{"site":"advance-school-system-zwl-2026","public":"hosting-public","ignore":["**/.*","**/node_modules/**"],"headers":[{"source":"**/*.js","headers":[{"key":"Cache-Control","value":"no-cache"}]},{"source":"**/*.css","headers":[{"key":"Cache-Control","value":"no-cache"}]},{"source":"**/*.html","headers":[{"key":"Cache-Control","value":"no-cache"}]},{"source":"/release-version.json","headers":[{"key":"Cache-Control","value":"no-store"}]}]}}' > firebase.json
+cat >> hosting-public/compact.css <<'CSS'
+.toss-school-tabs .toss-online-state{font-size:8px;line-height:1.15}.toss-school-tabs .toss-online-state.online{color:#20d86b!important;font-weight:900}
+CSS
