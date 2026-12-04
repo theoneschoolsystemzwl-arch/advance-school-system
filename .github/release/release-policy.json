@@ -1,6 +1,6 @@
 {
   "kind": "bugfix",
-  "title": "Refine mobile typography and exam result number readability",
-  "notesUr": "فونٹ، نمبر اور Exam Result کی لیبلنگ مزید واضح، تمام تھیمز کے رنگ، چار مضامین فی لائن، لے آؤٹ اور ڈیٹا برقرار۔",
+  "title": "Compact examination term result rows and one overall result",
+  "notesUr": "پرانے رزلٹ باکسز کی جگہ ایک مشترکہ ہیڈنگ، ہر ٹرم کا لمبا الگ باکس، متعلقہ ٹرم کی پوزیشن، درمیانی مجموعہ اسی باکس میں، آخر میں ایک Overall Result۔ مارکس اور اصل ڈیٹا برقرار۔",
   "requiredFeatures": []
 }

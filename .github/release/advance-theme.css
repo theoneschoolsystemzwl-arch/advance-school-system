@@ -83,3 +83,18 @@ html body #root .advance-exam .exam-cumulative dd{font-weight:700;white-space:no
 html body #root .advance-exam .advance-exam-save{font-weight:700;letter-spacing:0.01em}
 html[data-language="ur"] body #root .advance-exam :is(.exam-details>small,.exam-subject-box>strong,.exam-cumulative dl div){line-height:1.5;letter-spacing:0}
 }
+
+/* Compact term results: shared heading; one horizontal box per term, one overall. */
+@media screen {
+html body #root .advance-exam .exam-cumulative{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:5px;margin:6px 0;min-width:0;font-variant-numeric:tabular-nums}
+html body #root .advance-exam .exam-cumulative .exam-summary-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,1.13fr) minmax(0,.65fr) minmax(0,.58fr);align-items:center;gap:3px;padding:6px 4px;min-width:0;font-size:clamp(10px,2.75vw,14px);font-weight:650;line-height:1.25}
+html body #root .advance-exam .exam-cumulative .exam-summary-row>span{min-width:0;overflow-wrap:anywhere;text-align:center;font-variant-numeric:tabular-nums;letter-spacing:0}
+html body #root .advance-exam .exam-cumulative .exam-summary-row>span:first-child{text-align:start;font-weight:750}
+html body #root .advance-exam .exam-cumulative .exam-summary-head{color:var(--appearance-accent,#ffe098);font-size:clamp(9px,2.6vw,13px);font-weight:700;padding:3px 5px;border-bottom:1px solid var(--appearance-edge,#c9a346)}
+html body #root .advance-exam .exam-cumulative>section.exam-term-tile{padding:0!important;min-width:0;border:1.5px solid var(--appearance-edge,#c9a346)!important;border-radius:8px;background:var(--appearance-raised,#16374a)!important;color:var(--appearance-ink,#f4fbff)!important;box-shadow:inset 0 1px 0 #ffffff12,0 2px 4px #0002}
+html body #root .advance-exam .exam-cumulative>section.exam-term-tile [data-exam-summary-type="subtotal"]{border-top:1px solid var(--appearance-edge,#c9a346);color:var(--appearance-accent,#ffe098);font-weight:600;padding-block:4px}
+html body #root .advance-exam .exam-cumulative>section.exam-term-tile [data-exam-summary-type="term"]>span:first-child{color:var(--appearance-accent,#ffe098)}
+html body #root .advance-exam .exam-cumulative>section.exam-overall-tile{padding:0!important;border:2px solid #d5b359!important;border-radius:8px;background:linear-gradient(135deg,#523d1b,#382b14)!important;color:#fff5df!important;min-width:0;box-shadow:0 2px 5px #0003}
+html body #root .advance-exam .exam-cumulative>section.exam-overall-tile .exam-summary-row{font-weight:750;color:#ffe6a4!important;padding-block:7px}
+html[data-language="ur"] body #root .advance-exam .exam-cumulative .exam-summary-row{line-height:1.45}
+}
