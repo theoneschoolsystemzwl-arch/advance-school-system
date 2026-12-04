@@ -138,7 +138,15 @@ def validated(s):
     for name in (s['name'],s['nameUr']):
         assert 1<=len(name)<=100 and all(c.isalnum() or c in ' -().' or '\u0600'<=c<='\u06ff' for c in name)
     assert re.fullmatch(r'projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+',s['identityProvider'])
-    assert re.fullmatch(r'[a-z][a-z0-9-]+@'+re.escape(s['projectId'])+r'\.iam\.gserviceaccount\.com',s['serviceAccount'])
+    if s.get('sharedDeployment') is True:
+        # Only the approved existing TOSS deployment identity may span these isolated projects.
+        assert s['id'] in ('S02','S03','S04','S05','S06','S07')
+        assert s['projectId']==s['site']==m.slot_name(s['id']).lower()
+        assert s['serviceAccount']=='school-deploy@toss-school-one.iam.gserviceaccount.com'
+        assert s['identityProvider']=='projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main'
+    else:
+        assert s.get('sharedDeployment') in (None,False)
+        assert re.fullmatch(r'[a-z][a-z0-9-]+@'+re.escape(s['projectId'])+r'\.iam\.gserviceaccount\.com',s['serviceAccount'])
     return s
 
 def prepare(artifact,school,out):
