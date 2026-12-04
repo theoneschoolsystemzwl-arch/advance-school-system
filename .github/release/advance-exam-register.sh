@@ -45,12 +45,18 @@ function advanceExamCardTone(roll,index){
 function advanceExamMark(student,subject,value,canEdit){
  return '<input type="number" inputmode="decimal" min="0" max="'+subject.maximum+'" step="0.01" aria-label="'+esc(student.name+' '+subject.name+' Obtained Marks')+'" data-exam-mark data-max="'+subject.maximum+'" value="'+esc(value)+'" '+(canEdit?'':'disabled')+'>';
 }
+function advanceExamIdentity(x,c,st){
+ const record=registry.students?.[st.id]||{},entry=x.familyEnrollments?.[st.id]||{};
+ const profile=entry.profile||record,account=profile.account||entry.account||record.account;
+ const parent=x.familyAccounts?.[account]?.profile||registry.parents?.[account]||{};
+ const photo=profile.photo||record.photo;
+ const portrait=photo?'<img src="'+esc(photo)+'" alt="">':esc(st.name.slice(0,1));
+ const fields=[['Father',parent.father?.name||parent.name],['Account',account],['Phone',parent.father?.phone||parent.mother?.phone],['Roll',st.roll],['Class',c.name]];
+ return '<header class="exam-identity"><div class="exam-portrait">'+portrait+'</div><div class="exam-details"><strong>'+esc(st.name)+'</strong>'+fields.map(([label,value])=>'<small>'+label+' <b>'+esc(value??'—')+'</b></small>').join('')+'</div></header>';
+}
 function advanceExamTermRegister(x,ctx,canEdit){
  const {classes,c,terms,subjects,students}=ctx;
- const cls='<label class="advance-exam-filter">Class<select data-exam-class-select>'+classes.map(v=>opt(v.id,v.name,c?.id)).join('')+'</select></label>';
- const tabs='<div class="advance-exam-term-choices" aria-label="Select term">'+terms.map((t,i)=>advanceExamButton('term',i,'Term '+(i+1),i===advanceExamTerm)).join('')+'</div>';
- const controls='<div class="advance-exam-filters">'+cls+tabs+'</div>';
- if(!subjects.length||!students.length)return controls+'<p class="empty">'+(!subjects.length?'Set subject maximum marks in Session Settings first.':'No active students admitted to this class.')+'</p>';
+ if(!subjects.length||!students.length)return '<p class="empty">'+(!subjects.length?'Set subject maximum marks in Session Settings first.':'No active students admitted to this class.')+'</p>';
  const max=subjects.map(s=>s.maximum),values=students.map(st=>{
   const saved=new Map(advanceExamStored(x,st.id).map(r=>[String(r.subject),r.obtained]));
   return subjects.map(s=>saved.get(s.id)??'');
@@ -65,9 +71,9 @@ function advanceExamTermRegister(x,ctx,canEdit){
  const cards=students.map((st,j)=>{
   const q=stats[j];
   const marks='<div class="advance-exam-mark-grid">'+subjects.map((sub,k)=>'<label><span class="advance-exam-subject-name">'+esc(sub.name)+'</span>'+advanceExamMark(st,sub,values[j][k],canEdit)+'<small class="advance-exam-max" dir="ltr">/ '+sub.maximum+'</small></label>').join('')+'</div>';
-  return '<article class="advance-exam-result-card" data-exam-tone="'+advanceExamCardTone(st.roll,j)+'" data-exam-row="'+j+'" data-exam-student-id="'+esc(st.id)+'" '+(j===index?'':'hidden')+'><header><div><span>'+esc(c.name)+' · '+advanceExamLabels[advanceExamTerm]+'</span><strong>'+esc(st.name)+'</strong></div><span class="advance-exam-roll-badge" dir="ltr">Roll '+esc(st.roll??'—')+'</span></header><dl class="advance-exam-result-summary"><div><dt>Marks</dt><dd dir="ltr"><span data-exam-obt>'+q.obtained+'</span> / '+q.total+'</dd></div><div><dt>Percentage</dt><dd data-exam-percent dir="ltr">'+(q.percent===null?'—':q.percent.toFixed(2)+'%')+'</dd></div><div><dt>Position</dt><dd data-exam-position>'+(ranks[j]??'—')+'</dd></div></dl>'+marks+'</article>';
+  return '<article class="advance-exam-result-card" data-exam-tone="'+advanceExamCardTone(st.roll,j)+'" data-exam-row="'+j+'" data-exam-student-id="'+esc(st.id)+'" '+(j===index?'':'hidden')+'>'+advanceExamIdentity(x,c,st)+'<dl class="advance-exam-result-summary"><div><dt>Marks</dt><dd dir="ltr"><span data-exam-obt>'+q.obtained+'</span> / '+q.total+'</dd></div><div><dt>Percentage</dt><dd data-exam-percent dir="ltr">'+(q.percent===null?'—':q.percent.toFixed(2)+'%')+'</dd></div><div><dt>Position</dt><dd data-exam-position>'+(ranks[j]??'—')+'</dd></div></dl>'+marks+'</article>';
  }).join('');
- return controls+form+studentNav+cards+'<div class="error" role="alert"></div>'+(canEdit?'<button class="primary advance-exam-save" type="submit">Save Marks</button>':'<p class="muted">View only</p>')+'</form>';
+ return form+studentNav+cards+'<div class="error" role="alert"></div>'+(canEdit?'<button class="primary advance-exam-save" type="submit">Save Marks</button>':'<p class="muted">View only</p>')+'</form>';
 }
 function advanceExamShowCard(form,index){
  const cards=[...form.querySelectorAll('[data-exam-row]')],card=cards[index];if(!card)return;
@@ -78,16 +84,17 @@ function advanceExamShowCard(form,index){
 }
 window.AdvanceExamPage=function(){
  if(!allowed(26))return '<section class="panel">Examination access required.</section>';
- const x=current();if(!x)return '<section class="panel advance-exam"><div class="advance-exam-modes">'+advanceExamButton('mode','term','Term Exam',advanceExamMode==='term')+advanceExamButton('mode','friday','Friday Test',advanceExamMode==='friday')+'</div><p class="empty">Create a Session in Tab 01 first.</p></section>';
+ const x=current();if(!x)return '<section class="panel advance-exam"><div class="advance-exam-modes">'+advanceExamButton('mode','term','Examination',advanceExamMode==='term')+advanceExamButton('mode','friday','Friday Test',advanceExamMode==='friday')+'</div><p class="empty">Create a Session in Tab 01 first.</p></section>';
  const {classes,c,terms,dates,subjects,students}=advanceExamContext(x),canEdit=writable(26,x)&&WORKSPACE==='owner';
- let out=picker(x)+'<section class="panel advance-exam"><div class="advance-exam-modes">'+advanceExamButton('mode','term','Term Exam',advanceExamMode==='term')+advanceExamButton('mode','friday','Friday Test',advanceExamMode==='friday')+'</div>';
+ let out=picker(x)+'<section class="panel advance-exam"><div class="advance-exam-modes">'+advanceExamButton('mode','term','Examination',advanceExamMode==='term')+advanceExamButton('mode','friday','Friday Test',advanceExamMode==='friday')+'</div>';
  if(!c||!terms.length)return out+'<p class="empty">Configure classes and terms in Session Settings first.</p></section>';
+ const columns=Math.ceil(classes.length/2);
+ out+='<div class="exam-class-grid" aria-label="Classes" style="--columns:'+columns+'">'+classes.map(v=>advanceExamButton('class',v.id,v.name,v.id===c.id)).join('')+'</div>';
+ out+='<div class="exam-term-grid" aria-label="Terms">'+terms.map((t,i)=>advanceExamButton('term',i,advanceExamLabels[i],i===advanceExamTerm)).join('')+'</div>';
+ out+='<dl class="exam-overview">'+[['Session',x.name||x.start?.slice(0,4)||'—'],['Class',c.name],['Students',students.length],['Subjects',subjects.length]].map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
  if(advanceExamMode==='term')return out+advanceExamTermRegister(x,{classes,c,terms,subjects,students},canEdit)+'</section>';
- out+='<h3>Select Class</h3><div class="advance-exam-classes">'+classes.map(v=>advanceExamButton('class',v.id,v.name,c?.id===v.id)).join('')+'</div>';
-
- for(let i=0;i<terms.length;i++){
- out+='<div class="advance-exam-term">'+advanceExamButton('term',i,advanceExamLabels[i],i===advanceExamTerm);
- if(i!==advanceExamTerm){out+='</div>';continue;}
+ for(const i of [advanceExamTerm]){
+ out+='<div class="advance-exam-term">';
  if(advanceExamMode==='friday'){out+='<label>Friday Test Date<select data-exam-date>'+dates.map(d=>opt(d,d,advanceExamDate)).join('')+'</select></label><small>Maximum marks follow the saved class subjects. Friday results are stored separately.</small>';if(!advanceExamDate){out+='<p class="empty">No Friday dates in this term.</p></div>';continue;}}
  out+='<h3>'+esc(c.name)+' · '+esc(advanceExamLabels[i])+'</h3>';
  if(!subjects.length){out+='<p class="empty">Set subject maximum marks in Session Settings first.</p></div>';continue;}
@@ -169,6 +176,21 @@ p.write_text(p.read_text()+r'''
 .advance-exam [data-exam-cards] .advance-exam-mark-grid input:invalid{border-color:#b42a2a;background:#ffe8e8}
 .advance-exam-save{width:100%;margin-top:5px}.advance-exam [data-exam-cards] .error:empty{display:none}
 @media(min-width:700px){.advance-exam-filters{grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:end}.advance-exam [data-exam-cards] .advance-exam-mark-grid label{padding:3px 6px;font-size:.8rem}}
+
+.advance-exam.panel{background:#10191e;color:#eff8fa;border:1px solid #ad8c41;border-radius:14px}
+.advance-exam .advance-exam-modes button{background:#101c25;color:#eff8fa;border:1px solid #bc9844}
+.advance-exam .advance-exam-modes button.primary{background:linear-gradient(125deg,#ffdd73,#eaae00);color:#201807}
+.exam-class-grid,.exam-term-grid,.exam-overview{display:grid;gap:3px;margin:8px 0;min-width:0}
+.exam-class-grid{grid-template-columns:repeat(var(--columns),minmax(0,1fr))}
+.exam-term-grid{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.advance-exam :is(.exam-class-grid,.exam-term-grid) button{min-width:0;padding:5px 1px;white-space:normal;overflow-wrap:anywhere;font-size:clamp(10px,2.8vw,14px);background:#e7f7f4;color:#123e37;border:1px solid #91c8bf;border-radius:7px}
+.advance-exam :is(.exam-class-grid,.exam-term-grid) button.primary{background:#006d61;color:white;border-color:#e9c75b}
+.exam-overview{grid-template-columns:repeat(4,minmax(0,1fr))}
+.exam-overview div{min-width:0;background:#18334c;border-radius:6px;padding:4px;text-align:center}.exam-overview dt{font-size:.67rem}.exam-overview dd{margin:0;overflow-wrap:anywhere}
+.advance-exam .advance-exam-term{background:#12222b;color:#f1f6fa}
+.advance-exam [data-exam-cards] header.exam-identity{display:grid;grid-template-columns:auto minmax(0,1fr);justify-content:start;background:#101d28;color:white}
+.exam-portrait{width:4.5rem;height:4.5rem;display:grid;place-items:center;background:#11375a;border:2px solid #c99d42;border-radius:8px;color:#ffd569;font-size:1.6rem;overflow:hidden}.exam-portrait img{width:100%;height:100%;object-fit:cover}
+.exam-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 4px;align-content:center}.exam-details strong{grid-column:1/-1;color:#ffda77}.exam-details small{font-size:.68rem;line-height:1.12;color:#dbe6eb;overflow-wrap:anywhere}.exam-details b{font-weight:600;color:white}
 ''')
 PY
 node --check app.js
@@ -191,7 +213,7 @@ assert.ok(begin>=0&&end>begin);
 const members=Object.fromEntries(Array.from({length:40},(_,i)=>['test-'+i,{classId:'class-test',roll:i+1,profile:{name:'Test student '+(i+1)}}]));
 const subjects=Array.from({length:12},(_,i)=>({id:'s'+i,name:'Subject '+(i+1),marks:100}));
 const fixture={id:'exam-test',classes:[{id:'class-test',name:'Class Test',subjects}],terms:Array.from({length:3},()=>({start:'2026-01-01',end:'2026-02-01'})),familyEnrollments:members};
-const sandbox=vm.createContext({window:{},document:{addEventListener(){}},WORKSPACE:'owner',
+const sandbox=vm.createContext({window:{},registry:{students:{},parents:{}},document:{addEventListener(){}},WORKSPACE:'owner',
  current:()=>fixture,allowed:()=>true,writable:()=>true,picker:()=>'',days:()=>['2026-01-02'],
  esc:v=>String(v??''),opt:(id,name,active)=>'<option value="'+id+'" '+(id===active?'selected':'')+'>'+name+'</option>'});
 vm.runInContext(s.slice(begin,end),sandbox);
