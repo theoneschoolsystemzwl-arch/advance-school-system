@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       school_id:
-        description: 'Approved school slot (S01–S10)'
+        description: 'Approved school slots, comma-separated (e.g. S02,S03,S04)'
         required: true
         type: string
       master_run_id:
@@ -18,8 +18,33 @@ concurrency:
   group: advance-customer-updates
   cancel-in-progress: false
 jobs:
-  onboard:
+  select:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      slots: ${{ steps.slots.outputs.slots }}
+    steps:
+      - name: Validate the explicitly requested independent school slots
+        id: slots
+        env:
+          REQUESTED_SLOTS: ${{ inputs.school_id }}
+        run: |
+          python3 - <<'PY'
+          import os,re,json
+          slots=[s.strip() for s in os.environ['REQUESTED_SLOTS'].split(',')]
+          assert 1<=len(slots)<=10 and len(slots)==len(set(slots))
+          assert all(re.fullmatch(r'S(?:0[1-9]|10)',s) for s in slots)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('slots='+json.dumps(slots,separators=(',',':'))+'\n')
+          PY
+  onboard:
+    needs: select
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        school_id: ${{ fromJSON(needs.select.outputs.slots) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -58,7 +83,7 @@ jobs:
         env:
           ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
           MASTER_SHA: ${{ steps.master.outputs.sha }}
-          SCHOOL_ID: ${{ inputs.school_id }}
+          SCHOOL_ID: ${{ matrix.school_id }}
         run: |
           set -euo pipefail
           [[ "$SCHOOL_ID" =~ ^S(0[1-9]|10)$ ]]
