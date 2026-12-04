@@ -27,7 +27,7 @@ jobs:
           python3 - <<'PY'
           import json,os,urllib.request,urllib.error
           headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
-          required={'firebasehosting.sites.get','firebasehosting.sites.update','firebasehosting.versions.create','firebasehosting.releases.create','firebaserules.releases.get','firebaserules.rulesets.get','apikeys.keys.get'}
+          required={'firebasehosting.sites.get','firebasehosting.sites.update','firebasehosting.sites.list','firebaserules.releases.get','firebaserules.rulesets.get','apikeys.keys.get','apikeys.keys.list','apikeys.keys.getKeyString'}
           forbidden={'resourcemanager.projects.setIamPolicy','iam.serviceAccounts.create','datastore.entities.get','datastore.entities.create','datastore.entities.update','firebaseauth.users.create','firebaserules.rulesets.create','firebaserules.releases.update'}
           def fetch(url,body=None):
               req=urllib.request.Request(url,headers=headers,data=json.dumps(body).encode() if body is not None else None)
