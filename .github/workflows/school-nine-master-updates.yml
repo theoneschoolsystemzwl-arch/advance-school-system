@@ -119,7 +119,7 @@ jobs:
               import re
               reviewed=Path('reviewed/hosting-public-reviewed.rules').read_text()
               bootstrap=Path('school-build/bootstrap.js').read_text()
-              uid=re.search(r'''const OWNER_UID=['"]([A-Za-z0-9]{20,40})['"]''',bootstrap)
+              uid=re.search(r'''const OWNER_UID=['"]([A-Za-z0-9_-]{20,128})['"]''',bootstrap)
               assert uid and uid.group(1)!='tP8gZ1zpK4bXmF7b51UaO0U4utB2'
               desired=reviewed.replace('tP8gZ1zpK4bXmF7b51UaO0U4utB2',uid.group(1))
               assert 'tP8gZ1zpK4bXmF7b51UaO0U4utB2' not in desired
