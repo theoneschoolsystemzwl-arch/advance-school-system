@@ -186,6 +186,38 @@ function examReportPage(x,ctx){
  const j=Math.max(0,ctx.students.findIndex(s=>s.id===advanceExamStudent));advanceExamStudent=ctx.students[j].id;
  return examStudentTiles(x,ctx,j)+'<div class="exam-report-controls"><button type="button" data-exam-report-move="-1" '+(j===0?'disabled':'')+'>−</button><input data-exam-report-search placeholder="Search student / roll number" aria-label="Search student or roll number"><button type="button" data-exam-report-move="1" '+(j===ctx.students.length-1?'disabled':'')+'>+</button></div><div data-exam-report-paper>'+examPictureView(examReportModel(x,ctx,j))+'</div><div class="exam-report-actions"><button type="button" data-exam-report-action="print">Print</button><button type="button" data-exam-report-action="preview">PDF</button><button type="button" data-exam-report-action="download">Download PDF</button></div>';
 }
+// Read-only class marks sheet, always scoped to the single selected examination term.
+function examClassResultModel(x,ctx){
+ const rows=ctx.students.map(st=>{
+  const saved=new Map((x.yearResults?.[st.id]?.[advanceExamTerm]||[]).map(r=>[String(r.subject),r]));
+  const maximums=ctx.subjects.map(s=>{
+   const m=Number(saved.get(s.id)?.maximum);
+   return Number.isFinite(m)&&m>0?m:s.maximum;
+  });
+  const marks=ctx.subjects.map((s,i)=>{
+   const value=saved.get(s.id)?.obtained;
+   return value!==''&&value!==null&&value!==undefined&&Number.isFinite(Number(value))&&Number(value)>=0&&Number(value)<=maximums[i]?Number(value):'';
+  });
+  return {st,marks,maximums,stats:advanceExamStats(marks,maximums)};
+ });
+ const ranks=advanceExamRanks(rows.map(r=>r.stats));
+ const maxLabel=values=>{const low=Math.min(...values),high=Math.max(...values);return low===high?String(low):low+'–'+high};
+ const maximumLabels=ctx.subjects.map((s,i)=>maxLabel(rows.length?rows.map(r=>r.maximums[i]):[s.maximum]));
+ const totalMaximumLabel=maxLabel(rows.length?rows.map(r=>r.stats.total):[ctx.subjects.reduce((n,s)=>n+s.maximum,0)]);
+ return {rows:rows.map((r,i)=>({...r,position:ranks[i]})),maximumLabels,totalMaximumLabel};
+}
+function examClassResultPage(x,ctx){
+ const heading='<h3 class="exam-class-result-heading">'+esc(ctx.c.name)+' · '+esc(advanceExamLabels[advanceExamTerm]||'Term '+(advanceExamTerm+1))+' · Class Result</h3>';
+ if(!ctx.subjects.length)return heading+'<p class="empty">Set subject maximum marks in Session Settings first.</p>';
+ if(!ctx.students.length)return heading+'<p class="empty">No active students admitted to this class.</p>';
+ const model=examClassResultModel(x,ctx);
+ const head=['Roll No.','Student Name',...ctx.subjects.map((s,i)=>esc(s.name)+'<small>TM: '+esc(model.maximumLabels[i])+'</small>'),'Obtained Total<small>TM: '+esc(model.totalMaximumLabel)+'</small>','Percentage','Grade','Position'];
+ const rows=model.rows.map(r=>{
+  const q=r.stats,[percent,grade]=examFields(q);
+  return '<tr data-class-result-row><td class="class-result-roll">'+esc(r.st.roll??'—')+'</td><th scope="row" class="class-result-name"><bdi>'+esc(r.st.name)+'</bdi></th>'+r.marks.map((m,i)=>'<td>'+esc(m===''?'—':m)+(model.maximumLabels[i]===String(r.maximums[i])?'':'<small>/ '+esc(r.maximums[i])+'</small>')+'</td>').join('')+'<td class="class-result-obt">'+esc(q.complete?Number(q.obtained.toFixed(2)):'—')+(model.totalMaximumLabel===String(q.total)?'':'<small>/ '+esc(q.total)+'</small>')+'</td><td>'+esc(percent)+'</td><td>'+esc(grade)+'</td><td class="class-result-position">'+esc(r.position??'—')+'</td></tr>';
+ }).join('');
+ return heading+'<div class="exam-class-result-scroll" tabindex="0" role="region" aria-label="Class marks table"><table class="exam-class-result-table" aria-label="'+esc(ctx.c.name+' '+(advanceExamLabels[advanceExamTerm]||'Term '+(advanceExamTerm+1))+' Class Result')+'"><thead><tr>'+head.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div><p class="muted class-result-note">— = marks not entered. Only complete results receive total, percentage, grade and position.</p>';
+}
 function examReportSelect(x,ctx,j){
  if(!ctx.students[j])return;advanceExamStudent=ctx.students[j].id;
  const input=document.querySelector('[data-exam-report-search]');const value=input?.value||'';
@@ -314,9 +346,9 @@ function advanceExamShowCard(form,index){
 }
 window.AdvanceExamPage=function(){
  if(!allowed(26))return '<section class="panel">Examination access required.</section>';
- const x=current();if(!x)return '<section class="panel advance-exam"><div class="advance-exam-modes">'+advanceExamButton('mode','term','Examination',advanceExamMode==='term')+advanceExamButton('mode','friday','Friday Test',advanceExamMode==='friday')+advanceExamButton('mode','report','Result Card',advanceExamMode==='report')+'</div><p class="empty">Create a Session in Tab 01 first.</p></section>';
+ const x=current();if(!x)return '<section class="panel advance-exam"><div class="advance-exam-modes">'+advanceExamButton('mode','term','Examination',advanceExamMode==='term')+advanceExamButton('mode','friday','Friday Test',advanceExamMode==='friday')+advanceExamButton('mode','report','Result Card',advanceExamMode==='report')+advanceExamButton('mode','class-result','Class Result',advanceExamMode==='class-result')+'</div><p class="empty">Create a Session in Tab 01 first.</p></section>';
  const {classes,c,terms,dates,subjects,students}=advanceExamContext(x),canEdit=writable(26,x)&&WORKSPACE==='owner';
- let out=picker(x)+'<section class="panel advance-exam"><div class="advance-exam-modes">'+advanceExamButton('mode','term','Examination',advanceExamMode==='term')+advanceExamButton('mode','friday','Friday Test',advanceExamMode==='friday')+advanceExamButton('mode','report','Result Card',advanceExamMode==='report')+'</div>';
+ let out=picker(x)+'<section class="panel advance-exam"><div class="advance-exam-modes">'+advanceExamButton('mode','term','Examination',advanceExamMode==='term')+advanceExamButton('mode','friday','Friday Test',advanceExamMode==='friday')+advanceExamButton('mode','report','Result Card',advanceExamMode==='report')+advanceExamButton('mode','class-result','Class Result',advanceExamMode==='class-result')+'</div>';
  if(!c||!terms.length)return out+'<p class="empty">Configure classes and terms in Session Settings first.</p></section>';
  const columns=6;
  const classGrid='<div class="exam-class-grid" aria-label="Classes" style="--columns:'+columns+'">'+classes.map(v=>advanceExamButton('class',v.id,v.name,v.id===c.id)).join('')+'</div>';
@@ -324,6 +356,7 @@ window.AdvanceExamPage=function(){
  out+=advanceExamMode==='report'?termGrid+classGrid:classGrid+termGrid;
  out+='<dl class="exam-overview">'+[['Session',x.name||x.start?.slice(0,4)||'—'],['Class',c.name],['Students',students.length],['Subjects',subjects.length]].map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
  if(advanceExamMode==='report')return out+examReportPage(x,{classes,c,terms,dates,subjects,students})+'</section>';
+ if(advanceExamMode==='class-result')return out+examClassResultPage(x,{classes,c,terms,dates,subjects,students})+'</section>';
  if(advanceExamMode==='term')return out+advanceExamTermRegister(x,{classes,c,terms,subjects,students},canEdit)+'</section>';
  for(const i of [advanceExamTerm]){
  out+='<div class="advance-exam-term">';
@@ -352,7 +385,7 @@ function advanceExamLive(form){
 }
 document.addEventListener('input',e=>{if(e.target.matches?.('[data-exam-mark]')){e.target.closest('[data-exam-row]').dataset.dirty='1';advanceExamLive(e.target.closest('form'))}});
 function advanceExamCanNavigate(){return !advanceExamBusy&&(!document.querySelector('[data-advance-exam-form] [data-dirty="1"]')||confirm('Discard unsaved examination marks?'))}
-document.addEventListener('click',e=>{const b=e.target.closest?.('[data-exam-pick]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!allowed(26)||!advanceExamCanNavigate())return;const k=b.dataset.examPick,v=b.dataset.examValue;if(k==='mode')advanceExamMode=['term','friday','report'].includes(v)?v:'term';else if(k==='class')advanceExamClass=v;else if(k==='term')advanceExamTerm=Number(v);render()},true);
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-exam-pick]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!allowed(26)||!advanceExamCanNavigate())return;const k=b.dataset.examPick,v=b.dataset.examValue;if(k==='mode')advanceExamMode=['term','friday','report','class-result'].includes(v)?v:'term';else if(k==='class')advanceExamClass=v;else if(k==='term')advanceExamTerm=Number(v);render()},true);
 document.addEventListener('click',e=>{
  const b=e.target.closest?.('[data-exam-student-tile],[data-exam-report-move],[data-exam-report-action],[data-exam-picture-zoom]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!allowed(26)||advanceExamBusy)return;
  if(b.hasAttribute('data-exam-picture-zoom')){const view=b.closest('[data-exam-report-paper]')?.querySelector('[data-exam-picture-id]');if(view){const zoom=view.classList.toggle('exam-picture-zoomed');b.setAttribute('aria-pressed',String(zoom));b.textContent=zoom?'Fit A4':'Zoom +'}return}
@@ -468,11 +501,12 @@ p.write_text(p.read_text()+r'''
 .exam-cumulative strong{color:#ffe098}.exam-cumulative dl{margin:4px 0 0}.exam-cumulative dl div{display:flex;justify-content:space-between;gap:4px;font-size:.72rem}.exam-cumulative dd{margin:0;font-weight:bold}
 
 
-.advance-exam .advance-exam-modes{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.advance-exam .advance-exam-modes{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 html body #root .advance-exam .advance-exam-modes button{font-size:clamp(10px,2.6vw,13px);padding:9px 2px;min-width:0;color:white!important;border:1px solid #d4b16c!important}
 html body #root .advance-exam [data-exam-value="term"][data-exam-pick="mode"]{background:#80581c!important}
 html body #root .advance-exam [data-exam-value="friday"][data-exam-pick="mode"]{background:#1b518a!important}
 html body #root .advance-exam [data-exam-value="report"][data-exam-pick="mode"]{background:#106344!important}
+html body #root .advance-exam [data-exam-value="class-result"][data-exam-pick="mode"]{background:#654284!important}
 html body #root .advance-exam .advance-exam-modes button.primary{outline:2px solid #ffd57a;outline-offset:1px}
 html body #root .advance-exam .exam-class-grid{grid-template-columns:repeat(6,minmax(0,1fr));background:#152f49;padding:4px;border-radius:8px}
 html body #root .advance-exam .exam-class-grid button{background:#244d74!important;color:#eff8ff!important;border-color:#779bbd!important}
@@ -496,6 +530,20 @@ html body #root .advance-exam .exam-paper{background:#fffdf8!important;color:#20
 .exam-picture-view{display:grid;gap:8px;width:100%;max-width:794px;margin:0 auto;min-width:0}
 html body #root .advance-exam .exam-a4-picture{display:block!important;width:100%!important;height:auto!important;max-width:100%;max-height:none!important;aspect-ratio:210/297;object-fit:contain;border:0!important;border-radius:2px;box-shadow:0 4px 16px #0006;background:#fffdf8}
 .exam-picture-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0;color:inherit}.exam-picture-toolbar button{min-height:33px;padding:5px 12px}.exam-picture-view.exam-picture-zoomed{display:block;overflow:auto;max-width:100%;overscroll-behavior:contain}html body #root .advance-exam .exam-picture-view.exam-picture-zoomed .exam-a4-picture{width:1240px!important;max-width:none!important}
+
+.exam-class-result-heading{font-weight:800;text-align:center;padding:8px;border:1px solid #c8a35a;border-radius:8px;color:#fff;background:#17354a}
+.exam-class-result-scroll{width:100%;max-width:100%;overflow:auto;border:1px solid #c8a35a;border-radius:8px;overscroll-behavior-inline:contain}
+.exam-class-result-table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;text-align:center;font-size:12px;direction:ltr;font-variant-numeric:tabular-nums}
+html body #root .advance-exam .exam-class-result-table thead th{background:#17354a!important;color:#fff!important;padding:8px 5px;border-bottom:2px solid #c8a35a;border-right:1px solid #6e8491;vertical-align:middle;min-width:64px;max-width:125px;white-space:normal;overflow-wrap:anywhere}
+html body #root .advance-exam .exam-class-result-table thead small{display:block;color:#ffe0a0!important;font-size:10px;margin-top:3px;white-space:nowrap}
+html body #root .advance-exam .exam-class-result-table tbody :is(td,th){background:#fffdf8!important;color:#17354a!important;padding:8px 5px;border-bottom:1px solid #d9c89f;border-right:1px solid #e5dac5;min-width:50px;font-weight:600;white-space:nowrap}
+html body #root .advance-exam .exam-class-result-table tbody tr:nth-child(even) :is(td,th){background:#e7f2fb!important;color:#17354a!important}
+html body #root .advance-exam .exam-class-result-table tr>:first-child{position:sticky;left:0;z-index:1;box-sizing:border-box;min-width:49px;width:49px;max-width:49px;white-space:normal}
+html body #root .advance-exam .exam-class-result-table tr>:nth-child(2){position:sticky;left:49px;z-index:1;text-align:left;min-width:105px;width:120px;max-width:145px;white-space:normal;overflow-wrap:anywhere;box-shadow:2px 0 3px #0002}
+html body #root .advance-exam .exam-class-result-table tbody small{display:block;color:#52677a!important;font-size:10px;font-weight:400}
+html body #root .advance-exam .exam-class-result-table tbody :is(.class-result-obt,.class-result-position){color:#106344!important;font-weight:800}
+.class-result-note{font-size:11px;margin:6px 0}
+
 .exam-picture-loading{aspect-ratio:210/297;display:grid;place-items:center;background:#fffdf8;color:#5a4525;border:1px solid #c8a35a;border-radius:2px;text-align:center}
 html body #root .advance-exam .exam-paper :is(td,h2,h3,footer,.exam-paper-profile){color:#202020!important}
 html body #root .advance-exam .exam-paper th{color:white!important;background:#29333b!important}
@@ -604,7 +652,59 @@ for(const [i,expected] of [45,85,135,135].entries()){
  assert.equal(report.sections[1].rows[0].length,report.sections[1].head.length);
 }
 assert.equal(vm.runInContext('examReportModel(current(),advanceExamContext(current()),0).sections[1].rows[0][4]',c),'0 / 50');
-const incomplete=vm.runInContext('examReportModel(current(),advanceExamContext(current()),1)',c);
+// Class results are deliberately single-term, unlike cumulative individual cards.
+fixture.classes[0].subjects.push({id:'m',name:'Math',marks:100});
+fixture.classes.push({id:'other',name:'Other class',subjects:[{id:'s',name:'English',marks:50}]});
+fixture.familyEnrollments.C={classId:'c',roll:3,profile:{name:'Third'}};
+fixture.familyEnrollments.D={classId:'other',roll:1,profile:{name:'Other pupil'}};
+fixture.familyEnrollments.E={classId:'c',roll:4,profile:{name:'Fourth'}};
+fixture.yearResults.B={};
+fixture.yearResults.C={};
+for(let i=0;i<4;i++){
+ fixture.yearResults.A[i].push({subject:'m',obtained:80+i*5,maximum:100});
+ fixture.yearResults.B[i]=[{subject:'s',obtained:40,maximum:50},{subject:'m',obtained:90,maximum:100}];
+ fixture.yearResults.C[i]=[{subject:'s',obtained:40,maximum:50},{subject:'m',obtained:90,maximum:100}];
+}
+fixture.yearResults.E={0:[{subject:'s',obtained:0,maximum:50}]};
+vm.runInContext("advanceExamMode='class-result'",c);
+for(let i=0;i<4;i++){
+ vm.runInContext('advanceExamTerm='+i,c);
+ const sheet=vm.runInContext('examClassResultModel(current(),advanceExamContext(current()))',c);
+ assert.equal(sheet.rows.length,4);
+ assert.deepEqual(Array.from(sheet.maximumLabels),['50','100']);
+ assert.equal(sheet.totalMaximumLabel,'150');
+ assert.equal(sheet.rows[0].stats.obtained,[125,125,140,95][i]);
+ assert.equal(sheet.rows[0].stats.percent,[125,125,140,95][i]/150*100);
+ assert.equal(sheet.rows[1].position,i===2?2:1);
+ assert.equal(sheet.rows[2].position,sheet.rows[1].position);
+ assert.equal(sheet.rows[3].position,null);
+ assert.equal(sheet.rows[3].stats.complete,false);
+ if(i===0)assert.deepEqual(Array.from(sheet.rows[3].marks),[0,'']);
+ const page=c.window.AdvanceExamPage();
+ assert.match(page,/data-exam-value="class-result"/);
+ assert.match(page,/Class Result/);
+ assert.match(page,/TM: 50/);
+ assert.match(page,/TM: 100/);
+ assert.match(page,/Obtained Total<small>TM: 150/);
+ assert.match(page,/Percentage<\/th>/);
+ assert.match(page,/Grade<\/th>/);
+ assert.match(page,/Position<\/th>/);
+ assert.equal((page.match(/data-class-result-row/g)||[]).length,4);
+ assert.ok(!page.includes('Other pupil'));
+ assert.ok(!page.includes('data-exam-mark'));
+ assert.ok(page.indexOf('exam-class-grid')<page.indexOf('exam-term-grid'));
+}
+// Historic maximums can differ from today's class setup without changing saved grades.
+fixture.yearResults.A[3][0].maximum=60;
+const historical=vm.runInContext('examClassResultModel(current(),advanceExamContext(current()))',c);
+assert.equal(historical.maximumLabels[0],'50–60');
+assert.equal(historical.totalMaximumLabel,'150–160');
+assert.equal(historical.rows[0].stats.total,160);
+const before=JSON.stringify(fixture.yearResults);
+c.window.AdvanceExamPage();
+assert.equal(JSON.stringify(fixture.yearResults),before);
+vm.runInContext("advanceExamMode='report'",c);
+const incomplete=vm.runInContext('examReportModel(current(),advanceExamContext(current()),3)',c);
 assert.equal(incomplete.sections[0].rows.at(-1)[3],'—');
 assert.equal(incomplete.sections[1].rows[0].at(-1),'— / 200');
 JS
