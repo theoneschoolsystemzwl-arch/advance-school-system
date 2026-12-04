@@ -144,6 +144,59 @@ function backupPanel(){
 }
 // END ENCRYPTED BACKUP
 
+/* Master-only contract ledger. Does not pretend to revoke Firebase authentication. */
+const tossSchoolWords=['One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen'];
+const tossPlans={monthly:{label:'Monthly',months:1,grace:5},halfyear:{label:'Six months',months:6,grace:10},annual:{label:'Annual',months:12,grace:15},lifetime:{label:'Lifetime sale',months:0,grace:0}};
+const tossIso=d=>d.toISOString().slice(0,10);
+function tossToday(now=new Date()){const f=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);return ['year','month','day'].map(k=>f.find(v=>v.type===k).value).join('-');}
+function tossAddDays(date,n){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return tossIso(d);}
+function tossPeriodEnd(start,months){const d=new Date(start+'T12:00:00Z'),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+months);const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,last));return tossAddDays(tossIso(d),-1);}
+function tossContractStatus(r,today=tossToday()){
+ if(!r?.start||!r?.plan||!r?.payments?.length)return {label:'Not activated',color:'gray'};
+ if(today<r.start)return {label:'Scheduled',color:'amber'};
+ if(r.plan==='lifetime')return {label:'Lifetime active',color:'green'};
+ const end=r.payments.at(-1).end,grace=tossAddDays(end,tossPlans[r.plan].grace);
+ return today<=end?{label:'Active',color:'green'}:today<=grace?{label:'Grace until '+grace,color:'amber'}:{label:'Expired',color:'red'};
+}
+function tossNextPeriod(r){const start=r.payments.length?tossAddDays(r.payments.at(-1).end,1):r.start;return {start,end:r.plan==='lifetime'?'':tossPeriodEnd(start,tossPlans[r.plan].months)};}
+function tossActivationPanel(){
+ const section=tag('section');section.className='panel section toss-activation-panel';section.append(tag('h3','17 School Activation & Payments'));
+ const api=window.AdvanceDeveloperLicenseStore;
+ if(!api){section.append(tag('p','Open Master Owner settings after signing in.'));return section;}
+ let records;try{records=api.read()}catch(e){section.append(tag('p',e.message));return section;}
+ const tabs=tag('div');tabs.className='toss-school-tabs';const body=tag('div'),note=tag('small','Private contract records · Login enforcement and live user presence require a separate trusted server integration. Reachability is not user presence.');section.append(tabs,body,note);
+ let chosen=null;const idAt=i=>'S'+String(i+1).padStart(2,'0'),statusFor=id=>tossContractStatus(records[id]);
+ function drawTabs(){
+  tabs.replaceChildren();
+  tossSchoolWords.forEach((name,i)=>{const id=idAt(i),s=statusFor(id),b=tag('button');b.type='button';b.className=chosen===id?'primary':'';b.setAttribute('aria-pressed',String(chosen===id));const dot=tag('i');dot.className='toss-contract-dot '+s.color;b.append(dot,tag('small',id),tag('strong',name));b.title=s.label;b.onclick=()=>{chosen=chosen===id?null:id;drawTabs();draw()};tabs.append(b)});
+ }
+ function draw(){
+  body.replaceChildren();if(!chosen)return;
+  const id=chosen,i=Number(id.slice(1))-1,name=tossSchoolWords[i],original=records[id]||{ownerEmail:'',schoolName:'School '+name,plan:'monthly',start:tossToday(),amount:2000,payments:[]};
+  const r=JSON.parse(JSON.stringify(original));r.payments=Array.isArray(r.payments)?r.payments:[];
+  const st=tossContractStatus(r),h=tag('h4',id+' · School '+name+' · '+st.label);body.append(h);
+  const link=tag('a','Open school ↗');link.href='https://toss-school-'+name.toLowerCase()+'.web.app';link.target='_blank';link.rel='noopener noreferrer';body.append(link);
+  const reach=tag('small',' · Version not checked');body.append(reach);const check=tag('button','Check installed version');check.type='button';check.onclick=async()=>{check.disabled=true;try{const x=await get(link.href+'/release-version.json');if(x.schoolId!==id)throw Error('Wrong school');reach.textContent=' · Hosting reachable · V'+x.softwareVersion;}catch{reach.textContent=' · Hosting check unavailable'}finally{check.disabled=false}};body.append(check);
+  const form=tag('form');form.className='form toss-activation-form';form.onsubmit=e=>e.preventDefault();body.append(form);
+  const field=(label,type,value)=>{const w=tag('label',label),input=tag('input');input.type=type;input.value=value;w.append(input);form.append(w);return input;};
+  const school=field('School name','text',r.schoolName||'School '+name),email=field('Customer owner email','email',r.ownerEmail||''),start=field('Contract starts','date',r.start),amount=field('Period charge (PKR)','number',r.amount??0);amount.min='0';amount.step='0.01';
+  const label=tag('label','Activation plan'),plan=tag('select');for(const [k,v] of Object.entries(tossPlans)){const o=tag('option',v.label);o.value=k;plan.append(o)}plan.value=r.plan;label.append(plan);form.append(label);
+  if(r.payments.length){start.disabled=true;plan.disabled=true;}
+  const detail=tag('p'),ledger=tag('div'),msg=tag('p');msg.setAttribute('role','status');
+  const info=()=>{amount.disabled=plan.value==='lifetime'&&r.payments.length>0;const m=tossPlans[plan.value];detail.textContent='Grace: '+m.grace+' days. '+(r.payments.length?'Paid through: '+(r.payments.at(-1).end||'Lifetime'):'No activation payment recorded.');};plan.onchange=info;info();
+  const saveBtn=tag('button','Save school settings'),activate=tag('button',r.payments.length?'Activate next period':'Record payment & activate');saveBtn.type=activate.type='button';saveBtn.className='primary';activate.className='primary';
+  if(r.plan==='lifetime'&&r.payments.length)activate.disabled=true;
+  const values=()=>{if(!school.value.trim()||!email.value||!email.checkValidity()||!/^\d{4}-\d{2}-\d{2}$/.test(start.value)||!amount.checkValidity()||amount.value===''||!Number.isFinite(Number(amount.value)))throw Error('Enter the owner email, school name, start date and valid charge.');return {...r,schoolName:school.value.trim().slice(0,100),ownerEmail:email.value.trim().slice(0,254),start:start.value,plan:plan.value,amount:Number(amount.value)};};
+  let busy=false;async function task(fn){if(busy)return;busy=true;saveBtn.disabled=activate.disabled=true;try{const next=await fn();if(!next)return;await api.save(id,next);records[id]=next;drawTabs();draw();}catch(e){msg.textContent=e.message||String(e)}finally{busy=false;saveBtn.disabled=false;activate.disabled=r.plan==='lifetime'&&r.payments.length>0}}
+  saveBtn.onclick=()=>task(async()=>values());
+  activate.onclick=()=>task(async()=>{const next=values(),period=tossNextPeriod(next);if(next.plan==='lifetime'&&next.payments.length)throw Error('Already lifetime active');if(!confirm('Record received PKR '+next.amount+' for '+id+' · '+period.start+' → '+(period.end||'Lifetime')+'?'))return null;next.payments=[...next.payments,{...period,amount:next.amount,recordedAt:new Date().toISOString()}];return next;});
+  form.append(detail,saveBtn,activate,msg);
+  if(r.payments.length){ledger.append(tag('h4','Payment history'));for(const p of r.payments){const row=tag('p',p.start+' — '+(p.end||'Lifetime')+' · PKR '+p.amount);ledger.append(row)}}body.append(ledger);
+  const authLink=tag('a','Open Firebase owner account settings ↗');authLink.href='https://console.firebase.google.com/project/toss-school-'+name.toLowerCase()+'/authentication/users';authLink.target='_blank';authLink.rel='noopener noreferrer';body.append(authLink);
+ }
+ drawTabs();return section;
+}
+
 function display(){
  const host=document.querySelector('#owner-settings');if(!host||typeof window.owner!=='function'||!window.owner())return;
  if(host.querySelector('[data-developer-release]'))return;
@@ -163,8 +216,7 @@ function display(){
    if(isMaster)box.append(tag('p',document.documentElement.lang==='ur'?(available.notesUr||available.title):available.title));
   }else box.append(tag('p',isMaster?tr('Master version could not be checked.','ماسٹر ورژن چیک نہیں ہو سکا۔'):tr('Update availability could not be checked.','اپڈیٹ کی دستیابی چیک نہیں ہو سکی۔')));
   if(installed.edition==='master'){
-   const list=tag('div');for(const s of installed.schools||[]){const state={unprovisioned:tr('Not connected','ابھی منسلک نہیں'),pilot:tr('Pilot','آزمائشی'),active:tr('Active','فعال'),paused:tr('Paused','موقوف')}[s.state];list.append(tag('p',s.name+' — '+state));}box.append(list);
-   box.append(tag('small',tr('School connections and paid feature approvals are managed in the secured release registry.','اسکول کنکشن اور ادا شدہ فیچرز کی منظوری محفوظ ریلیز رجسٹری سے ہوتی ہے۔')));
+   if(!panel.querySelector('.toss-activation-panel'))panel.append(tossActivationPanel());
   }
   if(isMaster)box.append(tag('small',tr('Developer: Dr. Shiraz Anjum Sulahri','ڈیولپر: ڈاکٹر شیراز انجم سلہری')));
  }

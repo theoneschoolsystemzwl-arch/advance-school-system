@@ -1,6 +1,6 @@
 {
-  "kind": "bugfix",
-  "title": "Session landing and explicit create-session control",
-  "notesUr": "Settings کی جگہ Session، مین ٹیب پر صرف ذیلی ٹیبز، 01 Session پر سیشن مینجمنٹ اور Active کی سبز LED؛ Create a New Session دبانے پر ہی فارم۔ سب مین ٹیبز پر Edit access یا View only۔",
-  "requiredFeatures": []
+ "kind":"bugfix",
+ "title":"School branding, guarded fee months and private school activation ledger",
+ "notesUr":"سکول لوگو اور پتہ، نئی ویٹنگ سکرین، ڈیش بورڈ سلائیڈز ختم، فیس کے ماہ وار لاک اور مالک کی تصدیق شدہ اصلاح، 17 سکولوں کے الگ نجی معاہدے و ادائیگیاں۔",
+ "requiredFeatures":[]
 }

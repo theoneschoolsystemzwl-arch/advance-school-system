@@ -2,6 +2,8 @@
 set -euo pipefail
 python3 .release-input/.github/release/advance-dashboard-compact.py
 node .release-input/.github/release/test-session-landing.cjs
+python3 .release-input/.github/release/advance-branding-fees.py
+node .release-input/.github/release/test-branding-fees.cjs .release-input/.github/release/developer-release.js
 for f in *.js; do node --check "$f"; done
 mkdir -p hosting-public
 cp .release-input/.github/release/holiday-catalog.json hosting-public/holiday-catalog.json
@@ -427,6 +429,35 @@ html body #root .advance-session-manager-row[data-session-status="Active"] .adva
 html body #root .advance-session-manager-row[data-session-status="Upcoming"] .advance-session-state i{background:#ffd16b}
 @keyframes advance-session-led-pulse{0%,100%{opacity:1}50%{opacity:.65}}
 @media(prefers-reduced-motion:reduce){html body #root .advance-session-manager-row .advance-session-state i{animation:none!important}}
+/* Compact startup, school identity and fee lock. */
+html body #developer-startup{background:linear-gradient(155deg,#0e2135,#172b3e)!important;color:#fff!important;justify-content:space-between!important;align-items:stretch!important;border:1px solid #c9a650;border-radius:16px;padding:12px!important}
+#developer-startup .startup-school-intro{display:grid;gap:12px}
+#developer-startup .startup-school-heading{display:flex;align-items:flex-start;gap:10px}
+#developer-startup .startup-school-heading h1{color:#f7d476!important;text-align:left;font-size:clamp(20px,6vw,28px)!important;margin:0!important}
+#developer-startup .startup-school-heading p{margin:3px 0!important;color:#edf3fb!important}
+#developer-startup .startup-school-heading img{width:76px;height:76px;object-fit:contain}
+#developer-startup .startup-owner{display:flex;align-items:center;gap:10px;border-top:1px solid #bba55d;padding:10px 0}
+#developer-startup .startup-owner img{width:85px;height:85px;object-fit:cover;border:2px solid #e8c96d;border-radius:50%}
+#developer-startup .startup-owner strong,#developer-startup .startup-owner small{display:block;color:#fff!important}
+#developer-startup .startup-progress{text-align:center}
+#developer-startup .startup-developer{display:flex;align-items:center;gap:8px;min-height:66px;max-height:1.5in;padding:8px;border:1px solid #c4a353;border-radius:8px;background:#172f47}
+#developer-startup .startup-developer img{width:50px;height:50px;border-radius:50%;object-fit:cover}
+#developer-startup .startup-developer :is(strong,small,a){color:#fff!important;display:block;font-size:11px;line-height:1.25}
+#developer-startup .startup-developer strong{color:#f7d476!important;font-size:13px;font-weight:800}
+.advance-school-title,.advance-public-brand-title{display:flex!important;align-items:center;gap:6px;min-width:0}
+.advance-school-title h1,.advance-public-brand-title h1{flex:1;min-width:0}
+.advance-school-logo,.advance-school-logo-placeholder{width:46px!important;height:46px!important;flex:0 0 46px;object-fit:contain;border-radius:7px;display:grid;place-items:center;font-size:24px}
+.advance-school-logo-placeholder{background:#193249;color:#f6d176;border:1px solid #bd9f58}
+.advance-fee-lock{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:6px;border:1px solid #b69d65;border-radius:8px}
+.toss-school-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.toss-school-tabs button{min-width:0;display:grid;justify-items:center;gap:2px;padding:4px 1px;font-size:10px;line-height:1.1;overflow-wrap:anywhere}
+.toss-school-tabs small{font-size:8px}
+.toss-contract-dot{width:8px;height:8px;border-radius:50%;background:#9aa0a7}
+.toss-contract-dot.green{background:#24e768;box-shadow:0 0 5px #24e768}
+.toss-contract-dot.amber{background:#e8ae42}.toss-contract-dot.red{background:#df3e41}
+.toss-activation-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:8px 0}
+.toss-activation-form :is(input,select){width:100%;min-width:0}
+.toss-activation-form p{grid-column:1/-1}
 ADVANCE_COMPACT_MODULES
 grep -q 'advance-3d-glow-v1' hosting-public/compact.css
 export RELEASE="$GITHUB_SHA"
