@@ -16,7 +16,7 @@ s=p.read_text()
 anchor='const prevPage=page;'
 assert s.count(anchor)==1, 'Academic route anchor missing'
 js=r'''
-let advanceExamMode='term',advanceExamClass='',advanceExamTerm=0,advanceExamDate='',advanceExamSession='',advanceExamBusy=false;
+let advanceExamMode='term',advanceExamClass='',advanceExamTerm=0,advanceExamDate='',advanceExamSession='',advanceExamBusy=false,advanceExamStage=0,advanceExamEntryPending=false;
 const advanceExamLabels=['First Term','Second Term','Third Term','Fourth Term','Fifth Term','Sixth Term','Seventh Term','Eighth Term'];
 function advanceExamStats(values,maximums){
  const complete=values.length>0&&values.every((v,i)=>v!==''&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=maximums[i]);
@@ -25,9 +25,9 @@ function advanceExamStats(values,maximums){
 }
 function advanceExamRanks(stats){return stats.map(s=>s.complete&&s.total?1+stats.filter(t=>t.complete&&t.total&&t.obtained*s.total>s.obtained*t.total).length:null)}
 function advanceExamContext(x){
- if(advanceExamSession!==x.id){advanceExamSession=x.id;advanceExamClass='';advanceExamTerm=0;advanceExamDate='';advanceExamStudent='';}
- const classes=(x.classes||[]).filter(c=>c.active!==false),c=classes.find(c=>c.id===advanceExamClass)||classes[0];advanceExamClass=c?.id||'';
- const terms=(x.terms||[]);if(advanceExamTerm>=terms.length)advanceExamTerm=0;
+ if(advanceExamSession!==x.id){const changed=!!advanceExamSession;advanceExamSession=x.id;advanceExamClass='';advanceExamTerm=0;advanceExamDate='';advanceExamStudent='';if(changed&&!advanceExamEntryPending)advanceExamStage=0;}
+ const classes=(x.classes||[]).filter(c=>c.active!==false),chosen=classes.find(c=>c.id===advanceExamClass),c=chosen||classes[0];if(advanceExamStage===3&&!chosen)advanceExamStage=2;advanceExamClass=c?.id||'';
+ const terms=(x.terms||[]);if(advanceExamTerm>=terms.length){advanceExamTerm=0;if(advanceExamStage>=2)advanceExamStage=1;}
  const t=terms[advanceExamTerm],dates=t?days(t.start,t.end).filter(d=>new Date(d+'T12:00:00Z').getUTCDay()===5&&!(x.holidays||[]).some(h=>h.start<=d&&d<=h.end)):[];
  if(!dates.includes(advanceExamDate))advanceExamDate=dates[0]||'';
  const subjects=(c?.subjects||[]).filter(s=>s.name&&Number.isFinite(Number(s.marks))&&Number(s.marks)>0).map(s=>({id:String(s.id||s.name),name:s.name,maximum:Number(s.marks)}));
@@ -35,7 +35,7 @@ function advanceExamContext(x){
  return {classes,c,terms,dates,subjects,students};
 }
 function advanceExamStored(x,id){return advanceExamMode==='term'?(x.yearResults?.[id]?.[advanceExamTerm]||[]):(x.fridayExamResults?.[advanceExamDate]?.[id]||[])}
-function advanceExamButton(kind,value,label,on){return '<button type="button" class="'+(on?'primary':'')+'" data-exam-pick="'+kind+'" data-exam-value="'+esc(value)+'">'+esc(label)+'</button>'}
+function advanceExamButton(kind,value,label,on){return '<button type="button" class="'+(on?'primary':'')+'" data-exam-pick="'+kind+'" data-exam-value="'+esc(value)+'" aria-pressed="'+String(!!on)+'">'+esc(label)+'</button>'}
 let advanceExamStudent='';
 function advanceExamCardTone(roll,index){
  const raw=String(roll??'').trim(),parsed=Number(raw);
@@ -353,16 +353,47 @@ function advanceExamShowCard(form,index){
  cards.forEach((row,i)=>{row.toggleAttribute('data-selected',i===index)});
  form.querySelectorAll('[data-exam-student-tile]').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
 }
+function advanceExamPick(kind,value,x){
+ if(kind==='mode'&&['term','friday','report','class-result'].includes(value)){
+  advanceExamMode=value;advanceExamStage=1;advanceExamTerm=0;advanceExamClass='';advanceExamStudent='';advanceExamDate='';return true;
+ }
+ if(kind==='term'&&advanceExamStage>=1&&x){
+  const i=Number(value);if(!Number.isInteger(i)||i<0||i>=(x.terms||[]).length)return false;
+  advanceExamTerm=i;advanceExamStage=2;advanceExamClass='';advanceExamStudent='';advanceExamDate='';return true;
+ }
+ if(kind==='class'&&advanceExamStage>=2&&x&&(x.classes||[]).some(c=>c.id===value&&c.active!==false)){
+  advanceExamClass=value;advanceExamStage=3;advanceExamStudent='';return true;
+ }
+ return false;
+}
+// Dashboard shortcuts explicitly select a main module; ordinary Exam entry is
+// always the four unselected main tabs.
+function advanceExamOpenMode(value){
+ const x=current();advanceExamSession=x?.id||'';
+ if(advanceExamPick('mode',value,x))advanceExamEntryPending=true;
+}
+function advanceExamModeTabs(){
+ return '<div class="advance-exam-modes" aria-label="Exam modules">'+[['term','Examination'],['friday','Friday Test'],['report','Result Card'],['class-result','Class Result']].map(([id,label])=>advanceExamButton('mode',id,label,advanceExamStage>=1&&advanceExamMode===id)).join('')+'</div>';
+}
 window.AdvanceExamPage=function(){
  if(!allowed(26))return '<section class="panel">Examination access required.</section>';
- const x=current();if(!x)return '<section class="panel advance-exam"><div class="advance-exam-modes">'+advanceExamButton('mode','term','Examination',advanceExamMode==='term')+advanceExamButton('mode','friday','Friday Test',advanceExamMode==='friday')+advanceExamButton('mode','report','Result Card',advanceExamMode==='report')+advanceExamButton('mode','class-result','Class Result',advanceExamMode==='class-result')+'</div><p class="empty">Create a Session in Tab 01 first.</p></section>';
+ // When entering from another panel, discard the old navigation selection.
+ // Renders inside Exam (e.g. saving a mark) preserve the current path.
+ if(typeof document.querySelector==='function'&&!document.querySelector('#root .advance-exam')&&!advanceExamEntryPending)advanceExamStage=0;
+ const x=current();
+ if(!x){advanceExamEntryPending=false;return '<section class="panel advance-exam">'+advanceExamModeTabs()+(advanceExamStage?'<p class="empty">Create a Session in Tab 01 first.</p>':'')+'</section>';}
  const {classes,c,terms,dates,subjects,students}=advanceExamContext(x),canEdit=writable(26,x)&&WORKSPACE==='owner';
- let out=picker(x)+'<section class="panel advance-exam"><div class="advance-exam-modes">'+advanceExamButton('mode','term','Examination',advanceExamMode==='term')+advanceExamButton('mode','friday','Friday Test',advanceExamMode==='friday')+advanceExamButton('mode','report','Result Card',advanceExamMode==='report')+advanceExamButton('mode','class-result','Class Result',advanceExamMode==='class-result')+'</div>';
- if(!c||!terms.length)return out+'<p class="empty">Configure classes and terms in Session Settings first.</p></section>';
- const columns=6;
- const classGrid='<div class="exam-class-grid" aria-label="Classes" style="--columns:'+columns+'">'+classes.map(v=>advanceExamButton('class',v.id,v.name,v.id===c.id)).join('')+'</div>';
-  const termGrid='<div class="exam-term-grid" style="--term-columns:'+Math.min(4,terms.length)+'" aria-label="Terms">'+terms.map((t,i)=>advanceExamButton('term',i,(advanceExamLabels[i]||'Term '+(i+1)),i===advanceExamTerm)).join('')+'</div>';
- out+=advanceExamMode==='report'?termGrid+classGrid:classGrid+termGrid;
+ advanceExamEntryPending=false;
+ let out=picker(x)+'<section class="panel advance-exam">'+advanceExamModeTabs();
+ if(advanceExamStage===0)return out+'</section>';
+ if(!terms.length)return out+'<p class="empty">Configure terms in Session Settings first.</p></section>';
+ const termGrid='<div class="exam-term-grid" style="--term-columns:'+Math.min(4,terms.length)+'" aria-label="Terms">'+terms.map((t,i)=>advanceExamButton('term',i,(advanceExamLabels[i]||'Term '+(i+1)),advanceExamStage>=2&&i===advanceExamTerm)).join('')+'</div>';
+ out+=termGrid;
+ if(advanceExamStage===1)return out+'</section>';
+ if(!classes.length)return out+'<p class="empty">Configure classes in Session Settings first.</p></section>';
+ const classGrid='<div class="exam-class-grid" aria-label="Classes" style="--columns:6">'+classes.map(v=>advanceExamButton('class',v.id,v.name,advanceExamStage===3&&v.id===c?.id)).join('')+'</div>';
+ out+=classGrid;
+ if(advanceExamStage<3||!c)return out+'</section>';
  if(advanceExamMode!=='class-result')out+='<dl class="exam-overview">'+[['Session',x.name||x.start?.slice(0,4)||'—'],['Class',c.name],['Students',students.length],['Subjects',subjects.length]].map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
  if(advanceExamMode==='report')return out+examReportPage(x,{classes,c,terms,dates,subjects,students})+'</section>';
  if(advanceExamMode==='class-result')return out+examClassResultPage(x,{classes,c,terms,dates,subjects,students})+'</section>';
@@ -393,8 +424,13 @@ function advanceExamLive(form){
  rows.forEach((row,i)=>{row.querySelector('[data-exam-obt]').textContent=stats[i].obtained;row.querySelector('[data-exam-percent]').textContent=stats[i].percent===null?'—':stats[i].percent.toFixed(2)+'%';row.querySelector('[data-exam-position]').textContent=ranks[i]??'—'});
 }
 document.addEventListener('input',e=>{if(e.target.matches?.('[data-exam-mark]')){e.target.closest('[data-exam-row]').dataset.dirty='1';advanceExamLive(e.target.closest('form'))}});
+// Preserve the dashboard's explicit Term Exam and Friday Test shortcuts.
+document.addEventListener('click',e=>{
+ const b=e.target.closest?.('[data-action="dashboard-shortcut"][data-i="26"]');
+ if(b&&typeof advanceDashboardAccess==='function'&&advanceDashboardAccess()&&allowed(26)&&['term','friday'].includes(b.dataset.mode))advanceExamOpenMode(b.dataset.mode);
+},true);
 function advanceExamCanNavigate(){return !advanceExamBusy&&(!document.querySelector('[data-advance-exam-form] [data-dirty="1"]')||confirm('Discard unsaved examination marks?'))}
-document.addEventListener('click',e=>{const b=e.target.closest?.('[data-exam-pick]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!allowed(26)||!advanceExamCanNavigate())return;const k=b.dataset.examPick,v=b.dataset.examValue;if(k==='mode')advanceExamMode=['term','friday','report','class-result'].includes(v)?v:'term';else if(k==='class')advanceExamClass=v;else if(k==='term')advanceExamTerm=Number(v);render()},true);
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-exam-pick]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!allowed(26)||!advanceExamCanNavigate())return;const k=b.dataset.examPick,v=b.dataset.examValue;if(advanceExamPick(k,v,current()))render()},true);
 document.addEventListener('click',e=>{
  const b=e.target.closest?.('[data-exam-student-tile],[data-exam-report-move],[data-exam-report-action],[data-exam-picture-zoom]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!allowed(26)||advanceExamBusy)return;
  if(b.hasAttribute('data-exam-picture-zoom')){const view=b.closest('[data-exam-report-paper]')?.querySelector('[data-exam-picture-id]');if(view){const zoom=view.classList.toggle('exam-picture-zoomed');b.setAttribute('aria-pressed',String(zoom));b.textContent=zoom?'Fit A4':'Zoom +'}return}
@@ -511,17 +547,17 @@ p.write_text(p.read_text()+r'''
 
 
 .advance-exam .advance-exam-modes{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-html body #root .advance-exam .advance-exam-modes button{font-size:clamp(10px,2.6vw,13px);padding:9px 2px;min-width:0;color:white!important;border:1px solid #d4b16c!important}
+html body #root .advance-exam .advance-exam-modes button{font-size:clamp(11px,3.1vw,15px);font-weight:800;padding:10px 2px;min-width:0;min-height:54px;line-height:1.15;white-space:normal;color:white!important;border:2px solid #d4b16c!important;border-radius:11px;box-shadow:0 3px 0 #94703c}
 html body #root .advance-exam [data-exam-value="term"][data-exam-pick="mode"]{background:#80581c!important}
 html body #root .advance-exam [data-exam-value="friday"][data-exam-pick="mode"]{background:#1b518a!important}
 html body #root .advance-exam [data-exam-value="report"][data-exam-pick="mode"]{background:#106344!important}
 html body #root .advance-exam [data-exam-value="class-result"][data-exam-pick="mode"]{background:#654284!important}
-html body #root .advance-exam .advance-exam-modes button.primary{outline:2px solid #ffd57a;outline-offset:1px}
+html body #root .advance-exam .advance-exam-modes button.primary{outline:2px solid #ffd57a;outline-offset:1px;background:#ffd487!important;color:#211609!important}
 html body #root .advance-exam .exam-class-grid{grid-template-columns:repeat(6,minmax(0,1fr));background:#152f49;padding:4px;border-radius:8px}
-html body #root .advance-exam .exam-class-grid button{background:#244d74!important;color:#eff8ff!important;border-color:#779bbd!important}
+html body #root .advance-exam .exam-class-grid button{background:#244d74!important;color:#eff8ff!important;border-color:#779bbd!important;font-size:clamp(10px,2.6vw,12px);font-weight:600;min-height:29px;padding:4px 1px;border-radius:5px}
 html body #root .advance-exam .exam-class-grid button.primary{background:#a4dbff!important;color:#142d43!important}
 html body #root .advance-exam .exam-term-grid{background:#3c2655;padding:4px;border-radius:8px}
-html body #root .advance-exam .exam-term-grid button{background:#5e3c83!important;color:#fff!important}
+html body #root .advance-exam .exam-term-grid button{background:#5e3c83!important;color:#fff!important;font-size:clamp(10px,2.9vw,13px);font-weight:700;min-height:38px;padding:6px 1px;border-radius:8px}
 html body #root .advance-exam .exam-term-grid button.primary{background:#e1bbff!important;color:#301840!important}
 html body #root .advance-exam .exam-overview{background:#17354a;border:2px solid #c9a356;border-radius:10px;gap:0;padding:7px 1px}
 html body #root .advance-exam .exam-overview>div{background:transparent!important;border-radius:0;padding:4px 1px}
@@ -546,8 +582,6 @@ html body #root .advance-exam .exam-a4-picture{display:block!important;width:100
    that scales to the panel width rather than requiring horizontal scrolling. */
 .advance-exam:has(.exam-class-result-frame){padding:4px;min-width:0}
 .advance-exam:has(.exam-class-result-frame) :is(.exam-class-grid,.exam-term-grid){margin:4px 0;gap:2px;padding:2px}
-.advance-exam:has(.exam-class-result-frame) :is(.exam-class-grid,.exam-term-grid) button{padding:3px 1px;min-height:26px}
-html body #root .advance-exam:has(.exam-class-result-frame) .advance-exam-modes button{padding:6px 1px;min-height:29px;white-space:normal}
 .exam-class-result-heading{font-weight:800;text-align:center;padding:3px;margin:3px 0!important;border:1px solid #c8a35a;border-radius:4px;color:#fff;background:#193b57}
 .exam-class-result-frame{width:100%;min-width:0;max-width:100%;border:1px solid #c8a35a;border-radius:4px;box-sizing:border-box;container:class-result / inline-size}
 .exam-class-result-table{border-collapse:collapse;table-layout:fixed;width:100%;max-width:100%;min-width:0;text-align:center;font-size:9px;font-size:clamp(4px,calc(100cqw * var(--class-result-font-scale)),12px);direction:ltr;font-variant-numeric:tabular-nums;margin:0}
@@ -592,6 +626,7 @@ const sandbox=vm.createContext({window:{},registry:{students:{},parents:{}},docu
  current:()=>fixture,allowed:()=>true,writable:()=>true,picker:()=>'',days:()=>['2026-01-02'],
  esc:v=>String(v??''),opt:(id,name,active)=>'<option value="'+id+'" '+(id===active?'selected':'')+'>'+name+'</option>'});
 vm.runInContext(s.slice(begin,end),sandbox);
+vm.runInContext("advanceExamContext(current());advanceExamPick('mode','term',current());advanceExamPick('term','0',current());advanceExamPick('class','class-test',current())",sandbox);
 for(let term=0;term<3;term++){
  vm.runInContext('advanceExamTerm='+term,sandbox);
  const html=sandbox.window.AdvanceExamPage();
@@ -649,7 +684,22 @@ const src=fs.readFileSync('academic.js','utf8'),a=src.indexOf("let advanceExamMo
 const fixture={id:'demo',name:'2026',classes:[{id:'c',name:'Nursery',subjects:[{id:'s',name:'English',marks:50}]}],terms:[{start:'2026-01-01',end:'2026-03-31'},{start:'2026-04-01',end:'2026-06-30'},{start:'2026-07-01',end:'2026-12-31'}],familyEnrollments:{A:{classId:'c',roll:1,profile:{name:'Ahad'}},B:{classId:'c',roll:2,profile:{name:'Second'}}},yearResults:{A:{0:[{subject:'s',obtained:45,maximum:50}],1:[{subject:'s',obtained:40,maximum:50}],2:[{subject:'s',obtained:50,maximum:50}]}},fridayExamResults:{'2026-01-02':{A:[{subject:'s',obtained:45,maximum:50}]}}};
 const c=vm.createContext({window:{},registry:{students:{},parents:{}},document:{addEventListener(){}},WORKSPACE:'owner',current:()=>fixture,allowed:()=>true,writable:()=>true,picker:()=>'',days:()=>[],esc:v=>String(v??'')});
 vm.runInContext(src.slice(a,b),c);
-vm.runInContext("advanceExamMode='report'",c);
+// Verify every stage with explicit navigation for all four main modes.
+const state=()=>c.window.AdvanceExamPage();
+const pick=(kind,value)=>vm.runInContext('advanceExamPick('+JSON.stringify(kind)+','+JSON.stringify(value)+',current())',c);
+assert.equal((state().match(/data-exam-pick="mode"/g)||[]).length,4);
+assert.ok(!state().includes('exam-term-grid'));assert.ok(!state().includes('exam-class-grid'));assert.ok(!state().includes('exam-overview'));
+assert.equal(pick('class','c'),false);assert.equal(pick('term','0'),false);
+for(const mode of ['term','friday','report','class-result']){
+ assert.equal(pick('mode',mode),true);let step=state();
+ assert.ok(step.includes('exam-term-grid'));assert.ok(!step.includes('exam-class-grid'));assert.ok(!step.includes('exam-overview'));
+ assert.equal(pick('term','99'),false);assert.equal(pick('term','0'),true);step=state();
+ assert.ok(step.indexOf('exam-term-grid')<step.indexOf('exam-class-grid'));assert.ok(!step.includes('exam-overview'));assert.ok(!step.includes('data-class-result-row'));assert.ok(!step.includes('data-exam-mark'));
+ assert.equal(pick('class','invalid'),false);assert.equal(pick('class','c'),true);step=state();
+ assert.ok(step.includes('exam-class-grid'));assert.ok(step.includes(mode==='class-result'?'data-class-result-row':mode==='report'?'A4 Result Card picture view':'exam-overview'));
+ assert.equal(pick('term','1'),true);assert.ok(!state().includes('exam-overview'));assert.ok(!state().includes('data-class-result-row'));
+}
+pick('mode','report');pick('term','0');pick('class','c');
 const html=c.window.AdvanceExamPage();
 assert.match(html,/A4 Result Card picture view/);assert.match(html,/Download PDF/);const model=vm.runInContext('examReportModel(current(),advanceExamContext(current()),0)',c);assert.equal(model.sections[0].rows[0][3],'90.00%');assert.equal(model.sections[0].rows[1][2],45);assert.match(model.sections[2].title,/Friday Test/);
 assert.ok(html.indexOf('exam-term-grid')<html.indexOf('exam-class-grid'));
@@ -712,7 +762,7 @@ for(let i=0;i<4;i++){
  assert.ok(!page.includes('data-exam-mark'));
  assert.ok(!page.includes('exam-class-result-scroll'));
  assert.ok(!page.includes('exam-overview'));
- assert.ok(page.indexOf('exam-class-grid')<page.indexOf('exam-term-grid'));
+ assert.ok(page.indexOf('exam-term-grid')<page.indexOf('exam-class-grid'));
 }
 // Historic maximums can differ from today's class setup without changing saved grades.
 fixture.yearResults.A[3][0].maximum=60;
@@ -723,6 +773,8 @@ assert.equal(historical.rows[0].stats.total,160);
 const before=JSON.stringify(fixture.yearResults);
 c.window.AdvanceExamPage();
 assert.equal(JSON.stringify(fixture.yearResults),before);
+fixture.id='next-session';assert.ok(!state().includes('exam-term-grid'));assert.ok(!state().includes('exam-class-grid'));
+fixture.id='demo';state();pick('mode','report');pick('term','3');pick('class','c');
 vm.runInContext("advanceExamMode='report'",c);
 const incomplete=vm.runInContext('examReportModel(current(),advanceExamContext(current()),3)',c);
 assert.equal(incomplete.sections[0].rows.at(-1)[3],'—');

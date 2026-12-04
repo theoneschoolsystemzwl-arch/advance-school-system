@@ -59,5 +59,25 @@ const themes=['basic','dark-navy','dark-emerald','dark-ruby','dark-purple','dark
    }
   }
   console.log('Class Result: 42 screen/subject combinations, single row per student, all marks visible, no horizontal overflow.');
+  // Validate the production navigation and visible visual hierarchy.
+  const navFixture={id:'nav',name:'2026',classes:[{id:'nursery',name:'Nursery',subjects:[{id:'eng',name:'English',marks:100}]}],terms:Array.from({length:4},()=>({start:'2026-01-01',end:'2026-03-31'})),familyEnrollments:{one:{classId:'nursery',roll:1,profile:{name:'Demo Student'}}}};
+  const nav=vm.createContext({window:{},document:{addEventListener(){}},esc,registry:{students:{},parents:{}},current:()=>navFixture,allowed:()=>true,writable:()=>true,WORKSPACE:'owner',picker:()=>'',days:()=>[]});
+  vm.runInContext(academic.slice(start,academic.indexOf('function advanceExamLive(',start)),nav);
+  const navState=()=>nav.window.AdvanceExamPage();
+  const navPick=(kind,value)=>nav.advanceExamPick(kind,value,navFixture);
+  assert.ok(!navState().includes('exam-term-grid'));
+  assert.ok(navPick('mode','class-result'));assert.ok(!navState().includes('exam-class-grid'));
+  assert.ok(navPick('term','0'));assert.ok(!navState().includes('data-class-result-row'));
+  assert.ok(navPick('class','nursery'));assert.ok(navState().includes('data-class-result-row'));
+  for(const width of [320,400,768]){
+   await page.setViewportSize({width,height:900});
+   await page.setContent('<!DOCTYPE html><html data-language="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style></head><body><div id="root">'+navState()+'</div></body></html>');
+   for(const theme of themes){
+    await page.evaluate(t=>{if(t==='basic')delete document.documentElement.dataset.advanceTheme;else document.documentElement.dataset.advanceTheme=t;},theme);
+    const sizes=await page.evaluate(()=>['.advance-exam-modes button','.exam-term-grid button','.exam-class-grid button'].map(q=>Math.round(document.querySelector(q).getBoundingClientRect().height)));
+    assert.ok(sizes[0]>sizes[1]&&sizes[1]>sizes[2],JSON.stringify({theme,width,sizes}));
+   }
+  }
+  console.log('Exam navigation: mode, term, class gating and three distinct tab sizes verified on 33 viewport/theme combinations.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
