@@ -177,7 +177,7 @@ function tossActivationPanel(){
  let chosen=null;const presence={};const idAt=i=>'S'+String(i+1).padStart(2,'0'),statusFor=id=>tossContractStatus(records[id]);
  function drawTabs(){
   tabs.replaceChildren();
-  tossSchoolWords.forEach((name,i)=>{const id=idAt(i),s=statusFor(id),b=tag('button');b.type='button';b.className=chosen===id?'primary':'';b.setAttribute('aria-pressed',String(chosen===id));const dot=tag('i');dot.className='toss-contract-dot '+s.color;const live=tag('small',presence[id]||'Checking…');live.className='toss-online-state '+(presence[id]==='Online'?'online':'');b.append(dot,tag('small',id),tag('strong',name),live);b.title=s.label;b.onclick=()=>{chosen=chosen===id?null:id;drawTabs();draw()};tabs.append(b)});
+  tossSchoolWords.forEach((name,i)=>{const id=idAt(i),s=statusFor(id),b=tag('button');b.type='button';b.className=chosen===id?'primary':'';b.setAttribute('aria-pressed',String(chosen===id));const dot=tag('i');dot.className='toss-contract-dot '+(presence[id]==='Online'?'green':'gray');const live=tag('small',presence[id]||'Checking…');live.className='toss-online-state '+(presence[id]==='Online'?'online':'');b.append(dot,tag('small',id),tag('strong',name),live);b.title=s.label;b.onclick=()=>{chosen=chosen===id?null:id;drawTabs();draw()};tabs.append(b)});
  }
  function draw(){
   body.replaceChildren();if(!chosen)return;
@@ -185,7 +185,7 @@ function tossActivationPanel(){
   const r=JSON.parse(JSON.stringify(original));r.payments=Array.isArray(r.payments)?r.payments:[];
   const st=tossContractStatus(r),h=tag('h4',id+' · School '+name+' · '+st.label);body.append(h);
   const link=tag('a','Open school ↗');link.href='https://toss-school-'+name.toLowerCase()+'.web.app';link.target='_blank';link.rel='noopener noreferrer';body.append(link);
-  const reach=tag('small',' · Version not checked');body.append(reach);const check=tag('button','Check installed version');check.type='button';check.onclick=async()=>{check.disabled=true;try{const x=await get(link.href+'/release-version.json');if(x.schoolId!==id)throw Error('Wrong school');reach.textContent=' · Hosting reachable · V'+x.softwareVersion;}catch{reach.textContent=' · Hosting check unavailable'}finally{check.disabled=false}};body.append(check);
+  const reach=tag('small',' · Version not checked');body.append(reach);const check=tag('button','Check installed version');check.type='button';check.onclick=async()=>{check.disabled=true;try{const x=await get(new URL('/release-version.json',link.href).href);if(x.schoolId!==id)throw Error('Wrong school');reach.textContent=' · Hosting reachable · V'+x.softwareVersion;}catch{reach.textContent=' · Hosting check unavailable'}finally{check.disabled=false}};body.append(check);
   const form=tag('form');form.className='form toss-activation-form';form.onsubmit=e=>e.preventDefault();body.append(form);
   const field=(label,type,value)=>{const w=tag('label',label),input=tag('input');input.type=type;input.value=value;w.append(input);form.append(w);return input;};
   const school=field('School name','text',r.schoolName||'School '+name),email=field('Customer owner email','email',r.ownerEmail||''),start=field('Contract starts','date',r.start),amount=field('Period charge (PKR)','number',r.amount??0);amount.min='0';amount.step='0.01';
