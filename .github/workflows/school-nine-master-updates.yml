@@ -40,6 +40,10 @@ jobs:
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/advance-production-hosting.yml/runs?head_sha=$sha&status=success&branch=main" --jq '.workflow_runs[0].id')
           [[ "$run" =~ ^[0-9]+$ ]]
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n advance-reviewed-master -D reviewed
+          if [[ "$sha" == 2a5876192f787e95be733425605f2949401e36a8 ]]; then
+            gh run download 47421837786 -R "$GITHUB_REPOSITORY" -n advance-reviewed-master -D reviewed-old
+            python -c "import json; a=json.load(open('reviewed-old/hosting-public/release-version.json')); assert a['version']=='877c988b32f2e54af084557eb642c9913616da19' and a['softwareVersion']=='1.5.4'"
+          fi
           python -c "import json; assert json.load(open('live.json')) == json.load(open('reviewed/hosting-public/release-version.json'))"
           echo "MASTER_SHA=$sha" >> "$GITHUB_ENV"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -115,24 +119,17 @@ jobs:
           from pathlib import Path
           ctx=runpy.run_path('.github/release/bootstrap-school-owners.py')
           if Path('.github/release/sync-public-school-rules.py').exists():
-              # Normalize only the new directory block, preserving the old pinned school's rules.
-              import re
-              path=Path('expected-customer.rules')
-              source=path.read_text()
-              m=runpy.run_path('.github/release/advance-public-school-rules.py')
-              if 'match /advancePublicSchool/' in source:
-                  first=source.index('    match /advancePublicSchool/branding')
-                  last=source.index('    // Spark account activation:',first)
-                  start=source.rfind('\n',0,first-1)+1
-                  segment=source[start:last]
-                  # Compare all executable rule statements; only comments may have been rebranded.
-                  clean=lambda x:re.sub(r'\s+','',re.sub(r'//[^\n]*','',x))
-                  assert clean(segment)==clean(m['BLOCK']),'Unexpected public rule statements'
-                  old=source[:start]+source[last:]
-                  new=m['add'](old)
-              else:
-                  new=m['add'](source)
-              path.write_text(new)
+              # Rebuild the exact previously deployed school baseline from the reviewed V1.5.4 artifact.
+              import subprocess
+              assert Path('reviewed-old/hosting-public-reviewed.rules').is_file()
+              Path('old-check').mkdir(exist_ok=True)
+              old_env={**os.environ,'MASTER_SHA':'877c988b32f2e54af084557eb642c9913616da19'}
+              subprocess.run(['python3','.github/release/customer-release.py','prepare','reviewed-old',os.environ['SCHOOL_ID'],'old-check/school-build'],env=old_env,check=True)
+              baseline=Path('old-check/expected-customer.rules').read_text()
+              migration=runpy.run_path('.github/release/advance-public-school-rules.py')
+              desired=migration['add'](baseline)
+              assert migration['baseline'](desired)==baseline
+              Path('expected-customer.rules').write_text(desired)
               __import__('subprocess').run(['python3','.github/release/sync-public-school-rules.py','expected-customer.rules'],check=True)
           assert ctx['current_rules'](os.environ['PROJECT'])[0].strip()==Path('expected-customer.rules').read_text().strip()
           PY
