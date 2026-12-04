@@ -211,12 +211,14 @@ function examClassResultPage(x,ctx){
  if(!ctx.subjects.length)return heading+'<p class="empty">Set subject maximum marks in Session Settings first.</p>';
  if(!ctx.students.length)return heading+'<p class="empty">No active students admitted to this class.</p>';
  const model=examClassResultModel(x,ctx);
- const head=['Roll No.','Student Name',...ctx.subjects.map((s,i)=>esc(s.name)+'<small>TM: '+esc(model.maximumLabels[i])+'</small>'),'Obtained Total<small>TM: '+esc(model.totalMaximumLabel)+'</small>','Percentage','Grade','Position'];
+ const head=['Roll','Name',...ctx.subjects.map((s,i)=>esc(s.name)+'<small>'+esc(model.maximumLabels[i])+'</small>'),'Total<small>'+esc(model.totalMaximumLabel)+'</small>','<abbr title="Percentage">%</abbr>','Grade','<abbr title="Position">Pos.</abbr>'];
+ const density=ctx.subjects.length>12?' huge':ctx.subjects.length>8?' wide':ctx.subjects.length>4?' many':'';
+ const cellClass=i=>i===0?'class-result-roll':i===1?'class-result-name':i<ctx.subjects.length+2?'class-result-subject':['class-result-obt','class-result-percent','class-result-grade','class-result-position'][i-ctx.subjects.length-2];
  const rows=model.rows.map(r=>{
   const q=r.stats,[percent,grade]=examFields(q);
-  return '<tr data-class-result-row><td class="class-result-roll">'+esc(r.st.roll??'—')+'</td><th scope="row" class="class-result-name"><bdi>'+esc(r.st.name)+'</bdi></th>'+r.marks.map((m,i)=>'<td>'+esc(m===''?'—':m)+(model.maximumLabels[i]===String(r.maximums[i])?'':'<small>/ '+esc(r.maximums[i])+'</small>')+'</td>').join('')+'<td class="class-result-obt">'+esc(q.complete?Number(q.obtained.toFixed(2)):'—')+(model.totalMaximumLabel===String(q.total)?'':'<small>/ '+esc(q.total)+'</small>')+'</td><td>'+esc(percent)+'</td><td>'+esc(grade)+'</td><td class="class-result-position">'+esc(r.position??'—')+'</td></tr>';
+  return '<tr data-class-result-row><td class="class-result-roll">'+esc(r.st.roll??'—')+'</td><th scope="row" class="class-result-name"><bdi>'+esc(r.st.name)+'</bdi></th>'+r.marks.map((m,i)=>'<td class="class-result-subject">'+esc(m===''?'—':m)+(model.maximumLabels[i]===String(r.maximums[i])?'':'<small>/ '+esc(r.maximums[i])+'</small>')+'</td>').join('')+'<td class="class-result-obt">'+esc(q.complete?Number(q.obtained.toFixed(2)):'—')+(model.totalMaximumLabel===String(q.total)?'':'<small>/ '+esc(q.total)+'</small>')+'</td><td class="class-result-percent">'+esc(percent)+'</td><td class="class-result-grade">'+esc(grade)+'</td><td class="class-result-position">'+esc(r.position??'—')+'</td></tr>';
  }).join('');
- return heading+'<div class="exam-class-result-scroll" tabindex="0" role="region" aria-label="Class marks table"><table class="exam-class-result-table" aria-label="'+esc(ctx.c.name+' '+(advanceExamLabels[advanceExamTerm]||'Term '+(advanceExamTerm+1))+' Class Result')+'"><thead><tr>'+head.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div><p class="muted class-result-note">— = marks not entered. Only complete results receive total, percentage, grade and position.</p>';
+ return heading+'<div class="exam-class-result-frame"><table class="exam-class-result-table'+density+'" aria-label="'+esc(ctx.c.name+' '+(advanceExamLabels[advanceExamTerm]||'Term '+(advanceExamTerm+1))+' Class Result')+'"><thead><tr>'+head.map((h,i)=>'<th scope="col" class="'+cellClass(i)+'">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div><p class="muted class-result-note">— = marks not entered; incomplete results have no rank.</p>';
 }
 function examReportSelect(x,ctx,j){
  if(!ctx.students[j])return;advanceExamStudent=ctx.students[j].id;
@@ -354,7 +356,7 @@ window.AdvanceExamPage=function(){
  const classGrid='<div class="exam-class-grid" aria-label="Classes" style="--columns:'+columns+'">'+classes.map(v=>advanceExamButton('class',v.id,v.name,v.id===c.id)).join('')+'</div>';
   const termGrid='<div class="exam-term-grid" style="--term-columns:'+Math.min(4,terms.length)+'" aria-label="Terms">'+terms.map((t,i)=>advanceExamButton('term',i,(advanceExamLabels[i]||'Term '+(i+1)),i===advanceExamTerm)).join('')+'</div>';
  out+=advanceExamMode==='report'?termGrid+classGrid:classGrid+termGrid;
- out+='<dl class="exam-overview">'+[['Session',x.name||x.start?.slice(0,4)||'—'],['Class',c.name],['Students',students.length],['Subjects',subjects.length]].map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
+ if(advanceExamMode!=='class-result')out+='<dl class="exam-overview">'+[['Session',x.name||x.start?.slice(0,4)||'—'],['Class',c.name],['Students',students.length],['Subjects',subjects.length]].map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
  if(advanceExamMode==='report')return out+examReportPage(x,{classes,c,terms,dates,subjects,students})+'</section>';
  if(advanceExamMode==='class-result')return out+examClassResultPage(x,{classes,c,terms,dates,subjects,students})+'</section>';
  if(advanceExamMode==='term')return out+advanceExamTermRegister(x,{classes,c,terms,subjects,students},canEdit)+'</section>';
@@ -531,19 +533,71 @@ html body #root .advance-exam .exam-paper{background:#fffdf8!important;color:#20
 html body #root .advance-exam .exam-a4-picture{display:block!important;width:100%!important;height:auto!important;max-width:100%;max-height:none!important;aspect-ratio:210/297;object-fit:contain;border:0!important;border-radius:2px;box-shadow:0 4px 16px #0006;background:#fffdf8}
 .exam-picture-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0;color:inherit}.exam-picture-toolbar button{min-height:33px;padding:5px 12px}.exam-picture-view.exam-picture-zoomed{display:block;overflow:auto;max-width:100%;overscroll-behavior:contain}html body #root .advance-exam .exam-picture-view.exam-picture-zoomed .exam-a4-picture{width:1240px!important;max-width:none!important}
 
-.exam-class-result-heading{font-weight:800;text-align:center;padding:8px;border:1px solid #c8a35a;border-radius:8px;color:#fff;background:#17354a}
-.exam-class-result-scroll{width:100%;max-width:100%;overflow:auto;border:1px solid #c8a35a;border-radius:8px;overscroll-behavior-inline:contain}
-.exam-class-result-table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;text-align:center;font-size:12px;direction:ltr;font-variant-numeric:tabular-nums}
-html body #root .advance-exam .exam-class-result-table thead th{background:#17354a!important;color:#fff!important;padding:8px 5px;border-bottom:2px solid #c8a35a;border-right:1px solid #6e8491;vertical-align:middle;min-width:64px;max-width:125px;white-space:normal;overflow-wrap:anywhere}
-html body #root .advance-exam .exam-class-result-table thead small{display:block;color:#ffe0a0!important;font-size:10px;margin-top:3px;white-space:nowrap}
-html body #root .advance-exam .exam-class-result-table tbody :is(td,th){background:#fffdf8!important;color:#17354a!important;padding:8px 5px;border-bottom:1px solid #d9c89f;border-right:1px solid #e5dac5;min-width:50px;font-weight:600;white-space:nowrap}
-html body #root .advance-exam .exam-class-result-table tbody tr:nth-child(even) :is(td,th){background:#e7f2fb!important;color:#17354a!important}
-html body #root .advance-exam .exam-class-result-table tr>:first-child{position:sticky;left:0;z-index:1;box-sizing:border-box;min-width:49px;width:49px;max-width:49px;white-space:normal}
-html body #root .advance-exam .exam-class-result-table tr>:nth-child(2){position:sticky;left:49px;z-index:1;text-align:left;min-width:105px;width:120px;max-width:145px;white-space:normal;overflow-wrap:anywhere;box-shadow:2px 0 3px #0002}
-html body #root .advance-exam .exam-class-result-table tbody small{display:block;color:#52677a!important;font-size:10px;font-weight:400}
-html body #root .advance-exam .exam-class-result-table tbody :is(.class-result-obt,.class-result-position){color:#106344!important;font-weight:800}
-.class-result-note{font-size:11px;margin:6px 0}
 
+/* No horizontal overflow: fit the table to the available panel. On very narrow
+   screens or large subject sets, use aligned, compact row bands instead. */
+.advance-exam:has(.exam-class-result-frame){padding:4px;min-width:0}
+.advance-exam:has(.exam-class-result-frame) :is(.exam-class-grid,.exam-term-grid){margin:4px 0;gap:2px;padding:2px}
+.advance-exam:has(.exam-class-result-frame) :is(.exam-class-grid,.exam-term-grid) button{padding:3px 1px;min-height:26px}
+html body #root .advance-exam:has(.exam-class-result-frame) .advance-exam-modes button{padding:6px 1px;min-height:29px;white-space:normal}
+.exam-class-result-heading{font-weight:800;text-align:center;padding:4px;margin:3px 0!important;border:1px solid #c8a35a;border-radius:5px;color:#fff;background:#17354a}
+.exam-class-result-frame{width:100%;min-width:0;max-width:100%;border:1px solid #c8a35a;border-radius:5px;box-sizing:border-box;container:class-result / inline-size}
+.exam-class-result-table{border-collapse:collapse;table-layout:fixed;width:100%;max-width:100%;min-width:0;text-align:center;font-size:clamp(9px,2.8vw,12px);direction:ltr;font-variant-numeric:tabular-nums}
+html body #root .advance-exam .exam-class-result-table :is(th,td){box-sizing:border-box;min-width:0;max-width:none;padding:4px 1px;white-space:normal;overflow-wrap:anywhere;line-height:1.15;vertical-align:middle}
+html body #root .advance-exam .exam-class-result-table thead th{background:#17354a!important;color:#fff!important;border-bottom:1px solid #c8a35a;border-right:1px solid #6e8491;font-size:inherit;font-weight:700}
+html body #root .advance-exam .exam-class-result-table thead small{display:block;color:#ffe0a0!important;font-size:.88em;margin-top:2px;white-space:normal;overflow-wrap:anywhere}
+html body #root .advance-exam .exam-class-result-table tbody :is(td,th){background:#fffdf8!important;color:#17354a!important;border-bottom:1px solid #d9c89f;border-right:1px solid #e5dac5;font-weight:600;font-size:inherit}
+html body #root .advance-exam .exam-class-result-table tbody tr:nth-child(even) :is(td,th){background:#e7f2fb!important;color:#17354a!important}
+html body #root .advance-exam .exam-class-result-table .class-result-roll{width:7%}
+html body #root .advance-exam .exam-class-result-table .class-result-name{width:17%;text-align:left}
+html body #root .advance-exam .exam-class-result-table .class-result-obt{width:11%}
+html body #root .advance-exam .exam-class-result-table .class-result-percent{width:12%}
+html body #root .advance-exam .exam-class-result-table :is(.class-result-grade,.class-result-position){width:7%}
+html body #root .advance-exam .exam-class-result-table tbody small{display:block;color:#52677a!important;font-size:.88em;font-weight:400}
+html body #root .advance-exam .exam-class-result-table tbody :is(.class-result-obt,.class-result-position){color:#106344!important;font-weight:800}
+.exam-class-result-table abbr{text-decoration:none}
+.class-result-note{font-size:10px;margin:3px 0!important}
+@container class-result (max-width:520px){
+ .exam-class-result-table:is(.many,.wide,.huge){display:block}
+}
+@container class-result (max-width:850px){
+ .exam-class-result-table:is(.wide,.huge){display:block}
+}
+@container class-result (max-width:1200px){
+ .exam-class-result-table.huge{display:block}
+}
+/* In banded mode each student's cells follow the same compact columns as the
+   single header, with no clipped/hidden columns and totals at the end. */
+@container class-result (max-width:520px){
+ .exam-class-result-table:is(.many,.wide,.huge) :is(thead,tbody){display:block}
+ .exam-class-result-table:is(.many,.wide,.huge) tr{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));border-bottom:2px solid #c8a35a}
+ html body #root .advance-exam .exam-class-result-table:is(.many,.wide,.huge) :is(td,th){width:auto;min-width:0;max-width:none;align-content:center}
+ .exam-class-result-table:is(.many,.wide,.huge) .class-result-roll{grid-column:span 2}
+ .exam-class-result-table:is(.many,.wide,.huge) .class-result-name{grid-column:span 4}
+ .exam-class-result-table:is(.many,.wide,.huge) .class-result-subject{grid-column:span 2}
+ .exam-class-result-table:is(.many,.wide,.huge) .class-result-obt{grid-column:1/span 3}
+ .exam-class-result-table:is(.many,.wide,.huge) :is(.class-result-percent,.class-result-grade,.class-result-position){grid-column:span 3}
+}
+@container class-result (520px < width <=850px){
+ .exam-class-result-table:is(.wide,.huge) :is(thead,tbody){display:block}
+ .exam-class-result-table:is(.wide,.huge) tr{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));border-bottom:2px solid #c8a35a}
+ html body #root .advance-exam .exam-class-result-table:is(.wide,.huge) :is(td,th){width:auto;min-width:0;max-width:none;align-content:center}
+ .exam-class-result-table:is(.wide,.huge) .class-result-roll{grid-column:span 1}
+ .exam-class-result-table:is(.wide,.huge) .class-result-name{grid-column:span 2}
+ .exam-class-result-table:is(.wide,.huge) .class-result-subject{grid-column:span 1}
+ .exam-class-result-table:is(.wide,.huge) .class-result-obt{grid-column:1/span 3}
+ .exam-class-result-table:is(.wide,.huge) :is(.class-result-percent,.class-result-grade,.class-result-position){grid-column:span 3}
+}
+@container class-result (850px < width <=1200px){
+ .exam-class-result-table.huge :is(thead,tbody){display:block}
+ .exam-class-result-table.huge tr{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));border-bottom:2px solid #c8a35a}
+ html body #root .advance-exam .exam-class-result-table.huge :is(td,th){width:auto;min-width:0;max-width:none;align-content:center}
+ .exam-class-result-table.huge .class-result-roll{grid-column:span 1}
+ .exam-class-result-table.huge .class-result-name{grid-column:span 3}
+ .exam-class-result-table.huge .class-result-subject{grid-column:span 1}
+ .exam-class-result-table.huge .class-result-obt{grid-column:1/span 4}
+ .exam-class-result-table.huge :is(.class-result-percent,.class-result-grade,.class-result-position){grid-column:span 4}
+}
 .exam-picture-loading{aspect-ratio:210/297;display:grid;place-items:center;background:#fffdf8;color:#5a4525;border:1px solid #c8a35a;border-radius:2px;text-align:center}
 html body #root .advance-exam .exam-paper :is(td,h2,h3,footer,.exam-paper-profile){color:#202020!important}
 html body #root .advance-exam .exam-paper th{color:white!important;background:#29333b!important}
@@ -683,15 +737,17 @@ for(let i=0;i<4;i++){
  const page=c.window.AdvanceExamPage();
  assert.match(page,/data-exam-value="class-result"/);
  assert.match(page,/Class Result/);
- assert.match(page,/TM: 50/);
- assert.match(page,/TM: 100/);
- assert.match(page,/Obtained Total<small>TM: 150/);
- assert.match(page,/Percentage<\/th>/);
+ assert.match(page,/English<small>50<\/small>/);
+ assert.match(page,/Math<small>100<\/small>/);
+ assert.match(page,/Total<small>150<\/small>/);
+ assert.match(page,/title="Percentage">%<\/abbr>/);
  assert.match(page,/Grade<\/th>/);
- assert.match(page,/Position<\/th>/);
+ assert.match(page,/title="Position">Pos\.<\/abbr>/);
  assert.equal((page.match(/data-class-result-row/g)||[]).length,4);
  assert.ok(!page.includes('Other pupil'));
  assert.ok(!page.includes('data-exam-mark'));
+ assert.ok(!page.includes('exam-class-result-scroll'));
+ assert.ok(!page.includes('exam-overview'));
  assert.ok(page.indexOf('exam-class-grid')<page.indexOf('exam-term-grid'));
 }
 // Historic maximums can differ from today's class setup without changing saved grades.

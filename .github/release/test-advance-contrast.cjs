@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{execFileSync}=require('node:child_process');
-const {chromium}=require('playwright');
+const {chromium}=require('playwright'),vm=require('node:vm');
 const root=process.argv[2],here=__dirname;
 const code=fs.readFileSync(path.join(here,'advance-contrast.js'),'utf8');
 const math=require(path.join(here,'advance-contrast.js'));
@@ -33,5 +33,31 @@ const themes=['basic','dark-navy','dark-emerald','dark-ruby','dark-purple','dark
   assert.equal((await colors()).inline,'rgb(17, 17, 17)');
   assert.deepEqual(errors,[]);
   console.log('All 11 themes, nested dark/light, gradients, inline important, live background changes and original readable colors verified.');
+  // Test the actual staged Class Result renderer and CSS at mobile/desktop widths.
+  const academic=fs.readFileSync(path.join(root,'academic.js'),'utf8');
+  const start=academic.indexOf('let advanceExamMode='),end=academic.indexOf('function examReportSelect(',start);
+  assert.ok(start>=0&&end>start,'Class Result production module is present');
+  const esc=v=>String(v??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+  const sandbox=vm.createContext({window:{},document:{addEventListener(){}},esc});
+  vm.runInContext(academic.slice(start,end),sandbox);
+  const names=['English','Urdu','Mathematics','Computer Science','Islamic Studies','General Knowledge','Science','Social Studies','Pakistan Studies','Physics','Chemistry','Biology','Arabic','History','Geography','Literature'];
+  for(const width of [320,360,390,520,768,1100,1440]){
+   await page.setViewportSize({width,height:900});
+   for(const n of [3,4,6,8,12,16]){
+    const subjects=names.slice(0,n).map((name,i)=>({name,id:'s'+i,maximum:100}));
+    const students=[{id:'a',roll:1,name:'Muhammad Abdullah Shiraz'},{id:'b',roll:2,name:'احمد عبدالرحمن'}];
+    const source={yearResults:Object.fromEntries(students.map(st=>[st.id,{0:subjects.map(s=>({subject:s.id,maximum:100,obtained:95.25}))}]))};
+    const markup=sandbox.examClassResultPage(source,{subjects,students,c:{name:'Nursery'}});
+    await page.setContent('<!DOCTYPE html><html data-language="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style></head><body><div id="root"><section class="panel advance-exam">'+markup+'</section></div></body></html>');
+    const v=await page.evaluate(()=>{
+     const f=document.querySelector('.exam-class-result-frame'),t=f.querySelector('table'),rows=[...t.querySelectorAll('tbody tr')],cells=[...t.querySelectorAll('td,th')];
+     return {frame:f.clientWidth,scroll:f.scrollWidth,table:t.getBoundingClientRect().width,counts:rows.map(r=>r.children.length),clipped:cells.filter(c=>c.getBoundingClientRect().width===0||c.scrollWidth>c.clientWidth+2).map(c=>c.textContent)};
+    });
+    const label=JSON.stringify({width,n,...v});
+    assert.ok(v.scroll<=v.frame+1,label);assert.ok(v.table<=v.frame+1,label);
+    assert.ok(v.counts.every(c=>c===n+6),label);assert.deepEqual(v.clipped,[],label);
+   }
+  }
+  console.log('Class Result: 42 screen/subject combinations, all marks visible, no horizontal overflow.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
