@@ -97,19 +97,18 @@ function examCumulativeCards(report,j){
   return '<section class="'+(annual?'exam-annual-tile':'exam-term-tile')+'"><strong>'+(annual?'Annual Result':advanceExamLabels[k]||'Term '+(k+1))+'</strong><small>'+(k?'Terms 1–'+(k+1):'Term 1')+'</small><dl>'+fields.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl></section>';
  }).join('');
 }
-function examSubjectTable(x,ctx,st,values,stats,canEdit){
+function examSubjectBoxes(x,ctx,st,values,stats,canEdit){
  const saved=ctx.terms.map((_,i)=>new Map((x.yearResults?.[st.id]?.[i]||[]).map(r=>[String(r.subject),r])));
- const headings=ctx.terms.map((_,i)=>'<th scope="col">Term '+(i+1)+'<small>OM · % · G</small></th>').join('');
- const body=ctx.subjects.map((sub,k)=>{
-  const cells=saved.map((bySubject,i)=>{
-   const active=i===advanceExamTerm,record=bySubject.get(sub.id);
-   const value=active?values[k]:record?.obtained??'',maximum=active?sub.maximum:record?.maximum??sub.maximum;
-   const [percent,grade]=examFields(advanceExamStats([value],[Number(maximum)]));
-   return '<td><small class="exam-inline-term">Term '+(i+1)+'</small><div class="exam-triplet">'+(active?advanceExamMark(st,sub,value,canEdit):'<b>'+esc(value===''?'—':value)+'</b>')+'<span>'+percent+'</span><span>'+grade+'</span></div></td>';
+ const cards=ctx.subjects.map((sub,k)=>{
+  const rows=saved.map((bySubject,i)=>{
+   const active=i===advanceExamTerm;
+   const value=active?values[k]:bySubject.get(sub.id)?.obtained??'';
+   const mark=active?advanceExamMark(st,sub,value,canEdit):'<output>'+esc(value===''?'—':value)+'</output>';
+   return '<div class="exam-term-mark"><span title="Term '+(i+1)+'">T'+(i+1)+'</span>'+mark+'</div>';
   }).join('');
-  return '<tr><th scope="row">'+esc(sub.name)+'</th><td class="exam-sub-max">'+sub.maximum+'</td>'+cells+'</tr>';
+  return '<section class="exam-subject-box"><strong>'+esc(sub.name)+'</strong><small>Total: '+sub.maximum+'</small>'+rows+'</section>';
  }).join('');
- return '<table class="exam-subject-table"><thead><tr><th>Subject</th><th>TM</th>'+headings+'</tr></thead><tbody>'+body+'</tbody></table><div class="exam-totals-strip"><strong>Term totals</strong>'+stats.map((q,i)=>'<div><small>Term '+(i+1)+'</small><span data-exam-total>'+examTotals(q)+'</span></div>').join('')+'</div>';
+ return '<div class="exam-subject-boxes">'+cards+'</div><div class="exam-totals-strip"><strong>Term totals</strong>'+stats.map((q,i)=>'<div><small>Term '+(i+1)+'</small><span data-exam-total>'+examTotals(q)+'</span></div>').join('')+'</div>';
 }
 function advanceExamTermRegister(x,ctx,canEdit){
  const {classes,c,terms,subjects,students}=ctx;
@@ -127,7 +126,7 @@ function advanceExamTermRegister(x,ctx,canEdit){
  const studentNav='<div class="advance-exam-student-nav"><label><span class="advance-exam-student-label">Student <span data-exam-student-count dir="ltr">'+(index+1)+' / '+students.length+'</span></span><select data-exam-student-select>'+options+'</select></label></div>';
  // Keep drafts mounted when switching students; only the active card is visible.
  const cards=students.map((st,j)=>{
-  const marks=examSubjectTable(x,ctx,st,values[j],report.byStudent[j],canEdit);
+  const marks=examSubjectBoxes(x,ctx,st,values[j],report.byStudent[j],canEdit);
   return '<article class="advance-exam-result-card" data-exam-tone="'+advanceExamCardTone(st.roll,j)+'" data-exam-row="'+j+'" data-exam-student-id="'+esc(st.id)+'" '+(j===index?'':'hidden')+'>'+advanceExamIdentity(x,c,st)+marks+'<div class="exam-cumulative">'+examCumulativeCards(report,j)+'</div>'+'</article>';
  }).join('');
  return form+studentNav+cards+'<div class="error" role="alert"></div>'+(canEdit?'<button class="primary advance-exam-save" type="submit">Save Marks</button>':'<p class="muted">View only</p>')+'</form>';
@@ -169,10 +168,6 @@ function advanceExamLive(form){
  if(form.hasAttribute('data-exam-cards')){
   const x=current(),report=advanceExamReport(x,advanceExamContext(x),stats);
   rows.forEach((row,i)=>{
-   row.querySelectorAll('[data-exam-mark]').forEach(input=>{
-    const [percent,grade]=examFields(advanceExamStats([input.value],[Number(input.dataset.max)]));
-    input.nextElementSibling.textContent=percent;input.nextElementSibling.nextElementSibling.textContent=grade;
-   });
    row.querySelectorAll('[data-exam-total]')[advanceExamTerm].innerHTML=examTotals(stats[i]);
    row.querySelector('.exam-cumulative').innerHTML=examCumulativeCards(report,i);
   });
@@ -272,18 +267,17 @@ p.write_text(p.read_text()+r'''
 .exam-year-details>div{background:#123f50;color:#f4fbff;border:1px solid #65a9b3}
 .exam-year-details dt{font-size:.65rem}.exam-year-details dd{margin:1px 0 0;font-size:.78rem;font-weight:700}
 
-.exam-subject-table{width:100%;table-layout:fixed;border-collapse:collapse;background:#123149;color:#edf6ff;font-size:.8rem}
-.exam-subject-table :is(td,th){padding:4px 2px;text-align:center;border:1px solid #365469;overflow-wrap:anywhere}
-.exam-subject-table th:first-child{text-align:left;width:16%}.exam-subject-table thead th:nth-child(2){width:6%}
-.exam-subject-table small,.exam-totals-strip small,.exam-cumulative small{display:block}
-.exam-triplet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:2px}
-.exam-triplet input{width:100%;min-width:0;box-sizing:border-box;text-align:center;padding:3px 0}
-.exam-subject-table .exam-inline-term{display:none}
+.exam-subject-boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:6px 0}
+.exam-subject-box{min-width:0;padding:4px;background:#fffaf0;color:#133e39;border:1.5px solid #b58b36;border-radius:7px;display:grid;grid-template-rows:auto auto;align-content:start}
+.exam-subject-box>strong{font-size:clamp(.67rem,2.7vw,.95rem);overflow-wrap:anywhere;line-height:1.15;min-height:2.3em}.exam-subject-box>small{font-size:.7rem;margin:3px 0}
+.exam-term-mark{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:2px;margin:2px 0;font-size:.7rem}
+.exam-term-mark output,.exam-term-mark input{display:block;text-align:center;box-sizing:border-box;width:100%;min-width:0;padding:3px 0;border-radius:4px;background:#eef4f5;color:#123b37;font-size:.82rem}
+.exam-term-mark input{border:1.5px solid #91701d;font-size:16px;appearance:textfield}.exam-term-mark input::-webkit-inner-spin-button{appearance:none}
 .exam-totals-strip,.exam-cumulative{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:4px;margin:6px 0}
 .exam-totals-strip>*{background:#234458;border-radius:6px;color:white;padding:5px;text-align:center;align-content:center}
 .exam-cumulative>section{padding:6px;border-radius:8px;background:#16374a;color:white;border:1px solid #527687}.exam-cumulative>.exam-annual-tile{background:#473919;border-color:#c9a346}
 .exam-cumulative strong{color:#ffe098}.exam-cumulative dl{margin:4px 0 0}.exam-cumulative dl div{display:flex;justify-content:space-between;gap:4px;font-size:.72rem}.exam-cumulative dd{margin:0;font-weight:bold}
-@media(max-width:720px){.exam-subject-table,.exam-subject-table tbody{display:block}.exam-subject-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.exam-subject-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:3px;border-bottom:2px solid #678696}.exam-subject-table tbody th:first-child{width:auto}.exam-sub-max:before{content:'TM '}.exam-subject-table .exam-inline-term{display:block;color:#ffdf91}.exam-triplet{font-size:.76rem}}
+
 ''')
 PY
 node --check app.js
@@ -315,7 +309,7 @@ for(let term=0;term<3;term++){
  const html=sandbox.window.AdvanceExamPage();
  assert.match(html,new RegExp('data-term="'+term+'"'));
  assert.equal((html.match(/data-exam-row=/g)||[]).length,40);
- assert.equal((html.match(/class="exam-subject-table"/g)||[]).length,40);
+ assert.equal((html.match(/class="exam-subject-boxes"/g)||[]).length,40);
  assert.equal((html.match(/data-exam-mark /g)||[]).length,480);
  assert.ok(!html.includes('data-exam-card-action'));
  for(const [index,color] of ['blue','pink','green','pink'].entries())assert.ok(html.includes('data-exam-tone="'+color+'" data-exam-row="'+index+'"'));
@@ -331,6 +325,8 @@ for(const count of [3,4,5,8]){
  fixture.yearResults={'test-0':Object.fromEntries(fixture.terms.map((_,i)=>[i,subjects.map(sub=>({subject:sub.id,maximum:100,obtained:i===count-1?75:90}))]))};
  vm.runInContext("advanceExamMode='term';advanceExamTerm="+(count-1),sandbox);
  const html=sandbox.window.AdvanceExamPage();
+ assert.equal((html.match(/class="exam-subject-box"/g)||[]).length,40*subjects.length);
+ assert.equal((html.match(/class="exam-term-mark"/g)||[]).length,40*subjects.length*count);
  assert.ok(html.includes('--term-columns:'+Math.min(4,count)));
  assert.ok(html.includes('Annual Result'));
  assert.equal((html.match(/class="exam-term-tile"/g)||[]).length,40*count);
