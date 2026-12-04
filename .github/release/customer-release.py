@@ -207,7 +207,7 @@ def prepare(artifact,school,out):
     rules=(artifact/'hosting-public-reviewed.rules').read_text().replace(UID,s['ownerUid'])
     assert MASTER not in rules and UID not in rules
     (out.parent/'expected-customer.rules').write_text(rules)
-    hosting={'site':s['site'],'public':out.name,'ignore':['**/.*','**/node_modules/**'],'headers':[{'source':'**','headers':[{'key':'Cache-Control','value':'no-cache'},{'key':'X-Robots-Tag','value':'noindex'}]}]}
+    hosting={'site':s['site'],'public':out.name,'ignore':['**/.*','**/node_modules/**'],'headers':[{'source':'**','headers':[{'key':'Cache-Control','value':'no-cache'},{'key':'X-Robots-Tag','value':'noindex'}]},{'source':'/release-version.json','headers':[{'key':'Access-Control-Allow-Origin','value':'*'},{'key':'Cache-Control','value':'no-store'}]}]}
     m.write(out.parent/'firebase.json',{'hosting':hosting})
 
 def main():
