@@ -33,7 +33,14 @@ def req(url, body=None, method=None, auth=True):
             return json.load(resp)
     except urllib.error.HTTPError as e:
         # Never echo requests, passwords, response bodies, tokens or keys.
-        raise RuntimeError(f'Google API HTTP {e.code}') from None
+        try:
+            err=json.load(e).get('error',{})
+            reason=err.get('message','').split(' : ')[0]
+            if not re.fullmatch(r'[A-Z][A-Z0-9_]{1,70}',reason):
+                reason=next((v.get('reason') for v in err.get('details',[]) if re.fullmatch(r'[A-Z][A-Z0-9_]{1,70}',str(v.get('reason','')))), 'UNSPECIFIED')
+        except (ValueError, AttributeError):
+            reason='UNSPECIFIED'
+        raise RuntimeError(f'Google API HTTP {e.code} ({reason})') from None
 def get_users(p):
     d=req(AUTH+'projects/'+p+'/accounts:batchGet?maxResults=2')
     assert not d.get('nextPageToken'), 'Unexpected existing users'
@@ -94,8 +101,7 @@ def main():
         rules,old=current_rules(p)
         assert compact(rules) in DENY or (has and rules.strip()==desired.strip())
         if not has:
-            key=urllib.parse.urlencode({'key':row['firebase']['apiKey']})
-            data=req(AUTH+'projects/'+p+'/accounts?'+key,{
+            data=req(AUTH+'projects/'+p+'/accounts',{
                 'localId':expected,'email':EMAIL,'displayName':'Dr. Shiraz Anjum Sulahri',
                 'password':secrets.token_urlsafe(42)+'Aa1!','emailVerified':False})
             assert data.get('localId')==expected
