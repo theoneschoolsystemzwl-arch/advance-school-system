@@ -153,7 +153,7 @@ function examReportModel(x,ctx,j){
  return {school:typeof S!=='undefined'?S.school?.name||'The One School System':'The One School System',session:x.name||x.start?.slice(0,4)||'',term:advanceExamLabels[advanceExamTerm],className:ctx.c.name,name:st.name,roll:st.roll??'—',photo:e.profile?.photo||r.photo||'',father:parent.father?.name||parent.name||'',sections};
 }
 const examPaperCSS='.exam-paper{background:#fffdf8;color:#202020;border:2px solid #c8a35a;border-radius:7px;padding:10px;font:12px Arial,sans-serif;box-sizing:border-box}.exam-paper *{box-sizing:border-box}.exam-letterhead{background:#15202b;color:#ffe0a0;border-bottom:3px solid #c8a35a;padding:12px;text-align:center}.exam-letterhead strong{display:block;font: bold 18px Georgia,serif}.exam-letterhead small{color:#ffe0a0}.exam-paper h2{text-align:center;color:#6e521e;font-size:15px;margin:9px 0}.exam-paper-profile{display:flex;align-items:center;gap:9px;border:1px solid #d7bd8b;padding:7px;background:#faf2e2}.exam-paper-profile img{width:54px;height:60px;object-fit:cover;border:1px solid #a78342;border-radius:4px}.exam-paper h3{color:#77561e;font-size:12px;margin:12px 0 4px;border-bottom:1px solid #bca064;padding-bottom:3px}.exam-paper table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center;font-size:10px}.exam-paper th{background:#29333b;color:#fff;padding:5px 2px}.exam-paper td{padding:5px 2px;border-bottom:1px solid #e2d8c3;overflow-wrap:anywhere;color:#202020}.exam-paper tr:nth-child(even) td{background:#f6f0e5}.exam-paper th:first-child,.exam-paper td:first-child{text-align:left;width:27%}.exam-paper footer{border-top:1px solid #c8a35a;margin-top:18px;padding-top:8px;display:flex;justify-content:space-between;color:#6e521e}';
-function examPaper(m){return '<article class="exam-paper"><div class="exam-letterhead"><strong>'+esc(m.school)+'</strong><small>ACADEMIC SESSION '+esc(m.session)+'</small></div><h2>STUDENT RESULT CARD</h2><div class="exam-paper-profile">'+(m.photo?'<img src="'+esc(m.photo)+'" alt="">':'')+'<div><b>'+esc(m.name)+'</b><br>Roll '+esc(m.roll)+' · '+esc(m.className)+'<br>'+esc(m.father)+' · '+esc(m.term)+'</div></div>'+m.sections.map((s,i)=>'<h3>'+String(i+1).padStart(2,'0')+' · '+esc(s.title)+'</h3><table><thead><tr>'+s.head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+s.rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>').join('')+'<footer><span>Class Teacher __________________</span><span>Principal __________________</span></footer></article>'}
+function examPaper(m){return '<article class="exam-paper"><div class="exam-letterhead"><strong>'+esc(m.school)+'</strong><small>ACADEMIC SESSION '+esc(m.session)+'</small></div><h2>STUDENT RESULT CARD</h2><div class="exam-paper-profile">'+(m.photo?'<img src="'+esc(m.photo)+'" alt="">':'')+'<div><b>'+esc(m.name)+'</b><br>Roll '+esc(m.roll)+' · '+esc(m.className)+'<br>Father Name: '+esc(m.father||'—')+' · '+esc(m.term)+'</div></div>'+m.sections.map((s,i)=>'<h3>'+String(i+1).padStart(2,'0')+' · '+esc(s.title)+'</h3><table><thead><tr>'+s.head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+s.rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>').join('')+'<footer><span>Class Teacher __________________</span><span>Principal __________________</span></footer></article>'}
 // The picture view, print and PDF use the same A4 page renderer.
 let examPictureSequence=0;
 function examPictureView(m){
@@ -184,15 +184,55 @@ function examReportSelect(x,ctx,j){
  render();const next=document.querySelector('[data-exam-report-search]');if(next&&input===document.activeElement){next.value=value;next.focus()}
 }
 async function examRenderPages(m){
- const W=1240,H=1754,margin=50,available=W-2*margin,pages=[];let canvas,g,y;
- function text(s,x,yy,size=25,color='#26333b',align='left',bold=false,max=available){g.font=(bold?'bold ':'')+size+'px Arial';g.fillStyle=color;g.textAlign=align;g.fillText(String(s??''),x,yy,max)}
- function page(){canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;g=canvas.getContext('2d');g.fillStyle='#fffdf8';g.fillRect(0,0,W,H);g.strokeStyle='#c8a35a';g.lineWidth=3;g.strokeRect(24,24,W-48,H-48);g.fillStyle='#15202b';g.fillRect(margin,margin,available,100);text(m.school,W/2,96,39,'#ffe0a0','center',true);text('ACADEMIC SESSION '+m.session,W/2,130,23,'#ffe0a0','center');text('STUDENT RESULT CARD',W/2,188,32,'#77561e','center',true);text(m.name+'  ·  Roll '+m.roll+'  ·  '+m.className,margin+10,230,27,'#26333b','left',true,available-150);text(m.term+'  ·  '+m.father,margin+10,265,22,'#26333b','left',false,available-150);y=300;pages.push(canvas)}
- page();
- if(m.photo){try{const img=new Image();if(!/^(data:|blob:)/i.test(m.photo))img.crossOrigin='anonymous';img.src=m.photo;await img.decode();g.drawImage(img,W-margin-110,160,103,115)}catch{}}
- const row=(cells,widths,header=false)=>{let left=margin;g.fillStyle=header?'#29333b':'#f6f0e5';g.fillRect(margin,y,available,38);cells.forEach((v,i)=>{text(v,left+(i?widths[i]/2:7),y+26,20,header?'#ffffff':'#202020',i?'center':'left',header,widths[i]-12);left+=widths[i]});g.strokeStyle='#d8c5a0';g.lineWidth=1;g.beginPath();g.moveTo(margin,y+38);g.lineTo(W-margin,y+38);g.stroke();y+=39};
- for(const s of m.sections){const widths=s.head.map((_,i)=>i?available*.73/(s.head.length-1):available*.27);if(y+105>H-110)page();text(s.title,margin,y+27,25,'#77561e','left',true);y+=40;row(s.head,widths,true);for(const r of s.rows){if(y+45>H-110){page();text(s.title+' (continued)',margin,y+27,25,'#77561e','left',true);y+=40;row(s.head,widths,true)}row(r,widths)}y+=15}
- if(y+95>H-80)page();text('Class Teacher __________________',margin,y+65,21,'#77561e');text('Principal __________________',W-margin,y+65,21,'#77561e','right');
- return pages;
+ // Every report is one physical A4 portrait sheet. The row size adapts to
+ // the full saved data set, without truncating Friday tests or other entries.
+ const W=1240,H=1754,margin=50,available=W-2*margin,footerY=1658,top=308,gap=18;
+ const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
+ const g=canvas.getContext('2d');
+ function text(s,x,yy,size=25,color='#26333b',align='left',bold=false,max=available){
+  g.font=(bold?'bold ':'')+size+'px Arial';g.fillStyle=color;g.textAlign=align;g.fillText(String(s??''),x,yy,max);
+ }
+ g.fillStyle='#fffdf8';g.fillRect(0,0,W,H);g.strokeStyle='#c8a35a';g.lineWidth=3;g.strokeRect(24,24,W-48,H-48);
+ g.fillStyle='#15202b';g.fillRect(margin,margin,available,100);text(m.school,W/2,96,39,'#ffe0a0','center',true);text('ACADEMIC SESSION '+m.session,W/2,130,23,'#ffe0a0','center');
+ text('STUDENT RESULT CARD',W/2,188,31,'#77561e','center',true);
+ g.fillStyle='#faf2e2';g.fillRect(margin,205,available,88);g.strokeStyle='#d5bd90';g.lineWidth=1;g.strokeRect(margin,205,available,88);
+ text('Student Name: '+m.name,margin+12,231,25,'#26333b','left',true,available-160);
+ text('Roll No. '+m.roll+'  ·  Class: '+m.className+'  ·  '+m.term,margin+12,258,22,'#26333b','left',false,available-160);
+ text('Father Name: '+(m.father||'—'),margin+12,283,23,'#26333b','left',true,available-160);
+ // Only the enrolled student's portrait is used; never a parent photograph.
+ if(m.photo){try{const img=new Image();if(!/^(data:|blob:)/i.test(m.photo))img.crossOrigin='anonymous';img.src=m.photo;await img.decode();g.drawImage(img,W-margin-87,210,79,79)}catch{}}
+ const main=m.sections.slice(0,2),tail=m.sections.slice(2);
+ const units=s=>s.rows.length+2.55,stackUnits=ss=>ss.reduce((n,s)=>n+units(s),0);
+ let lanes=[[],[]];
+ // Long Friday lists are split into two readable tables, each preserving dates.
+ for(const section of tail){
+  const chunks=section.title.startsWith('Friday Test')&&section.rows.length>22
+    ?[{...section,rows:section.rows.slice(0,Math.ceil(section.rows.length/2))},{...section,title:section.title+' (continued)',rows:section.rows.slice(Math.ceil(section.rows.length/2))}]:[section];
+  for(const q of chunks)lanes[stackUnits(lanes[0])<=stackUnits(lanes[1])?0:1].push(q);
+ }
+ const split=lanes[0].length>0&&lanes[1].length>0;
+ const tailUnits=split?Math.max(...lanes.map(stackUnits)):stackUnits(tail);
+ const step=Math.min(39,(footerY-top-8)/(stackUnits(main)+tailUnits||1));
+ function table(section,x,y,width){
+  const titleHeight=step*1.2,font=Math.min(24,step*.62);
+  text(section.title,x,y+titleHeight*.73,font,'#77561e','left',true,width-4);y+=titleHeight;
+  const n=section.head.length,first=n===1?1:(n===2?.54:.28),widths=section.head.map((_,i)=>i?width*(1-first)/(n-1):width*first);
+  function row(cells,header,index){
+   let left=x;g.fillStyle=header?'#29333b':index%2?'#fffdf8':'#f6f0e5';g.fillRect(x,y,width,step);
+   cells.forEach((v,i)=>{text(v,left+(i?widths[i]/2:5),y+step*.72,Math.min(21,step*.60),header?'#ffffff':'#202020',i?'center':'left',header,widths[i]-8);left+=widths[i]});
+   g.strokeStyle='#d8c5a0';g.lineWidth=.7;g.beginPath();g.moveTo(x,y+step);g.lineTo(x+width,y+step);g.stroke();y+=step;
+  }
+  row(section.head,true,0);section.rows.forEach((r,i)=>row(r,false,i));return y+step*.35;
+ }
+ let y=top;
+ for(const section of main)y=table(section,margin,y,available);
+ if(split){
+  const half=(available-gap)/2;
+  for(let i=0;i<2;i++){let yy=y;for(const section of lanes[i])yy=table(section,margin+i*(half+gap),yy,half)}
+ }else for(const section of tail)y=table(section,margin,y,available);
+ g.strokeStyle='#c8a35a';g.lineWidth=1;g.beginPath();g.moveTo(margin,footerY+12);g.lineTo(W-margin,footerY+12);g.stroke();
+ text('Class Teacher __________________',margin,footerY+50,22,'#77561e');text('Principal __________________',W-margin,footerY+50,22,'#77561e','right');
+ return [canvas];
 }
 async function examPdf(m){
  const pages=await examRenderPages(m),W=pages[0].width,H=pages[0].height;
@@ -521,10 +561,19 @@ JS
 node <<'JS'
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const src=fs.readFileSync('academic.js','utf8'),a=src.indexOf("let advanceExamMode="),b=src.indexOf("const prevPage=page;",a);
-const g={fillRect(){},strokeRect(){},fillText(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}};
+const drawn=[];const g={fillRect(){},strokeRect(){},fillText(v,x,y){drawn.push([v,y])},beginPath(){},moveTo(){},lineTo(){},stroke(){}};
 const doc={addEventListener(){},createElement(){return {getContext:()=>g,toDataURL:()=> 'data:image/jpeg;base64,AA=='}}};
 const c=vm.createContext({window:{},document:doc,esc:v=>String(v??''),Blob,TextEncoder,Uint8Array,atob});
 vm.runInContext(src.slice(a,b),c);
-(async()=>{const m={school:'TOSS',session:'2026',term:'First Term',className:'Nursery',name:'Test student',roll:1,sections:[{title:'Exams',head:['Term','Marks'],rows:Array.from({length:50},(_,i)=>['Test '+i,50])}]};
-const pages=await c.examRenderPages(m);assert.ok(pages.length>1);assert.ok(pages.every(p=>p.width===1240&&p.height===1754));const pictures=c.examPictureImages(pages,m);assert.equal((pictures.match(/class="exam-a4-picture"/g)||[]).length,pages.length);const pdf=await c.examPdf(m);assert.equal(pdf.type,'application/pdf');const text=await pdf.text();assert.match(text,/MediaBox \[0 0 595.28 841.89\]/);assert.ok(text.includes('/Count '+pages.length));})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{const m={school:'TOSS',session:'2026',term:'First Term',className:'Nursery',name:'Test student',father:'Test father',roll:1,sections:[
+ {title:'Examination Results',head:['Term','Marks'],rows:Array.from({length:9},(_,i)=>['Term '+i,50])},
+ {title:'Subject-wise Marks',head:['Subject','T1','T2','T3','T4'],rows:Array.from({length:12},(_,i)=>['Subject '+i,50,40,45,50])},
+ {title:'Friday Test',head:['Date','Marks'],rows:Array.from({length:52},(_,i)=>['Friday '+i,50])},
+ {title:'Attendance',head:['Present','Absent'],rows:[[100,2]]},
+ {title:'Student Fee Rates',head:['Fee Head','Amount'],rows:Array.from({length:7},(_,i)=>['Fee '+i,1000])},
+ {title:'Shared Family Ledger',head:['Month','Previous','Total','Paid','Balance'],rows:[['December',10,20,10,10]]}
+ ]};
+const pages=await c.examRenderPages(m);assert.equal(pages.length,1);assert.ok(pages.every(p=>p.width===1240&&p.height===1754));const pictures=c.examPictureImages(pages,m);assert.equal((pictures.match(/class="exam-a4-picture"/g)||[]).length,1);
+assert.ok(drawn.some(([v])=>v==='Father Name: Test father'));for(let i=0;i<52;i++)assert.ok(drawn.some(([v])=>v==='Friday '+i));for(let i=0;i<12;i++)assert.ok(drawn.some(([v])=>v==='Subject '+i));for(let i=0;i<7;i++)assert.ok(drawn.some(([v])=>v==='Fee '+i));assert.ok(drawn.every(([,y])=>y>=0&&y<1754));
+const pdf=await c.examPdf(m);assert.equal(pdf.type,'application/pdf');const data=await pdf.text();assert.match(data,/MediaBox \[0 0 595.28 841.89\]/);assert.match(data,/\/Count 1\b/);})().catch(e=>{console.error(e);process.exitCode=1});
 JS
