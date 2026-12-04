@@ -124,8 +124,6 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               for k in ['project','site','identity','account']:f.write(k+'='+targets[0][k]+'\n')
           PY
-          python3 .github/release/customer-release.py prepare reviewed "$SCHOOL_ID" school-build
-          for f in school-build/*.js; do node --check "$f"; done
       - name: Check deployment identity claims without logging credentials
         env:
           WIF_PROVIDER: ${{ steps.school.outputs.identity }}
@@ -151,6 +149,21 @@ jobs:
           token_format: access_token
           workload_identity_provider: ${{ steps.school.outputs.identity }}
           service_account: ${{ steps.school.outputs.account }}
+      - name: Load school-specific paid approvals and build its edition
+        env:
+          ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PROJECT: ${{ steps.school.outputs.project }}
+          MASTER_SHA: ${{ steps.master.outputs.sha }}
+          SCHOOL_ID: ${{ matrix.school_id }}
+        run: |
+          set -euo pipefail
+          if [[ -f verified-registry/prepared-registry.json ]]; then
+            export ADVANCE_SCHOOL_REGISTRY="$(cat verified-registry/prepared-registry.json)"
+          fi
+          python3 .github/release/school-paid-approval.py
+          python3 .github/release/customer-release.py prepare reviewed "$SCHOOL_ID" school-build
+          for f in school-build/*.js; do node --check "$f"; done
       - name: Confirm isolated project, reviewed rules and zero existing hosting releases
         env:
           PROJECT: ${{ steps.school.outputs.project }}
