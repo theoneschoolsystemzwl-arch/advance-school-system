@@ -152,6 +152,8 @@ def validated(s):
 def prepare(artifact,school,out):
     release=m.read(artifact/'hosting-public/release-version.json')
     assert eligible(school,release);s=validated(school)
+    display_name = 'School ' + m.slot_name(s['id']).rsplit('-', 1)[-1].title()
+    s = {**s, 'name': display_name, 'nameUr': display_name}
     theme=THEMES[s['id']]
     assert re.fullmatch(r'[a-f0-9]{40}',release['version'])
     assert release['version']==os.environ['MASTER_SHA']
