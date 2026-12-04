@@ -1,6 +1,6 @@
 {
   "kind": "bugfix",
-  "title": "Three-level Exam navigation",
-  "notesUr": "ایگزام میں پہلے چار بڑے مین ٹیب؛ مین ٹیب کے انتخاب پر ٹرم، ٹرم کے انتخاب پر کلاسیں، کلاس کے انتخاب پر متعلقہ رزلٹ۔ تمام ریکارڈ اور حساب برقرار۔",
+  "title": "Save individual Examination cards or all edited cards",
+  "notesUr": "ہر امتحانی کارڈ پر Save اور کلاسوں کے ساتھ اوپر Save All۔ ایک بچے کا کارڈ محفوظ کرنے سے دوسرے بچوں کے غیر محفوظ نمبر برقرار رہیں گے۔",
   "requiredFeatures": []
 }
