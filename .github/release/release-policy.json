@@ -1,6 +1,6 @@
 {
   "kind": "bugfix",
-  "title": "Consistent compact dashboard navigation",
-  "notesUr": "تمام مین ٹیبز کے ساتھ سرچ، اوپر Edit Access، اضافی ہیڈنگ اور Selected Session ڈراپ ڈاؤن ختم، یکساں نمبر والے ذیلی ٹیبز۔ سیشن کا انتخاب اوپر سے۔",
+  "title": "Session landing and explicit create-session control",
+  "notesUr": "Settings کی جگہ Session، مین ٹیب پر صرف ذیلی ٹیبز، 01 Session پر سیشن مینجمنٹ اور Active کی سبز LED؛ Create a New Session دبانے پر ہی فارم۔ سب مین ٹیبز پر Edit access یا View only۔",
   "requiredFeatures": []
 }

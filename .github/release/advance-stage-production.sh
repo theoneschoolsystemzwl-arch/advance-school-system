@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 python3 .release-input/.github/release/advance-dashboard-compact.py
+node .release-input/.github/release/test-session-landing.cjs
 for f in *.js; do node --check "$f"; done
 mkdir -p hosting-public
 cp .release-input/.github/release/holiday-catalog.json hosting-public/holiday-catalog.json
@@ -418,6 +419,14 @@ html body #root .advance-owner-session-line[data-session-status="Upcoming"]{back
 .advance-session-choices{display:grid;gap:5px}
 .advance-session-choices button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;text-align:left;padding:7px}
 .advance-session-choices button small{grid-column:1/-1}
+html body #root #wizard-session-manager .advance-session-create-toggle{width:100%!important;min-height:38px!important;margin-top:7px!important;font-weight:850!important}
+html body #root .advance-session-manager-row strong{display:flex;align-items:center;flex-wrap:wrap;gap:3px}
+html body #root .advance-session-state{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+html body #root .advance-session-state i{display:inline-block;flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:#9aa0a7}
+html body #root .advance-session-manager-row[data-session-status="Active"] .advance-session-state i{background:#4dff77;box-shadow:0 0 5px 2px #39ff65;animation:advance-session-led-pulse 1.6s ease-in-out infinite}
+html body #root .advance-session-manager-row[data-session-status="Upcoming"] .advance-session-state i{background:#ffd16b}
+@keyframes advance-session-led-pulse{0%,100%{opacity:1}50%{opacity:.65}}
+@media(prefers-reduced-motion:reduce){html body #root .advance-session-manager-row .advance-session-state i{animation:none!important}}
 ADVANCE_COMPACT_MODULES
 grep -q 'advance-3d-glow-v1' hosting-public/compact.css
 export RELEASE="$GITHUB_SHA"

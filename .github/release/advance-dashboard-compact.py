@@ -46,3 +46,41 @@ document.addEventListener('click',async e=>{
     ("aria-pressed=\"'+String(!!on)+'\">'+esc(label)+'</button>'}", "aria-pressed=\"'+String(!!on)+'\">'+(kind==='mode'?advanceNumberedLabel(31+['term','friday','report','class-result'].indexOf(value),label):esc(label))+'</button>'}"),
     ("class=\"'+(on?'primary':'')+'\">'+esc(label)+'</button>'}", "class=\"'+(k==='mode'?'advance-compact-subtab ':'')+(on?'primary':'')+'\">'+(k==='mode'?advanceNumberedLabel(v==='teacher'?26:27,label):esc(label))+'</button>'}"),
 ])
+
+# Session landing: the main module reveals tabs, then 01 reveals only the manager.
+# Creation is a deliberate third click. No permission or saved-record changes.
+edit('app.js',[
+    ("GROUPS=['Settings','Admission','Fees','Staff','Attendance']", "GROUPS=['Session','Admission','Fees','Staff','Attendance']"),
+    ("function advanceNumberedLabel(n,label){", """function advanceModuleAccessLabel(g){
+ if(tab>0&&academicContentOpen&&allowed(tab))return editor(tab)?'Edit access':'View only';
+ return Array.from({length:5},(_,i)=>g*5+i+1).some(n=>allowed(n)&&editor(n))?'Edit access':'View only';
+}
+function advanceNumberedLabel(n,label){"""),
+    ("+(tab>0&&academicContentOpen?'<span class=\"pill advance-module-access\">'+(editor(tab)?'Edit access':'View only')+'</span>':'')", "+'<span class=\"pill advance-module-access\">'+advanceModuleAccessLabel(group)+'</span>'"),
+    ("tab=group===0&&allowed(1)?1:group===5&&allowed(26)?26:group===4&&allowed(21)?21:0;academicContentOpen=tab===1||tab===26||tab===21;", "tab=group===5&&allowed(26)?26:group===4&&allowed(21)?21:0;academicContentOpen=tab===26||tab===21;if(group===0)window.AdvanceResetSessionLanding?.();"),
+])
+edit('academic.js',[
+    ("window.AdvanceSettingsLabels=['Create a Session',", "window.AdvanceSettingsLabels=['Session',"),
+    ("let wizardManagerOpen=false,wizardManagerChoice=3,", """let wizardManagerCreateOpen=false;
+window.AdvanceResetSessionLanding=function(){
+ wizardManagerCreateOpen=false;wizardManagerOpen=false;wizardManagerUnlocked=0;
+ wizardLiveEditId='';wizardLiveStep=1;wizardTemplateEdit=0;
+};
+let wizardManagerOpen=false,wizardManagerChoice=3,"""),
+    ("wizardTemplateEdit=0;wizardManagerOpen=false;wizardManagerUnlocked=0;group=0;tab=1;academicContentOpen=true;ownerSettingsOpen=false;", "wizardTemplateEdit=0;wizardManagerCreateOpen=false;wizardManagerOpen=false;wizardManagerUnlocked=0;group=0;tab=1;academicContentOpen=true;ownerSettingsOpen=false;"),
+    ("wizardLiveEditId=s.id;wizardLiveStep=1;selected=s.id;wizardTemplateEdit=0;wizardManagerOpen=false;", "wizardLiveEditId=s.id;wizardLiveStep=1;selected=s.id;wizardTemplateEdit=0;wizardManagerCreateOpen=false;wizardManagerOpen=false;"),
+    ("if(editable&&!wizardManagerOpen&&!wizardEditingTemplate()&&!wizardLiveSession())wizardAutoCheckDefaults(one);", "if(editable&&wizardManagerCreateOpen&&!wizardManagerOpen&&!wizardEditingTemplate()&&!wizardLiveSession())wizardAutoCheckDefaults(one);"),
+    ("""return '<div class="row" style="padding:6px;border:1px solid #d5c18a;border-radius:8px;margin:4px 0"><div><strong>'+esc(s.name||s.year)+' · '+status+'</strong>""", """return '<div class="row advance-session-manager-row" data-session-status="'+esc(status)+'" style="padding:6px;border:1px solid #d5c18a;border-radius:8px;margin:4px 0"><div><strong>'+esc(s.name||s.year)+' · <span class="advance-session-state"><i aria-hidden="true"></i>'+status+'</span></strong>"""),
+    ("+cards+reminder;", "+cards+(wizardManagerCreateOpen?reminder:'');"),
+    (""" return header+'</section><section class="panel advance-create-session-card"><h3>Create a New Session</h3>""", """ const createButton='<button type="button" class="primary advance-session-create-toggle" data-wizard-create-toggle aria-expanded="'+String(wizardManagerCreateOpen)+'">'+(wizardManagerCreateOpen?'Close New Session':'Create a New Session')+'</button>';
+ if(!wizardManagerCreateOpen)return header+createButton+'</section>';
+ return header+createButton+'</section><section class="panel advance-create-session-card"><h3>Create a New Session</h3>"""),
+    ("[data-wizard-manager-template],[data-wizard-manager-refresh],[data-wizard-manager-blank],[data-wizard-manager-back],[data-wizard-manager-hide],[data-wizard-template-done]", "[data-wizard-create-toggle],[data-wizard-manager-template],[data-wizard-manager-refresh],[data-wizard-manager-blank],[data-wizard-manager-back],[data-wizard-manager-hide],[data-wizard-template-done]"),
+    (" const form=b.closest('[data-wizard-manager-form]');\n if(b.hasAttribute('data-wizard-template-done'))", """ if(b.hasAttribute('data-wizard-create-toggle')){
+  wizardManagerCreateOpen=!wizardManagerCreateOpen;wizardManagerUnlocked=0;wizardManagerTap={count:0,key:0,at:0};render();return;
+ }
+ const form=b.closest('[data-wizard-manager-form]');
+ if(b.hasAttribute('data-wizard-template-done'))"""),
+    ("if(b.hasAttribute('data-wizard-manager-back')){wizardManagerOpen=false;wizardManagerUnlocked=0;render();return}", "if(b.hasAttribute('data-wizard-manager-back')){wizardManagerCreateOpen=false;wizardManagerOpen=false;wizardManagerUnlocked=0;render();return}"),
+    ("wizardManagerOpen=false;wizardManagerUnlocked=0;render();toast('Session created. Existing active session retained.');", "wizardManagerCreateOpen=false;wizardManagerOpen=false;wizardManagerUnlocked=0;render();toast('Session created. Existing active session retained.');"),
+])
