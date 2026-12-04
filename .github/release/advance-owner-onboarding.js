@@ -8,7 +8,7 @@ function mount(){
  const host=document.getElementById('owner-settings');
  if(!host||host.querySelector('[data-toss-owner-onboarding]')||!window.owner?.()||!window.AdvancePasswordAvailable?.())return;
  const panel=el('section');panel.className='panel section';panel.dataset.tossOwnerOnboarding='1';
- panel.append(el('h3',tr('School Owner Setup · School One to Ten','اسکول اونر سیٹ اپ · اسکول ون تا ٹین')),el('p',tr('Only the developer prepares school owner invitations. Draft emails are kept in this browser session only. Saving a draft does not create a Firebase account.','صرف ڈیولپر اونر کی دعوت تیار کرتا ہے۔ ای میل کے ڈرافٹ صرف اس براؤزر سیشن میں ہیں۔ ڈرافٹ سے Firebase اکاؤنٹ نہیں بنتا۔')));
+ panel.append(el('h3',tr('School Owner Setup · School One to Seven','اسکول اونر سیٹ اپ · اسکول ون تا سیون')),el('p',tr('Only the developer prepares school owner invitations. Draft emails are kept in this browser session only. Saving a draft does not create a Firebase account.','صرف ڈیولپر اونر کی دعوت تیار کرتا ہے۔ ای میل کے ڈرافٹ صرف اس براؤزر سیشن میں ہیں۔ ڈرافٹ سے Firebase اکاؤنٹ نہیں بنتا۔')));
  let drafts={};try{drafts=JSON.parse(sessionStorage.getItem(key)||'{}')}catch{}
  for(const school of release.schools||[]){
   const row=el('section');row.className='panel';row.append(el('strong',school.name),el('p',school.state==='unprovisioned'?tr('Firebase project not connected','Firebase پروجیکٹ ابھی منسلک نہیں'):tr('Project connected · verify owner account before invitation','پروجیکٹ منسلک · دعوت سے پہلے اونر اکاؤنٹ چیک کریں')));

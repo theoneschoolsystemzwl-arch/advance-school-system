@@ -7,7 +7,7 @@ def load(name):
 m=load('master-release');c=load('customer-release')
 assert [m.version(x) for x in [1,2,11,12,13,21,22]]==['1.0','1.1','1.10','1.2.1','1.2.2','1.2.10','1.3.1']
 os.environ.pop('ADVANCE_SCHOOL_REGISTRY',None)
-reg=m.registry();assert len(reg['schools'])==10 and not any(c.eligible(s,{'requiredFeatures':[]}) for s in reg['schools'])
+reg=m.registry();assert len(reg['schools'])==7 and not any(c.eligible(s,{'requiredFeatures':[]}) for s in reg['schools'])
 policy=m.read(HERE/'release-policy.json');first=m.make_release({'version':'0'*40},'a'*40,policy,reg);assert first['softwareVersion']=='1.0'
 second=m.make_release(first,'b'*40,policy,reg);assert second['softwareVersion']=='1.1'
 assert m.make_release(second,'b'*40,policy,reg)['releaseNumber']==2
@@ -22,7 +22,7 @@ assert m.slot_name('S01')=='TOSS-SCHOOL-ONE'
 assert m.slot_name('S04')=='TOSS-SCHOOL-FOUR'
 assert m.slot_name('S10')=='TOSS-SCHOOL-TEN'
 assert [s['name'] for s in first['schools']]==[m.slot_name(s['id']) for s in reg['schools']]
-print('Version ordering, ten isolated inactive slots, and paid feature entitlement gates passed')
+print('Version ordering, seven isolated inactive slots, and paid feature entitlement gates passed')
 # Validate a realistic, fictional independent deployment identity; reject master reuse.
 school = dict(id='S01', name='TOSS-SCHOOL-ONE', nameUr='ٹاس سکول ون', state='pilot', approved=True,
     projectId='fictional-school-one', site='fictional-school-one', ownerUid='fictionalOwnerUid123456789', entitlements=[],
@@ -57,3 +57,15 @@ for slot,theme in c.THEMES.items():
     assert theme[0] in css and theme[1] in css and f'data-toss-school-theme="{slot}"' in css
     assert css.count('{')==css.count('}')
 print('Ten independent school themes validated')
+
+# A legacy ten-slot secret is accepted only when its last three are unused.
+legacy={**reg,'schools':reg['schools']+[dict(id=f'S{i:02}',name=m.slot_name(f'S{i:02}'),state='unprovisioned',entitlements=[]) for i in range(8,11)]}
+os.environ['ADVANCE_SCHOOL_REGISTRY']=json.dumps(legacy)
+assert m.registry()==reg
+legacy['schools'][-1]['projectId']='existing-project'
+os.environ['ADVANCE_SCHOOL_REGISTRY']=json.dumps(legacy)
+try:m.registry()
+except AssertionError:pass
+else:raise AssertionError('Refusing to hide an existing project')
+os.environ.pop('ADVANCE_SCHOOL_REGISTRY',None)
+print('Seven live registry slots, legacy compatibility, and safe retirement passed')

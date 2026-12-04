@@ -23,7 +23,15 @@ def slot_name(school_id):
 def registry():
     data=json.loads(os.environ['ADVANCE_SCHOOL_REGISTRY']) if os.environ.get('ADVANCE_SCHOOL_REGISTRY') else read(HERE/'schools.json')
     slots=data['schools']
-    assert [s['id'] for s in slots]==[f"S{i:02}" for i in range(1,11)]
+    enabled_ids=[f"S{i:02}" for i in range(1,8)]
+    legacy_ids=[f"S{i:02}" for i in range(1,11)]
+    assert [s['id'] for s in slots] in (enabled_ids,legacy_ids)
+    # Existing private registries may still contain the three unused placeholders.
+    # Refuse to silently remove any actual or approved project.
+    for s in slots[7:]:
+        assert s['state']=='unprovisioned' and not s.get('approved') and not s.get('projectId') and not s.get('site'), 'Cannot retire a provisioned school'
+    slots=slots[:7]
+    data={**data,'schools':slots}
     ids={data['master']['projectId']}; sites={data['master']['site']}
     for s in slots:
         assert s['state'] in ('unprovisioned','pilot','active','paused')

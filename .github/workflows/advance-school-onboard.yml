@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       school_id:
-        description: 'Approved school slots, comma-separated (e.g. S02,S03,S04)'
+        description: 'Approved school slots S01–S07, comma-separated (e.g. S02,S03,S04)'
         required: true
         type: string
       master_run_id:
@@ -32,8 +32,8 @@ jobs:
           python3 - <<'PY'
           import os,re,json
           slots=[s.strip() for s in os.environ['REQUESTED_SLOTS'].split(',')]
-          assert 1<=len(slots)<=10 and len(slots)==len(set(slots))
-          assert all(re.fullmatch(r'S(?:0[1-9]|10)',s) for s in slots)
+          assert 1<=len(slots)<=7 and len(slots)==len(set(slots))
+          assert all(re.fullmatch(r'S0[1-7]',s) for s in slots)
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('slots='+json.dumps(slots,separators=(',',':'))+'\n')
           PY
@@ -86,7 +86,7 @@ jobs:
           SCHOOL_ID: ${{ matrix.school_id }}
         run: |
           set -euo pipefail
-          [[ "$SCHOOL_ID" =~ ^S(0[1-9]|10)$ ]]
+          [[ "$SCHOOL_ID" =~ ^S0[1-7]$ ]]
           curl -fsSL "https://advance-school-system-zwl-2026.web.app/release-version.json?t=$GITHUB_RUN_ID" -o current-master.json
           python3 - <<'PY'
           import json,os

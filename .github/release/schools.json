@@ -48,24 +48,6 @@
       "name": "TOSS-SCHOOL-SEVEN",
       "state": "unprovisioned",
       "entitlements": []
-    },
-    {
-      "id": "S08",
-      "name": "TOSS-SCHOOL-EIGHT",
-      "state": "unprovisioned",
-      "entitlements": []
-    },
-    {
-      "id": "S09",
-      "name": "TOSS-SCHOOL-NINE",
-      "state": "unprovisioned",
-      "entitlements": []
-    },
-    {
-      "id": "S10",
-      "name": "TOSS-SCHOOL-TEN",
-      "state": "unprovisioned",
-      "entitlements": []
     }
   ]
 }
