@@ -1,6 +1,6 @@
 {
   "kind": "bugfix",
-  "title": "Mobile term result cards and marks entry",
-  "notesUr": "Exam ٹیب میں تینوں ٹرمز کے رزلٹ اب ایک طالب علم فی کارڈ، اگلا/پچھلا طالب علم اور چار مضامین فی صفحہ دکھاتے ہیں۔ نمبر، فیصد، پوزیشن اور محفوظ ریکارڈ وہی ہیں؛ Friday Test میں تبدیلی نہیں۔",
+  "title": "Four-column term marks with colored result cards",
+  "notesUr": "Term Exam میں چار مضامین فی لائن اور تمام مضامین ایک ساتھ۔ رزلٹ کارڈ پر سنہری بارڈر اور رول نمبر کے مطابق رنگ۔ طالب علم فہرست سے منتخب کریں۔ Friday Test اور نتائج محفوظ رکھنے کا طریقہ برقرار ہے۔",
   "requiredFeatures": []
 }
