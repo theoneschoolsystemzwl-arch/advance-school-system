@@ -105,6 +105,8 @@ jobs:
           export ADVANCE_SCHOOL_REGISTRY="$(cat private-eight.json)"
           python3 .github/release/school-paid-approval.py
           python3 .github/release/customer-release.py prepare reviewed S08 school-build
+          # Only the already-public release manifest is readable cross-origin.
+          python3 -c 'import json; from pathlib import Path; p=Path("firebase.json"); d=json.loads(p.read_text()); h=d["hosting"].setdefault("headers",[]); h.append({"source":"/release-version.json","headers":[{"key":"Access-Control-Allow-Origin","value":"*"},{"key":"Cache-Control","value":"no-store"}]}); p.write_text(json.dumps(d))'
           for file in school-build/*.js; do node --check "$file"; done
           jq -e '.hosting.site=="toss-school-eight" and .hosting.public=="school-build"' firebase.json
           python - <<'PY'
