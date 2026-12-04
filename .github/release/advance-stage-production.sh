@@ -16,7 +16,7 @@ def once(a,b):
     s=s.replace(a,b,1)
 helper=r'''
 /* BEGIN ADVANCE CALENDAR TESTS */
-let advanceTestSelection={session:'',id:'',armed:false,open:false}, advanceTestBusy=false;
+let advanceTestSelection={session:'',id:'',armed:false,open:false}, advanceTestBusy=false, advanceTestSaveVersion=0, advanceTestSaveStatus='';
 function advanceTestCanWrite(s){
  return !!(s&&wizardLiveStep===11&&wizardLiveSession()?.id===s.id&&wizardLiveEditable()&&BOOT.cloud);
 }
@@ -32,11 +32,11 @@ function advanceTestControls(s){
  if(!advanceTestCanWrite(s))return '';
  const state=advanceTestState(s), tests=advanceTestTypes(s), selected=tests.find(t=>t.id===state.id);
  return '<section class="advance-test-panel"><button type="button" class="primary advance-test-toggle" data-advance-test-action="toggle" aria-expanded="'+state.open+'">Create Test</button>'+
- (state.open?'<div class="advance-test-tools"><label for="advance-test-name">Test Name</label><div class="advance-test-input-row"><input id="advance-test-name" maxlength="80" placeholder="e.g. Friday Test, Talent Test"><button type="button" data-advance-test-action="add">+ Add New Test</button></div><div class="advance-test-list" aria-label="Select Test">'+tests.map(t=>'<button type="button" data-advance-test-select="'+esc(t.id)+'" aria-pressed="'+(t.id===state.id)+'" class="'+(t.id===state.id?'primary':'')+'">'+esc(t.name)+'</button>').join('')+'</div><div class="advance-test-input-row"><button type="button" data-advance-test-action="arm" '+(!selected?'disabled':'')+' aria-pressed="'+state.armed+'">'+(state.armed?'Cancel Date Selection':'Select Date in the Calendar')+'</button></div><p class="advance-test-hint" aria-live="polite">'+(state.armed?'Click any date below to add '+esc(selected.name)+'. Select another date to repeat, or cancel when finished.':selected?'Selected: '+esc(selected.name):'Add a test name, then select the test.')+'</p></div>':'')+'</section>';
+ (state.open?'<div class="advance-test-tools"><label for="advance-test-name">Test Name</label><div class="advance-test-input-row"><input id="advance-test-name" maxlength="80" placeholder="e.g. Friday Test, Talent Test"><button type="button" data-advance-test-action="add">+ Add New Test</button></div><div class="advance-test-list" aria-label="Select Test">'+tests.map(t=>'<button type="button" data-advance-test-select="'+esc(t.id)+'" aria-pressed="'+(t.id===state.id)+'" class="'+(t.id===state.id?'primary':'')+'">'+esc(t.name)+'</button>').join('')+'</div><div class="advance-test-input-row"><button type="button" data-advance-test-action="arm" '+(!selected?'disabled':'')+' aria-pressed="'+state.armed+'">'+(state.armed?'Cancel Date Selection':'Select Date in the Calendar')+'</button></div><p class="advance-test-hint" aria-live="polite">'+(state.armed?'Tap a date to add '+esc(selected.name)+'. Tap again to remove it. Keep tapping other dates.':selected?'Selected: '+esc(selected.name):'Add a test name, then select the test.')+'</p><div class="advance-test-save-row"><small data-advance-test-status aria-live="polite">'+esc(advanceTestSaveStatus)+'</small><button type="button" data-advance-test-action="retry" '+(advanceTestSaveStatus.startsWith('Save failed')?'':'hidden')+'>Retry Save</button></div></div>':'')+'</section>';
 }
 function advanceTestDateAttributes(s,date){
- if(!advanceTestCanWrite(s)||!advanceTestState(s).armed)return '';
- return ' data-advance-test-date="'+esc(date)+'" role="button" tabindex="0"';
+ if(!advanceTestCanWrite(s))return '';
+ return ' data-advance-test-date="'+esc(date)+'"'+(advanceTestState(s).armed?' role="button" tabindex="0"':'');
 }
 async function advanceTestPersist(s,field,next){
  if(!advanceTestCanWrite(s)||advanceTestBusy)return false;
@@ -58,12 +58,54 @@ async function advanceTestAdd(s,raw){
  const name=String(raw||'').trim().replace(/\s+/g,' ');
  if(!name||name.length>80){toast('Enter a test name (1–80 characters).');return;}
  const tests=advanceTestTypes(s),existing=tests.find(t=>t.name.toLowerCase()===name.toLowerCase());
- if(existing){Object.assign(advanceTestState(s),{id:existing.id,armed:false});render();toast('Existing test selected.');return;}
+ if(existing){Object.assign(advanceTestState(s),{id:existing.id,armed:true});advanceTestUpdateControls(s);toast('Existing test selected.');return;}
  const test={id:sid(),name};
  if(await advanceTestPersist(s,'calendarTests',[...tests,test])){
-  if(advanceTestCanWrite(s)){Object.assign(advanceTestState(s),{id:test.id,armed:false});render();}
+  if(advanceTestCanWrite(s)){Object.assign(advanceTestState(s),{id:test.id,armed:true});advanceTestUpdateControls(s);}
   toast('Test created. Select a date in the calendar.');
  }
+}
+function advanceTestUpdateControls(s){
+ if(!advanceTestCanWrite(s))return;
+ const panel=document.querySelector?.('.advance-test-panel');
+ if(panel)panel.outerHTML=advanceTestControls(s);
+ const armed=advanceTestState(s).armed;
+ for(const tile of document.querySelectorAll?.('[data-advance-test-date]')||[]){
+  if(armed){tile.setAttribute('role','button');tile.setAttribute('tabindex','0');}
+  else{tile.removeAttribute('role');tile.removeAttribute('tabindex');}
+ }
+}
+function advanceTestRefreshTile(s,date){
+ const tile=document.querySelector?.('[data-advance-test-date="'+date+'"]');
+ if(!tile)return;
+ const items=advanceCalendarEvents(s).filter(e=>e.start<=date&&date<=e.end),term=items.find(e=>e.kind==='term');
+ const events=items.filter(e=>e.kind!=='term');
+ if(new Date(date+'T12:00:00Z').getUTCDay()===0)events.push({kind:'sunday',name:'Sunday Holiday',color:advanceCalendarKinds.sunday[1]});
+ const rank=['vacation','holiday','sunday','result','exam','sheet','test','event'];
+ events.sort((a,b)=>rank.indexOf(a.kind)-rank.indexOf(b.kind));
+ const fill=events[0]?.color||term?.color||'#e7ecef';
+ tile.style.setProperty('--day-fill',fill);tile.style.setProperty('--day-ink',advanceCalInk(fill));
+ const list=tile.querySelector('.advance-cal-events');
+ if(list)list.innerHTML=events.map((e,k)=>'<span class="advance-cal-event '+(k===0?'advance-cal-main-event':'')+'" style="--event-fill:'+e.color+';--event-ink:'+advanceCalInk(e.color)+'">'+esc(e.name)+(e.detail?'<small>'+esc(e.detail)+'</small>':'')+'</span>').join('');
+}
+function advanceTestSetStatus(message){
+ advanceTestSaveStatus=message;
+ const el=document.querySelector?.('[data-advance-test-status]'),retry=document.querySelector?.('[data-advance-test-action="retry"]');
+ if(el)el.textContent=message;
+ if(retry)retry.hidden=!message.startsWith('Save failed');
+}
+function advanceTestQueueSave(){
+ const version=++advanceTestSaveVersion;
+ if(!save()){advanceTestSetStatus('Save failed – retry');return null;}
+ advanceTestSetStatus('Saving…');
+ // Persist immediately using the existing ordered Firebase write queue, without blocking subsequent taps.
+ return BOOT.flush().then(()=>{
+  if(version===advanceTestSaveVersion)advanceTestSetStatus('Auto saved ✓');
+  return true;
+ }).catch(err=>{
+  if(version===advanceTestSaveVersion){advanceTestSetStatus('Save failed – retry');toast(err?.message||'Calendar save failed. Retry before leaving.');}
+  return false;
+ });
 }
 async function advanceTestSchedule(s,date){
  if(!advanceTestCanWrite(s)||advanceTestBusy)return;
@@ -71,13 +113,13 @@ async function advanceTestSchedule(s,date){
  if(!state.armed||!test||! /^\d{4}-\d{2}-\d{2}$/.test(date)||date<s.start||date>s.end)return;
  const parsed=new Date(date+'T12:00:00Z');
  if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date)return;
- const events=Array.isArray(s.events)?s.events:[];
- if(events.some(e=>e.testId===test.id&&e.start===date)){toast('This test is already scheduled on this date.');return;}
- const event={id:sid(),testId:test.id,name:test.name,start:date,end:date,color:'#f6d365'};
- if(await advanceTestPersist(s,'events',[...events,event])){
-  if(advanceTestCanWrite(s))render();
-  toast(test.name+' saved on '+date+'.');
- }
+ const prior=s.events,events=Array.isArray(prior)?prior:[];
+ const matches=e=>e.testId===test.id&&e.start===date&&e.end===date;
+ s.events=events.some(matches)?events.filter(e=>!matches(e)):[...events,{id:sid(),testId:test.id,name:test.name,start:date,end:date,color:'#f6d365'}];
+ advanceTestRefreshTile(s,date);
+ const saving=advanceTestQueueSave();
+ if(!saving){if(prior===undefined)delete s.events;else s.events=prior;advanceTestRefreshTile(s,date);toast('Calendar test could not be queued. Please try again.');return;}
+ await saving;
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest?.('[data-advance-test-action],[data-advance-test-select],[data-advance-test-date]');
@@ -86,15 +128,16 @@ document.addEventListener('click',async e=>{
  const s=wizardLiveSession();
  if(!advanceTestCanWrite(s)||advanceTestBusy)return;
  const state=advanceTestState(s);
- if(b.dataset.advanceTestDate){await advanceTestSchedule(s,b.dataset.advanceTestDate);return;}
+ if(b.dataset.advanceTestDate){if(state.armed)await advanceTestSchedule(s,b.dataset.advanceTestDate);return;}
  if(b.dataset.advanceTestSelect){
-  if(advanceTestTypes(s).some(t=>t.id===b.dataset.advanceTestSelect)){state.id=b.dataset.advanceTestSelect;state.armed=false;render();}
+  if(advanceTestTypes(s).some(t=>t.id===b.dataset.advanceTestSelect)){state.id=b.dataset.advanceTestSelect;state.armed=true;advanceTestUpdateControls(s);}
   return;
  }
  switch(b.dataset.advanceTestAction){
-  case 'toggle':state.open=!state.open;state.armed=false;render();break;
+  case 'toggle':state.open=!state.open;state.armed=false;advanceTestUpdateControls(s);break;
   case 'add':await advanceTestAdd(s,document.getElementById('advance-test-name')?.value);break;
-  case 'arm':if(state.id){state.armed=!state.armed;render();}break;
+  case 'arm':if(state.id){state.armed=!state.armed;advanceTestUpdateControls(s);}break;
+  case 'retry':await advanceTestQueueSave();break;
  }
 },true);
 document.addEventListener('keydown',e=>{
@@ -123,34 +166,47 @@ cat >> compact.css <<'ADVANCE_CALENDAR_TEST_CSS'
 .advance-test-panel input{flex:1;min-width:130px;background:#fff!important;color:#172b36!important}
 .advance-test-panel .advance-test-list{display:flex;gap:5px;flex-wrap:wrap}
 .advance-test-panel button[aria-pressed=true]{outline:2px solid #f6d365;outline-offset:-2px}
-.advance-cal-tile[data-advance-test-date]{cursor:pointer;border:2px dashed #bd8b26!important}
-.advance-cal-tile[data-advance-test-date]:focus-visible{outline:3px solid #224aa9!important;outline-offset:1px}
+.advance-year-calendar .advance-cal-tile[data-advance-test-date],.advance-year-calendar .advance-cal-tile[data-advance-test-date] *{user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none;touch-action:manipulation}
+.advance-cal-tile[data-advance-test-date][role=button]{cursor:pointer}
+.advance-test-save-row{display:flex;align-items:center;justify-content:space-between;gap:4px;color:#fff!important}
+.advance-test-save-row [hidden]{display:none!important}
+.advance-cal-tile[data-advance-test-date][role=button]:focus-visible{outline:3px solid #224aa9!important;outline-offset:1px}
 ADVANCE_CALENDAR_TEST_CSS
 
 node <<'ADVANCE_CALENDAR_TEST_JS'
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 (async()=>{
- const session={id:'s1',name:'2026',start:'2026-12-01',end:'2026-12-31',status:'Active',terms:[],exams:[],holidays:[],events:[{id:'old',name:'School event',start:'2026-12-06',end:'2026-12-06'}]};
- let count=0,writes=0; const c={wizardLiveStep:11,wizardLiveSession:()=>session,wizardLiveEditable:()=>c.edit,edit:true,BOOT:{cloud:true,flush:async()=>{}},save:()=>{writes++;return true},sid:()=>String(++count),render(){},toast(){},esc:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),document:{addEventListener(){}}};
+ const session={id:'s1',name:'2026',start:'2026-12-01',end:'2026-12-31',status:'Active',terms:[],exams:[],holidays:[{name:'School holiday',start:'2026-12-04',end:'2026-12-04'}],events:[{id:'old',name:'School event',start:'2026-12-06',end:'2026-12-06'}]};
+ let count=0,writes=0,renders=0,waiters=[],defer=false,queued=true,flushFailure=false;
+ const html={},tile=date=>({style:{setProperty(){}},querySelector:()=>({set innerHTML(v){html[date]=v}})});
+ const c={wizardLiveStep:11,wizardLiveSession:()=>session,wizardLiveEditable:()=>c.edit,edit:true,BOOT:{cloud:true,flush:()=>flushFailure?Promise.reject(Error('blocked')):defer?new Promise(resolve=>waiters.push(resolve)):Promise.resolve()},save:()=>{writes++;return queued},sid:()=>String(++count),render(){renders++},toast(){},esc:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),document:{addEventListener(){},querySelector(selector){const m=selector.match(/^\[data-advance-test-date="([^"]+)"\]$/);return m?tile(m[1]):null}}};
  vm.createContext(c);const source=fs.readFileSync('academic.js','utf8');
  const kinds=source.match(/const advanceCalendarKinds=\{[^\n]+\};/)[0];
  const calendar=source.slice(source.indexOf('function advanceCalendarEvents(s){'),source.indexOf('function wizardLivePanel(s,header){'));
  vm.runInContext(kinds+'\n'+calendar,c);
- const run=expr=>vm.runInContext(expr,c);
- c.session=session;
+ const run=expr=>vm.runInContext(expr,c);c.session=session;
  assert.match(run('advanceCalendarPanel(session)'),/Create Test/);
  run('advanceTestState(session).open=true');
  await run("advanceTestAdd(session,' Friday Test ')");await run("advanceTestAdd(session,'Talent <Test>')");
  assert.equal(session.calendarTests.length,2);
  assert.match(run('advanceCalendarPanel(session)'),/Talent &lt;Test>/);
  await run("advanceTestAdd(session,'friday test')");assert.equal(session.calendarTests.length,2);
- run('advanceTestState(session).armed=true');
- assert.match(run('advanceCalendarPanel(session)'),/data-advance-test-date="2026-12-04"/);
- await run("advanceTestSchedule(session,'2026-12-04')");await run("advanceTestSchedule(session,'2026-12-11')");await run("advanceTestSchedule(session,'2026-12-04')");await run("advanceTestSchedule(session,'2027-01-01')");
- assert.equal(session.events.length,3);assert.equal(session.events[0].id,'old');assert.match(run('advanceCalendarPanel(session)'),/Friday Test/);
- c.edit=false;assert.doesNotMatch(run('advanceCalendarPanel(session)'),/Create Test|data-advance-test-date/);await run("advanceTestSchedule(session,'2026-12-12')");assert.equal(session.events.length,3);
- c.edit=true; c.BOOT.flush=async()=>{throw Error('blocked')};await run("advanceTestSchedule(session,'2026-12-12')");assert.equal(session.events.length,3);
- assert.equal(writes,5);console.log('PASS: calendar UI, two test types, repeated dates, duplicate prevention, existing events, permission guard, rollback');
+ assert.equal(run('advanceTestState(session).armed'),true);
+ assert.match(run('advanceCalendarPanel(session)'),/data-advance-test-date="2026-12-04" role="button"/);
+ defer=true;
+ const p1=run("advanceTestSchedule(session,'2026-12-04')"),p2=run("advanceTestSchedule(session,'2026-12-11')"),p3=run("advanceTestSchedule(session,'2026-12-04')");
+ assert.equal(writes,5,'Every rapid tap queues a save immediately');
+ assert.equal(session.events.length,2);assert.equal(session.events[0].id,'old');
+ assert.match(html['2026-12-11'],/Friday Test/);assert.doesNotMatch(html['2026-12-04'],/Friday Test/);assert.match(html['2026-12-04'],/School holiday/);
+ assert.equal(renders,0,'Never re-render the calendar when tapping dates');
+ assert.equal(run('advanceTestSaveStatus'),'Saving…');
+ waiters.forEach(resolve=>resolve());await Promise.all([p1,p2,p3]);defer=false;assert.equal(run('advanceTestSaveStatus'),'Auto saved ✓');
+ await run("advanceTestSchedule(session,'2027-01-01')");assert.equal(writes,5);
+ c.edit=false;assert.doesNotMatch(run('advanceCalendarPanel(session)'),/Create Test|data-advance-test-date/);await run("advanceTestSchedule(session,'2026-12-12')");assert.equal(session.events.length,2);
+ c.edit=true; queued=false;await run("advanceTestSchedule(session,'2026-12-12')");assert.equal(session.events.length,2);queued=true;
+ flushFailure=true;await run("advanceTestSchedule(session,'2026-12-12')");assert.equal(session.events.length,3);assert.match(run('advanceTestSaveStatus'),/Save failed/);
+ flushFailure=false;await run('advanceTestQueueSave()');assert.equal(run('advanceTestSaveStatus'),'Auto saved ✓');
+ assert.equal(renders,0);console.log('PASS: instant calendar tile toggle, rapid touches queued, no calendar re-render, existing events and holidays preserved, permissions and retry');
 })().catch(e=>{console.error(e);process.exitCode=1});
 
 ADVANCE_CALENDAR_TEST_JS
