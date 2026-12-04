@@ -18,14 +18,11 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - {slot: S10, project: toss-school-ten}
-          - {slot: S11, project: toss-school-eleven}
           - {slot: S12, project: toss-school-twelve}
-          - {slot: S13, project: toss-school-thirteen}
-          - {slot: S14, project: toss-school-fourteen}
-          - {slot: S15, project: toss-school-fifteen}
           - {slot: S16, project: toss-school-sixteen}
           - {slot: S17, project: toss-school-seventeen}
     env:
@@ -63,12 +60,23 @@ jobs:
         run: |
           umask 077
           python - <<'PY'
-          import importlib.util, os, sys
+          import importlib.util, os, sys, time
           sys.argv=['bootstrap-school-owners.py','reviewed','private-school.json']
           spec=importlib.util.spec_from_file_location('owners','.github/release/bootstrap-school-owners.py')
           owners=importlib.util.module_from_spec(spec)
           spec.loader.exec_module(owners)
           owners.SLOTS={os.environ['SCHOOL_ID']}
+          # Back off only on read quota errors; never blindly replay a write.
+          raw_req=owners.req
+          def safe_req(url,body=None,method=None,auth=True):
+              for attempt in range(5):
+                  try:
+                      return raw_req(url,body,method,auth)
+                  except RuntimeError as e:
+                      if body is not None or method not in (None,'GET') or not str(e).startswith('Google API HTTP 429 ') or attempt==4:
+                          raise
+                      time.sleep(5*(2**attempt))
+          owners.req=safe_req
           project=os.environ['PROJECT']
           required={'firebase.projects.get','firebase.clients.list','firebase.clients.get','firebasehosting.sites.get','firebasehosting.sites.update','firebaseauth.users.get','firebaseauth.users.create','firebaserules.rulesets.get','firebaserules.rulesets.create','firebaserules.releases.get','firebaserules.releases.update'}
           perms=owners.req('https://cloudresourcemanager.googleapis.com/v1/projects/'+project+':testIamPermissions',{'permissions':sorted(required)})
