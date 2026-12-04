@@ -106,7 +106,9 @@ with tempfile.TemporaryDirectory() as d:
     for target in (school,shared):
         build=root/target['id'];c.prepare(artifact,target,build)
         ver=m.read(build/'release-version.json')
-        assert ver['schoolName']==target['name'] and ver['schoolId']==target['id'] and ver['edition']=='school'
+        expected_name = 'School ' + m.slot_name(target['id']).rsplit('-', 1)[-1].title()
+        assert ver['schoolName']==expected_name and ver['schoolId']==target['id'] and ver['edition']=='school'
+        assert m.read(build/'manifest.webmanifest')['name']==expected_name
         assert 'schools' not in ver
         assert ver['title']=='School software update' and ver['notesUr']=='اسکول سافٹ ویئر اپڈیٹ'
         page=(build/'index.html').read_text()
