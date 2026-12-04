@@ -1,0 +1,121 @@
+name: Publish all 17 TOSS school APK downloads
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-school-apk-downloads.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    strategy:
+      fail-fast: false
+      matrix:
+        school: [Eight, Nine, Ten, Eleven, Twelve, Thirteen, Fourteen, Fifteen, Sixteen, Seventeen]
+    env:
+      SCHOOL: ${{ matrix.school }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build and sign installable Android APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          word="${SCHOOL,,}"
+          app_package="com.onecoreera.toss.school.$word"
+          activity=android-app/src/com/onecoreera/advanceschool/zafarwal/MainActivity.java
+          sed -i -e "s/com.onecoreera.advanceschool.zafarwal/$app_package/g" -e "s/Advance School System/School $SCHOOL/g" android-app/AndroidManifest.xml
+          sed -i -e "s/com.onecoreera.advanceschool.zafarwal/$app_package/g" -e "s/advance-school-system-zwl-2026.web.app/toss-school-$word.web.app/g" -e "s/Exit Advance School?/Exit School $SCHOOL?/g" "$activity"
+          grep -Fq "HOST=\"toss-school-$word.web.app\"" "$activity"
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          test -d "$SDK"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          BT="$SDK/build-tools/35.0.0"
+          PLATFORM="$SDK/platforms/android-35/android.jar"
+          mkdir -p build/classes build/dex dist
+          base64 --decode android-app/school-photo-icon.jpg.b64 > android-app/res/drawable/school_icon.jpg
+          rm android-app/res/drawable/school_icon.xml
+          "$BT/aapt2" compile --dir android-app/res -o build/resources.zip
+          "$BT/aapt2" link -I "$PLATFORM" --manifest android-app/AndroidManifest.xml -o build/base.apk build/resources.zip
+          javac -encoding UTF-8 -source 8 -target 8 -classpath "$PLATFORM" -d build/classes $(find android-app/src -name '*.java')
+          jar cf build/classes.jar -C build/classes .
+          "$BT/d8" --min-api 23 --lib "$PLATFORM" --output build/dex build/classes.jar
+          (cd build/dex && zip -q ../base.apk classes.dex)
+          "$BT/zipalign" -f -p 4 build/base.apk build/aligned.apk
+          keytool -genkeypair -keystore "$RUNNER_TEMP/advance-test.jks" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Advance School Test Build"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/advance-test.jks" --ks-pass pass:android --key-pass pass:android --out dist/School-$SCHOOL.apk build/aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs dist/School-$SCHOOL.apk
+          "$BT/aapt" dump badging dist/School-$SCHOOL.apk
+          sha256sum dist/*.apk > dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: School-${{ matrix.school }}-Android
+          path: dist/
+          if-no-files-found: error
+          retention-days: 90
+
+  publish:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: School-*-Android
+          path: existing
+          run-id: 47270020162
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: School-*-Android
+          path: new
+      - name: Verify and collect 17 distinct APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          BT="$SDK/build-tools/35.0.0"
+          mkdir release
+          words=(One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen)
+          for i in "${!words[@]}"; do
+            word="${words[$i]}"
+            source=new
+            if (( i < 7 )); then source=existing; fi
+            d="$source/School-$word-Android"
+            file="$d/School-$word.apk"
+            test -s "$file"
+            "$BT/apksigner" verify "$file"
+            "$BT/aapt" dump badging "$file" | grep -F "package: name='com.onecoreera.toss.school.${word,,}'"
+            # Verify the corresponding host in the compiled wrapper, not just its file name.
+            unzip -p "$file" classes.dex > "$RUNNER_TEMP/school.dex"
+            strings "$RUNNER_TEMP/school.dex" | grep -F "toss-school-${word,,}.web.app"
+            printf -v num '%02d' "$((i+1))"
+            cp "$file" "release/TOSS-School-$num.apk"
+          done
+          test "$(find release -maxdepth 1 -name '*.apk' | wc -l)" -eq 17
+          ( cd release && sha256sum *.apk > SHA256SUMS.txt )
+      - name: Publish direct APK assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=toss-school-apk-2026-12-05
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace signed binaries."
+            exit 1
+          fi
+          gh release create "$tag" release/*.apk release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "TOSS School 01-17 Android APKs" --notes "17 separately packaged Android web wrappers for TOSS school hosting. Test-signed sideload APKs; not Google Play releases. Existing School 01-07 APKs are preserved byte-for-byte. Each wrapper uses its own school HTTPS host and receives live web software updates from that host. SHA256SUMS.txt lists all file checksums." --draft
+          count=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[] | select(.name | endswith(".apk"))] | length')
+          test "$count" -eq 17
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
