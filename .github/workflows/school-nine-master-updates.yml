@@ -13,7 +13,7 @@ permissions:
   actions: read
   id-token: write
 concurrency:
-  group: advance-customer-updates
+  group: advance-customer-updates-nine
   cancel-in-progress: false
 jobs:
   install:
