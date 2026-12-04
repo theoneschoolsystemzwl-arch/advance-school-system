@@ -1,0 +1,37 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{execFileSync}=require('node:child_process');
+const {chromium}=require('playwright');
+const root=process.argv[2],here=__dirname;
+const code=fs.readFileSync(path.join(here,'advance-contrast.js'),'utf8');
+const math=require(path.join(here,'advance-contrast.js'));
+assert.ok(math.ratio([255,255,255,1],[16,29,40,1])>15);
+assert.deepEqual(math.choose([16,70,88,1],[[16,29,40,1]]),[255,255,255,1]);
+assert.deepEqual(math.choose([255,255,255,1],[[234,251,255,1]]),[0,0,0,1]);
+assert.equal(math.choose([255,218,119,1],[[16,29,40,1]]),null);
+const css=['styles.css','academic.css','language.css','compact.css'].map(n=>fs.readFileSync(path.join(root,n),'utf8')).join('\n');
+const html='<!DOCTYPE html><html data-language="en"><head><style>'+css+'</style></head><body><div id="root"><section class="advance-exam"><dl class="exam-overview"><div><dt id="session">Session</dt><dd id="year">2026</dd></div><div><dt>Class</dt><dd>Nursery</dd></div></dl><div data-exam-cards><header class="exam-identity"><div class="exam-details"><strong id="name">Example</strong><small id="father">Father <b>Example</b></small><small>Class <b>Nursery</b></small></div></header></div><div class="exam-cumulative"><section class="exam-term-tile"><div class="exam-summary-row"><span id="term">Term One</span></div></section><section class="exam-overall-tile"><div class="exam-summary-row"><span id="total">Overall</span></div></section></div><div style="background:#111b26;color:#111b26!important"><span id="bad" style="color:inherit">Bad text</span></div><div style="background:#ffffee;color:#ffffee"><span id="badlight">Light text</span></div><div style="background:#fff;color:#111" id="good">Good text <span style="background:#202020;color:#222" id="nestedbad">Nested text</span></div><div id="inline" style="background:#101010;color:#111!important">Inline</div><div style="background:linear-gradient(140deg,#111,#202020);color:#111"><span id="gradient">Gradient text</span></div><button class="primary" id="button">Save</button><input id="input" value="50"></section></div><dialog id="dialog"></dialog><div id="toast"></div><script>'+code+'</script></body></html>';
+const themes=['basic','dark-navy','dark-emerald','dark-ruby','dark-purple','dark-graphite','light-sapphire','light-rose','light-purple','light-orange','light-ocean'];
+(async()=>{
+ const executablePath=process.env.CONTRAST_CHROME||execFileSync('which',['google-chrome'],{encoding:'utf8'}).trim();
+ const browser=await chromium.launch({executablePath,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ try{
+  const page=await browser.newPage({viewport:{width:400,height:900}});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.setContent(html);const settle=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const colors=()=>page.evaluate(()=>Object.fromEntries(['session','year','name','father','term','total','bad','badlight','good','nestedbad','gradient','inline','button','input'].map(id=>[id,getComputedStyle(document.getElementById(id)).color])));
+  for(const theme of themes){
+   await page.evaluate(t=>{if(t==='basic')delete document.documentElement.dataset.advanceTheme;else document.documentElement.dataset.advanceTheme=t;},theme);
+   await settle();const v=await colors();
+   assert.equal(v.session,'rgb(244, 251, 255)',theme);assert.equal(v.year,v.session,theme);
+   assert.equal(v.name,'rgb(255, 218, 119)',theme);assert.equal(v.father,'rgb(219, 230, 235)',theme);
+   for(const id of ['bad','nestedbad','gradient','inline'])assert.equal(v[id],'rgb(255, 255, 255)',theme+' '+id);
+   assert.equal(v.badlight,'rgb(0, 0, 0)',theme);
+   assert.equal(v.good,'rgb(17, 17, 17)',theme);
+  }
+  await page.evaluate(()=>document.getElementById('bad').parentElement.style.background='#fff');await settle();
+  assert.equal((await colors()).bad,'rgb(17, 27, 38)');
+  await page.evaluate(()=>document.getElementById('inline').style.background='#fff');await settle();
+  assert.equal((await colors()).inline,'rgb(17, 17, 17)');
+  assert.deepEqual(errors,[]);
+  console.log('All 11 themes, nested dark/light, gradients, inline important, live background changes and original readable colors verified.');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

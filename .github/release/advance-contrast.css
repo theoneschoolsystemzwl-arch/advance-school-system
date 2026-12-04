@@ -1,0 +1,14 @@
+/* Scoped to live screen; print, export, layout and actual colors of cards remain unchanged. */
+@media screen {
+html body :is(#root#root,#dialog#dialog,#toast#toast)[data-advance-text-contrast],
+html body :is(#root#root,#dialog#dialog,#toast#toast) [data-advance-text-contrast]{
+ color:var(--advance-text-contrast-color)!important;
+}
+html body :is(#root#root,#dialog#dialog,#toast#toast) [data-advance-text-contrast-shadow="dark"]{text-shadow:0 0 2px #000,0 0 3px #000!important}
+html body :is(#root#root,#dialog#dialog,#toast#toast) [data-advance-text-contrast-shadow="light"]{text-shadow:0 0 2px #fff,0 0 3px #fff!important}
+/* These cards deliberately retain a dark surface regardless of an owner-selected palette. */
+html[data-language] body #root#root .advance-exam .exam-overview>div :is(dt,dd){color:#f4fbff!important}
+html[data-language] body #root#root .advance-exam [data-exam-cards] .exam-identity .exam-details>small{color:#dbe6eb!important}
+html[data-language] body #root#root .advance-exam [data-exam-cards] .exam-identity .exam-details>strong{color:#ffda77!important}
+html[data-language] body #root#root .advance-exam [data-exam-cards] .exam-identity .exam-details>small b{color:white!important}
+}

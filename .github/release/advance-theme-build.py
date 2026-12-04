@@ -12,8 +12,9 @@ def apply(root):
     s=s.replace('function render(){',js+'\nfunction render(){advanceThemeRefresh();',1)
     s,n=re.subn(r'(?<!function )\bownerSettingsDashboard\(\)',lambda m:'(ownerSettingsDashboard()+advanceThemePanel())',s)
     assert n==1, 'Owner Settings menu anchor changed'
+    s += '\n'+(HERE/'advance-contrast.js').read_text()+'\n'
     app.write_text(s)
     css=root/'compact.css'
-    css.write_text(css.read_text()+'\n'+(HERE/'advance-theme.css').read_text()+'\n')
+    css.write_text(css.read_text()+'\n'+(HERE/'advance-theme.css').read_text()+'\n'+(HERE/'advance-contrast.css').read_text()+'\n')
     subprocess.run(['node','--check',str(app)],check=True)
     subprocess.run(['node',str(HERE/'test-advance-themes.cjs')],check=True)

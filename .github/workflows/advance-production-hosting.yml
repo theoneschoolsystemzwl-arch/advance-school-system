@@ -2262,6 +2262,10 @@ jobs:
           d['hosting']['headers'].append({'source':'/release-version.json','headers':[{'key':'Access-Control-Allow-Origin','value':'*'},{'key':'Cache-Control','value':'no-store'}]})
           open(p,'w').write(json.dumps(d))
           PYTHON
+      - name: Verify automatic text contrast with all eleven themes in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/advance-contrast-test" --no-save --package-lock=false playwright@1.51.1
+          NODE_PATH="$RUNNER_TEMP/advance-contrast-test/node_modules" node .release-input/.github/release/test-advance-contrast.cjs hosting-public
       - name: Publish production hosting only
         run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project advance-school-system-zwl-2026 --non-interactive
       - name: Verify live release and assets

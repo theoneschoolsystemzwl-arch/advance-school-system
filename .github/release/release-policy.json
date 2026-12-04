@@ -1,6 +1,6 @@
 {
   "kind": "bugfix",
-  "title": "Compact examination term result rows and one overall result",
-  "notesUr": "پرانے رزلٹ باکسز کی جگہ ایک مشترکہ ہیڈنگ، ہر ٹرم کا لمبا الگ باکس، متعلقہ ٹرم کی پوزیشن، درمیانی مجموعہ اسی باکس میں، آخر میں ایک Overall Result۔ مارکس اور اصل ڈیٹا برقرار۔",
+  "title": "Automatic readable text on every school theme",
+  "notesUr": "تمام تھیمز میں باکس کے اصل بیک گراؤنڈ کے مطابق فونٹ کا کنٹراسٹ خودکار درست؛ امتحان، ڈیش بورڈ اور دیگر صفحات کے رنگ، ترتیب اور ڈیٹا برقرار۔",
   "requiredFeatures": []
 }
