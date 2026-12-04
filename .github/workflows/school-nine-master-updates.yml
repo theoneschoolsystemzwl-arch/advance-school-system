@@ -115,13 +115,15 @@ jobs:
           from pathlib import Path
           ctx=runpy.run_path('.github/release/bootstrap-school-owners.py')
           if Path('.github/release/sync-public-school-rules.py').exists():
-              # Older verified school builders may retain the previous rule baseline.
-              desired=Path('expected-customer.rules')
-              migration=runpy.run_path('.github/release/advance-public-school-rules.py')
-              if 'match /advancePublicSchool/' not in desired.read_text():
-                  new=migration['add'](desired.read_text())
-                  assert migration['baseline'](new)==desired.read_text()
-                  desired.write_text(new)
+              # Keep the reviewed rules byte-for-byte except the verified local owner UID.
+              import re
+              reviewed=Path('reviewed/hosting-public-reviewed.rules').read_text()
+              bootstrap=Path('school-build/bootstrap.js').read_text()
+              uid=re.search(r'''const OWNER_UID=['"]([A-Za-z0-9]{20,40})['"]''',bootstrap)
+              assert uid and uid.group(1)!='tP8gZ1zpK4bXmF7b51UaO0U4utB2'
+              desired=reviewed.replace('tP8gZ1zpK4bXmF7b51UaO0U4utB2',uid.group(1))
+              assert 'tP8gZ1zpK4bXmF7b51UaO0U4utB2' not in desired
+              Path('expected-customer.rules').write_text(desired)
               __import__('subprocess').run(['python3','.github/release/sync-public-school-rules.py','expected-customer.rules'],check=True)
           assert ctx['current_rules'](os.environ['PROJECT'])[0].strip()==Path('expected-customer.rules').read_text().strip()
           PY
