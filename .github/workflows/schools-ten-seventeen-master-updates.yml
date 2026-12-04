@@ -103,6 +103,32 @@ jobs:
           export ADVANCE_SCHOOL_REGISTRY="$(cat private-school.json)"
           python3 .github/release/school-paid-approval.py
           python3 .github/release/customer-release.py prepare reviewed "$SCHOOL_ID" school-build
+          if [[ "$SCHOOL_ID" == S17 ]]; then
+            python3 - <<'PYTHEME'
+          import json
+          from pathlib import Path
+          root=Path('school-build')
+          css=root/'school-theme.css'
+          css.write_text(css.read_text()+'\n'+"/* S17-only Dark Navy & Gold: screen presentation only; print and status semantics unchanged. */\n@media screen {\nhtml[data-toss-school-theme=\"S17\"] {\n  --paper:#071521;--ink:#f4f4f3;--deep:#f5cb63;--green:#7bdcb2;--gold:#f3c45d;--muted:#b6c4d0;--line:#a98437;--shadow:0 3px 12px #0008; color-scheme:dark; color:var(--ink);background:#071521!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body {\n  color:#f4f4f3!important;background:radial-gradient(ellipse at top,#203b4d 0%,#071521 70%) fixed!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) {\n  color:#f4f4f3!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(.top,.compact-top,.hero,.smallhero,.sticky-tabs,.bottom,.dialog-head,.dialog-body,.module-strip,.navgroups,.subnav,.role-tabs,.auth-tabs,.advance-academic-nav) {\n  color:#f5cb63!important;background:linear-gradient(145deg,#112c45,#09121b)!important;border-color:#c9a047!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(.panel,.ad-block,.banner,.plan-step,.ac-session,.family-session,.family-card,.family-child,.permission,.advance-compact-owner,.owner,#wizard-session-manager,#session-setup-wizard,#wizard-live-settings,.ac-metrics>div,[class$=\"-card\"],[class$=\"-panel\"],[class$=\"-box\"]):not(.advance-active-session-card,.day,.leave-text,.pending,.error,.rednote,.danger,.success,[class*=\"status\"],[class*=\"holiday\"],[class*=\"vacation\"],[class*=\"receipt-print\"],[class*=\"print-\"]) {\n  color:#f4f4f3!important;background:linear-gradient(150deg,#101d28,#090f15 65%,#0d1c2a)!important;border:1px solid #d2a94a!important;box-shadow:inset 0 1px 0 #ffe19c24,0 2px 8px #0008!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(h1,h2,h3,h4,legend,.section-head,.page-head,.advance-tab-number,.ac-metrics strong):not(.error,.danger,.success,.pending,[class*=\"status\"]) {\n  color:#f5cb63!important;text-shadow:none!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(label,p,small,.muted,.eyebrow,dt,dd):not(.error,.danger,.success,.pending,.rednote,.leave-text,[class*=\"status\"],[class*=\"paid\"],[class*=\"due\"],[class*=\"absent\"],[class*=\"present\"]) {\n  color:#e0e8ee!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) button:not(.danger,.rednote,.advance-active-session-card,[class*=\"status\"],[class*=\"danger\"],[class*=\"delete\"],[class*=\"success\"],[class*=\"paid\"],[class*=\"pending\"],[style*=\"background\"]) {\n  --face:#132c43;--edge:#cda64c;--glow:#f3c45d;color:#f6d582!important;background:linear-gradient(145deg,#1e3d57,#0b1a29)!important;border:1px solid #d6ac4d!important;box-shadow:inset 0 1px 0 #ffe19c33,0 2px 5px #0008!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) button:is(.active,.selected,.primary,.gold,[aria-pressed=\"true\"],[aria-current=\"page\"]):not(.danger,.advance-active-session-card,[class*=\"status\"],[class*=\"delete\"],[class*=\"danger\"],[class*=\"success\"],[style*=\"background\"]) {\n  color:#09131e!important;background:linear-gradient(145deg,#ffe5a0,#d2a13d)!important;border-color:#ffe29a!important;box-shadow:0 0 8px #e9b94b66!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(input:not([type=\"checkbox\"]):not([type=\"radio\"]):not([type=\"color\"]):not([type=\"hidden\"]):not([type=\"range\"]),select,textarea) {\n  color:#f8f9fa!important;background:#0b1825!important;border-color:#a98437!important;box-shadow:none!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(input,textarea)::placeholder{color:#aebfcb!important;opacity:1}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(input[type=\"checkbox\"],input[type=\"radio\"],input[type=\"range\"],progress){accent-color:#e5bb59}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(button,input,select,textarea,a):focus-visible{outline:2px solid #ffe5a1!important;outline-offset:2px}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(.avatar,.ad-photo,.num,.advance-tab-number,.advance-academic-title-number):not(img){\n  color:#f5cb63!important;background:#123456!important;border-color:#e6ba52!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(table,.ac-table){color:#edf2f6!important;border-color:#a98437!important}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(th,td):not([style*=\"background\"]):not(.pending,.danger,.success,.error,.leave-text,[class*=\"status\"],[class*=\"paid\"],[class*=\"due\"],[class*=\"holiday\"],[class*=\"exam\"]) {\n  color:#edf2f6!important;background:#101d28!important;border-color:#79602e!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) th:not([style*=\"background\"]){background:#16334b!important;color:#f5cb63!important}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) .day:not(.event,.exam,.holiday,.blank,[style*=\"background\"]){background:#0e1c28!important;color:#edf2f6!important;border-color:#a98437!important}\nhtml[data-toss-school-theme=\"S17\"][data-language] body #dialog{background:#0b1621!important;border:1px solid #d6ac4d!important}\nhtml[data-toss-school-theme=\"S17\"][data-language] body #toast{background:#0d2439!important;color:#f5cb63!important;border:1px solid #d6ac4d}\n}"+'\n')
+          assert css.read_text().count('S17-only Dark Navy & Gold')==1
+          release=root/'release-version.json'
+          data=json.loads(release.read_text())
+          assert data['schoolId']=='S17' and data['theme']=='Seventeen'
+          data['theme']='Dark Navy & Gold'
+          release.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+          index=root/'index.html'
+          html=index.read_text()
+          assert html.count('"theme":"Seventeen"')==1
+          html=html.replace('"theme":"Seventeen"','"theme":"Dark Navy & Gold"')
+          assert html.count('/school-theme.css?v='+data['version'])==1
+          html=html.replace('/school-theme.css?v='+data['version'],'/school-theme.css?v='+data['version']+'-navy-gold-v1')
+          index.write_text(html)
+          manifest=root/'manifest.webmanifest'
+          m=json.loads(manifest.read_text())
+          m.update(theme_color='#071521',background_color='#071521')
+          manifest.write_text(json.dumps(m,ensure_ascii=False,indent=2)+'\n')
+          PYTHEME
+          fi
           for file in school-build/*.js; do node --check "$file"; done
           jq -e --arg project "$PROJECT" '.hosting.site==$project and .hosting.public=="school-build"' firebase.json
           python - <<'PY'
@@ -113,10 +139,17 @@ jobs:
           PY
           curl -fsS "https://$PROJECT.web.app/release-version.json?t=$GITHUB_RUN_ID" -o installed.json
           jq -e --arg sid "$SCHOOL_ID" --slurpfile next school-build/release-version.json '.edition=="school" and .schoolId==$sid and (.releaseNumber|type)=="number" and .releaseNumber <= $next[0].releaseNumber' installed.json
-          if cmp -s installed.json school-build/release-version.json; then echo "$PROJECT is current"; exit 0; fi
+          verify_theme() {
+            [[ "$SCHOOL_ID" != S17 ]] && return 0
+            curl -fsS "https://$PROJECT.web.app/school-theme.css?t=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o remote-theme.css &&
+              cmp remote-theme.css school-build/school-theme.css &&
+              curl -fsS "https://$PROJECT.web.app/?t=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o remote-index.html &&
+              grep -q 'navy-gold-v1' remote-index.html
+          }
+          if cmp -s installed.json school-build/release-version.json && verify_theme; then echo "$PROJECT is current"; exit 0; fi
           npx --yes firebase-tools@14.27.0 deploy --project "$PROJECT" --only hosting --non-interactive
           for n in $(seq 1 12); do
-            if curl -fsS "https://$PROJECT.web.app/release-version.json?t=$GITHUB_RUN_ID-$n" -o remote.json && cmp remote.json school-build/release-version.json; then exit 0; fi
+            if curl -fsS "https://$PROJECT.web.app/release-version.json?t=$GITHUB_RUN_ID-$n" -o remote.json && cmp remote.json school-build/release-version.json && verify_theme; then exit 0; fi
             sleep 5
           done
           exit 1
