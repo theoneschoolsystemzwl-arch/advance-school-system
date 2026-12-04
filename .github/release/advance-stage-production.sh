@@ -710,3 +710,5 @@ PYROYAL
 node --check hosting-public/app.js
 node --check hosting-public/academic.js
 
+
+# Shared public version manifest verification enabled across all school hosting pipelines.
