@@ -27,6 +27,7 @@ jobs:
         include:
           - {slot: S10, project: toss-school-ten}
           - {slot: S11, project: toss-school-eleven}
+          - {slot: S12, project: toss-school-twelve}
           - {slot: S13, project: toss-school-thirteen}
           - {slot: S14, project: toss-school-fourteen}
           - {slot: S15, project: toss-school-fifteen}
