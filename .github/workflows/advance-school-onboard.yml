@@ -10,6 +10,10 @@ on:
         description: 'Successful Advance production hosting run ID'
         required: true
         type: string
+      verified_registry_run:
+        description: 'Optional successful school-primary-owner-bootstrap run ID for newly verified schools'
+        required: false
+        type: string
 permissions:
   contents: read
   actions: read
@@ -78,6 +82,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Validate the optional verified school registry run
+        if: inputs.verified_registry_run != ''
+        env:
+          RUN_ID: ${{ inputs.verified_registry_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e --arg repo "$GITHUB_REPOSITORY" '.conclusion=="success" and .head_branch=="main" and .head_repository.full_name==$repo and .event=="workflow_dispatch" and .path==".github/workflows/school-primary-owner-bootstrap.yml"' >/dev/null
+      - uses: actions/download-artifact@v4
+        if: inputs.verified_registry_run != ''
+        with:
+          name: verified-private-school-registry
+          path: verified-registry
+          run-id: ${{ inputs.verified_registry_run }}
+          github-token: ${{ github.token }}
       - name: Prepare only the approved school and confirm current master version
         id: school
         env:
@@ -86,6 +106,9 @@ jobs:
           SCHOOL_ID: ${{ matrix.school_id }}
         run: |
           set -euo pipefail
+          if [[ -f verified-registry/prepared-registry.json ]]; then
+            export ADVANCE_SCHOOL_REGISTRY="$(cat verified-registry/prepared-registry.json)"
+          fi
           [[ "$SCHOOL_ID" =~ ^S0[1-7]$ ]]
           curl -fsSL "https://advance-school-system-zwl-2026.web.app/release-version.json?t=$GITHUB_RUN_ID" -o current-master.json
           python3 - <<'PY'
