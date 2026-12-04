@@ -62,10 +62,16 @@ const themes=['basic','dark-navy','dark-emerald','dark-ruby','dark-purple','dark
   // Validate the production navigation and visible visual hierarchy.
   const navFixture={id:'nav',name:'2026',classes:[{id:'nursery',name:'Nursery',subjects:[{id:'eng',name:'English',marks:100}]}],terms:Array.from({length:4},()=>({start:'2026-01-01',end:'2026-03-31'})),familyEnrollments:{one:{classId:'nursery',roll:1,profile:{name:'Demo Student'}}}};
   const nav=vm.createContext({window:{},document:{addEventListener(){}},esc,registry:{students:{},parents:{}},current:()=>navFixture,allowed:()=>true,writable:()=>true,WORKSPACE:'owner',picker:()=>'',days:()=>[]});
+  const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
+  const numbered=app.slice(app.indexOf('function advanceNumberedLabel('),app.indexOf('function advanceDisplayTab('));
+  vm.runInContext(numbered,nav);
+  assert.ok(app.includes('advance-module-access'));
+  assert.ok(!app.slice(app.indexOf('function dashboard(){'),app.indexOf('function render(){')).includes('class="page-head"'));
+  assert.ok(academic.includes("function picker(x){return '';}"));
   vm.runInContext(academic.slice(start,academic.indexOf('function advanceExamLive(',start)),nav);
   const navState=()=>nav.window.AdvanceExamPage();
   const navPick=(kind,value)=>nav.advanceExamPick(kind,value,navFixture);
-  assert.ok(!navState().includes('exam-term-grid'));
+  assert.ok(!navState().includes('exam-term-grid'));assert.equal((navState().match(/advance-compact-subtab/g)||[]).length,4);
   assert.ok(navPick('mode','class-result'));assert.ok(!navState().includes('exam-class-grid'));
   assert.ok(navPick('term','0'));assert.ok(!navState().includes('data-class-result-row'));
   assert.ok(navPick('class','nursery'));assert.ok(navState().includes('data-class-result-row'));

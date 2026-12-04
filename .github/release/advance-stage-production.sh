@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+python3 .release-input/.github/release/advance-dashboard-compact.py
 for f in *.js; do node --check "$f"; done
 mkdir -p hosting-public
 cp .release-input/.github/release/holiday-catalog.json hosting-public/holiday-catalog.json
@@ -397,6 +398,27 @@ html body .subnav.numbered-tabs .advance-academic-nav .advance-tab-label{font-si
 html body .subnav.numbered-tabs .advance-academic-nav button[data-wizard-settings-tab="12"] .advance-tab-label{font-size:8.5px!important;line-height:1!important}
 @media(max-width:350px){html body .subnav.numbered-tabs .advance-academic-nav .advance-tab-label{font-size:9px!important}html body .subnav.numbered-tabs .advance-academic-nav button[data-wizard-settings-tab="12"] .advance-tab-label{font-size:8px!important}}
 ADVANCE_SMALL_SETTINGS
+cat >> hosting-public/compact.css <<'ADVANCE_COMPACT_MODULES'
+/* Shared dashboard title row and two-line numbered tabs. No duplicate page header. */
+html body #root .advance-module-row>.module-strip{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:3px!important;flex:1 1 0!important;padding:3px 4px!important}
+html body #root .advance-module-row .advance-module-title{min-width:0;flex:1 1 auto;text-align:center;font-size:clamp(11px,3.3vw,17px)!important;overflow-wrap:anywhere}
+html body #root .advance-module-row .advance-module-access{flex:0 0 auto;font-size:clamp(8px,2.25vw,11px)!important;padding:3px 4px!important;white-space:nowrap;line-height:1.15!important}
+html body #root .sticky-tabs .numbered-tabs:empty{display:none!important;margin:0!important;padding:0!important}
+html body #root .advance-compact-subtab{display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;min-width:0!important;min-height:36px!important;height:36px!important;padding:2px 1px!important;gap:1px!important;border-radius:7px!important;line-height:1!important;box-sizing:border-box!important}
+html body #root .advance-compact-subtab .advance-tab-number{font-size:6px!important;line-height:1!important;flex-shrink:0}
+html body #root .advance-compact-subtab .advance-tab-label{font-size:10px!important;line-height:1.05!important;font-weight:750;white-space:normal!important;overflow-wrap:anywhere;text-align:center;max-width:100%}
+html body #root .sticky-tabs .numbered-tabs:has(>.advance-compact-subtab){grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:3px!important;margin:3px 0!important;padding:0!important}
+html body #root .sticky-tabs .numbered-tabs:has(>.advance-compact-subtab):not(:has(>:nth-child(6))){grid-template-columns:repeat(auto-fit,minmax(0,1fr))!important}
+html body #root .advance-exam .advance-exam-modes .advance-compact-subtab{height:54px!important;min-height:54px!important}
+html body #root .advance-exam-modes .advance-compact-subtab .advance-tab-label{font-size:11px!important}
+html body #root .ta-main .advance-compact-subtab{height:39px!important;min-height:39px!important}
+html body #root .ta-main .advance-compact-subtab .advance-tab-label{font-size:11px!important}
+html body #root .advance-owner-session-line[data-session-status="Closed"]{background:#5b3940!important}
+html body #root .advance-owner-session-line[data-session-status="Upcoming"]{background:#695516!important}
+.advance-session-choices{display:grid;gap:5px}
+.advance-session-choices button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;text-align:left;padding:7px}
+.advance-session-choices button small{grid-column:1/-1}
+ADVANCE_COMPACT_MODULES
 grep -q 'advance-3d-glow-v1' hosting-public/compact.css
 export RELEASE="$GITHUB_SHA"
 python3 - <<'PY'
