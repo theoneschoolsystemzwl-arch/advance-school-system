@@ -154,25 +154,48 @@ function examReportModel(x,ctx,j){
 }
 const examPaperCSS='.exam-paper{background:#fffdf8;color:#202020;border:2px solid #c8a35a;border-radius:7px;padding:10px;font:12px Arial,sans-serif;box-sizing:border-box}.exam-paper *{box-sizing:border-box}.exam-letterhead{background:#15202b;color:#ffe0a0;border-bottom:3px solid #c8a35a;padding:12px;text-align:center}.exam-letterhead strong{display:block;font: bold 18px Georgia,serif}.exam-letterhead small{color:#ffe0a0}.exam-paper h2{text-align:center;color:#6e521e;font-size:15px;margin:9px 0}.exam-paper-profile{display:flex;align-items:center;gap:9px;border:1px solid #d7bd8b;padding:7px;background:#faf2e2}.exam-paper-profile img{width:54px;height:60px;object-fit:cover;border:1px solid #a78342;border-radius:4px}.exam-paper h3{color:#77561e;font-size:12px;margin:12px 0 4px;border-bottom:1px solid #bca064;padding-bottom:3px}.exam-paper table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center;font-size:10px}.exam-paper th{background:#29333b;color:#fff;padding:5px 2px}.exam-paper td{padding:5px 2px;border-bottom:1px solid #e2d8c3;overflow-wrap:anywhere;color:#202020}.exam-paper tr:nth-child(even) td{background:#f6f0e5}.exam-paper th:first-child,.exam-paper td:first-child{text-align:left;width:27%}.exam-paper footer{border-top:1px solid #c8a35a;margin-top:18px;padding-top:8px;display:flex;justify-content:space-between;color:#6e521e}';
 function examPaper(m){return '<article class="exam-paper"><div class="exam-letterhead"><strong>'+esc(m.school)+'</strong><small>ACADEMIC SESSION '+esc(m.session)+'</small></div><h2>STUDENT RESULT CARD</h2><div class="exam-paper-profile">'+(m.photo?'<img src="'+esc(m.photo)+'" alt="">':'')+'<div><b>'+esc(m.name)+'</b><br>Roll '+esc(m.roll)+' · '+esc(m.className)+'<br>'+esc(m.father)+' · '+esc(m.term)+'</div></div>'+m.sections.map((s,i)=>'<h3>'+String(i+1).padStart(2,'0')+' · '+esc(s.title)+'</h3><table><thead><tr>'+s.head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+s.rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>').join('')+'<footer><span>Class Teacher __________________</span><span>Principal __________________</span></footer></article>'}
+// The picture view, print and PDF use the same A4 page renderer.
+let examPictureSequence=0;
+function examPictureView(m){
+ const id=++examPictureSequence;
+ if(typeof requestAnimationFrame==='function')requestAnimationFrame(async()=>{
+  const host=document.querySelector('[data-exam-picture-id="'+id+'"]');if(!host)return;
+  try{
+   const pages=await examRenderPages(m);
+   if(!host.isConnected||id!==examPictureSequence)return;
+   host.innerHTML=examPictureImages(pages,m);
+  }catch(error){
+   if(host.isConnected&&id===examPictureSequence)host.innerHTML=examPaper(m);
+  }
+ });
+ return '<div class="exam-picture-view" data-exam-picture-id="'+id+'" aria-label="A4 Result Card picture view"><div class="exam-picture-loading">Preparing A4 Result Card…</div></div>';
+}
+function examPictureImages(pages,m){
+ return pages.map((c,i)=>'<img class="exam-a4-picture" width="'+c.width+'" height="'+c.height+'" alt="'+esc('Result Card · '+m.name+' · A4 page '+(i+1)+' of '+pages.length)+'" src="'+c.toDataURL('image/jpeg',.95)+'">').join('');
+}
 function examReportPage(x,ctx){
  if(!ctx.students.length)return '<p class="empty">No active students admitted to this class.</p>';
  const j=Math.max(0,ctx.students.findIndex(s=>s.id===advanceExamStudent));advanceExamStudent=ctx.students[j].id;
- return examStudentTiles(x,ctx,j)+'<div class="exam-report-controls"><button type="button" data-exam-report-move="-1" '+(j===0?'disabled':'')+'>−</button><input data-exam-report-search placeholder="Search student / roll number" aria-label="Search student or roll number"><button type="button" data-exam-report-move="1" '+(j===ctx.students.length-1?'disabled':'')+'>+</button></div><div data-exam-report-paper>'+examPaper(examReportModel(x,ctx,j))+'</div><div class="exam-report-actions"><button type="button" data-exam-report-action="print">Print</button><button type="button" data-exam-report-action="preview">PDF</button><button type="button" data-exam-report-action="download">Download PDF</button></div>';
+ return examStudentTiles(x,ctx,j)+'<div class="exam-report-controls"><button type="button" data-exam-report-move="-1" '+(j===0?'disabled':'')+'>−</button><input data-exam-report-search placeholder="Search student / roll number" aria-label="Search student or roll number"><button type="button" data-exam-report-move="1" '+(j===ctx.students.length-1?'disabled':'')+'>+</button></div><div data-exam-report-paper>'+examPictureView(examReportModel(x,ctx,j))+'</div><div class="exam-report-actions"><button type="button" data-exam-report-action="print">Print</button><button type="button" data-exam-report-action="preview">PDF</button><button type="button" data-exam-report-action="download">Download PDF</button></div>';
 }
 function examReportSelect(x,ctx,j){
  if(!ctx.students[j])return;advanceExamStudent=ctx.students[j].id;
  const input=document.querySelector('[data-exam-report-search]');const value=input?.value||'';
  render();const next=document.querySelector('[data-exam-report-search]');if(next&&input===document.activeElement){next.value=value;next.focus()}
 }
-async function examPdf(m){
+async function examRenderPages(m){
  const W=1240,H=1754,margin=50,available=W-2*margin,pages=[];let canvas,g,y;
  function text(s,x,yy,size=25,color='#26333b',align='left',bold=false,max=available){g.font=(bold?'bold ':'')+size+'px Arial';g.fillStyle=color;g.textAlign=align;g.fillText(String(s??''),x,yy,max)}
  function page(){canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;g=canvas.getContext('2d');g.fillStyle='#fffdf8';g.fillRect(0,0,W,H);g.strokeStyle='#c8a35a';g.lineWidth=3;g.strokeRect(24,24,W-48,H-48);g.fillStyle='#15202b';g.fillRect(margin,margin,available,100);text(m.school,W/2,96,39,'#ffe0a0','center',true);text('ACADEMIC SESSION '+m.session,W/2,130,23,'#ffe0a0','center');text('STUDENT RESULT CARD',W/2,188,32,'#77561e','center',true);text(m.name+'  ·  Roll '+m.roll+'  ·  '+m.className,margin+10,230,27,'#26333b','left',true,available-150);text(m.term+'  ·  '+m.father,margin+10,265,22,'#26333b','left',false,available-150);y=300;pages.push(canvas)}
  page();
- if(m.photo){try{const img=new Image();img.src=m.photo;await img.decode();g.drawImage(img,W-margin-110,160,103,115)}catch{}}
+ if(m.photo){try{const img=new Image();if(!/^(data:|blob:)/i.test(m.photo))img.crossOrigin='anonymous';img.src=m.photo;await img.decode();g.drawImage(img,W-margin-110,160,103,115)}catch{}}
  const row=(cells,widths,header=false)=>{let left=margin;g.fillStyle=header?'#29333b':'#f6f0e5';g.fillRect(margin,y,available,38);cells.forEach((v,i)=>{text(v,left+(i?widths[i]/2:7),y+26,20,header?'#ffffff':'#202020',i?'center':'left',header,widths[i]-12);left+=widths[i]});g.strokeStyle='#d8c5a0';g.lineWidth=1;g.beginPath();g.moveTo(margin,y+38);g.lineTo(W-margin,y+38);g.stroke();y+=39};
  for(const s of m.sections){const widths=s.head.map((_,i)=>i?available*.73/(s.head.length-1):available*.27);if(y+105>H-110)page();text(s.title,margin,y+27,25,'#77561e','left',true);y+=40;row(s.head,widths,true);for(const r of s.rows){if(y+45>H-110){page();text(s.title+' (continued)',margin,y+27,25,'#77561e','left',true);y+=40;row(s.head,widths,true)}row(r,widths)}y+=15}
  if(y+95>H-80)page();text('Class Teacher __________________',margin,y+65,21,'#77561e');text('Principal __________________',W-margin,y+65,21,'#77561e','right');
+ return pages;
+}
+async function examPdf(m){
+ const pages=await examRenderPages(m),W=pages[0].width,H=pages[0].height;
  const enc=new TextEncoder(),chunks=[],offset=[0];let size=0;
  const write=v=>{const b=typeof v==='string'?enc.encode(v):v;chunks.push(b);size+=b.length},obj=(n,fn)=>{offset[n]=size;write(n+' 0 obj\n');fn();write('\nendobj\n')};
  write('%PDF-1.4\n');obj(1,()=>write('<< /Type /Catalog /Pages 2 0 R >>'));obj(2,()=>write('<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>'));
@@ -183,7 +206,14 @@ async function examReportExport(action){
  if(!allowed(26)||advanceExamMode!=='report')return;
  const x=current(),ctx=advanceExamContext(x),j=ctx.students.findIndex(s=>s.id===advanceExamStudent);if(j<0)return;
  const m=examReportModel(x,ctx,j),filename=('TOSS-'+m.session+'-'+m.className+'-Roll-'+m.roll+'-Result.pdf').replace(/[^a-zA-Z0-9_.-]/g,'_');
- if(action==='print'){const w=window.open('','_blank');if(!w)throw Error('Allow pop-ups to print the result card.');w.opener=null;w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(filename)+'</title><style>@page{size:A4;margin:10mm}body{margin:0}tr{break-inside:avoid}thead{display:table-header-group}'+examPaperCSS+'</style></head><body>'+examPaper(m)+'</body></html>');w.document.close();await Promise.all([...w.document.images].map(i=>i.decode().catch(()=>{})));w.focus();w.print();return}
+ if(action==='print'){
+  const w=window.open('','_blank');if(!w)throw Error('Allow pop-ups to print the result card.');w.opener=null;
+  try{
+   const pages=await examRenderPages(m);
+   w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(filename)+'</title><style>@page{size:A4;margin:0}html,body{margin:0;background:white}.exam-a4-picture{display:block;width:210mm;height:297mm;object-fit:contain;break-after:page;page-break-after:always}.exam-a4-picture:last-child{break-after:auto;page-break-after:auto}</style></head><body>'+examPictureImages(pages,m)+'</body></html>');
+   w.document.close();await Promise.all([...w.document.images].map(i=>i.decode()));w.focus();w.print();return;
+  }catch(error){w.close();throw error}
+ }
  const preview=action==='preview'?window.open('','_blank'):null;if(action==='preview'&&!preview)throw Error('Allow pop-ups to preview the PDF, or use Download PDF.');
  try{const blob=await examPdf(m),url=URL.createObjectURL(blob);if(preview){preview.opener=null;preview.location.href=url;}else{const a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove()}setTimeout(()=>URL.revokeObjectURL(url),120000)}catch(e){preview?.close();throw e}
 }
@@ -393,6 +423,9 @@ html body #root .advance-exam [data-exam-cards] header.exam-identity{grid-templa
 .exam-report-controls,.exam-report-actions{display:flex;gap:5px;margin:8px 0}.exam-report-controls input{flex:1;min-width:0}.exam-report-actions button{flex:1;min-width:0;font-size:12px}
 html body #root .advance-exam .exam-report-actions button{background:#176444!important;color:white!important;border:1px solid #bd9c60!important}
 html body #root .advance-exam .exam-paper{background:#fffdf8!important;color:#202020!important}
+.exam-picture-view{display:grid;gap:8px;width:100%;max-width:794px;margin:0 auto;min-width:0}
+html body #root .advance-exam .exam-a4-picture{display:block!important;width:100%!important;height:auto!important;max-width:100%;max-height:none!important;aspect-ratio:210/297;object-fit:contain;border:0!important;border-radius:2px;box-shadow:0 4px 16px #0006;background:#fffdf8}
+.exam-picture-loading{aspect-ratio:210/297;display:grid;place-items:center;background:#fffdf8;color:#5a4525;border:1px solid #c8a35a;border-radius:2px;text-align:center}
 html body #root .advance-exam .exam-paper :is(td,h2,h3,footer,.exam-paper-profile){color:#202020!important}
 html body #root .advance-exam .exam-paper th{color:white!important;background:#29333b!important}
 .exam-paper{background:#fffdf8;color:#202020;border:2px solid #c8a35a;border-radius:7px;padding:10px;font:12px Arial,sans-serif;box-sizing:border-box}.exam-paper *{box-sizing:border-box}.exam-letterhead{background:#15202b;color:#ffe0a0;border-bottom:3px solid #c8a35a;padding:12px;text-align:center}.exam-letterhead strong{display:block;font: bold 18px Georgia,serif}.exam-letterhead small{color:#ffe0a0}.exam-paper h2{text-align:center;color:#6e521e;font-size:15px;margin:9px 0}.exam-paper-profile{display:flex;align-items:center;gap:9px;border:1px solid #d7bd8b;padding:7px;background:#faf2e2}.exam-paper-profile img{width:54px;height:60px;object-fit:cover;border:1px solid #a78342;border-radius:4px}.exam-paper h3{color:#77561e;font-size:12px;margin:12px 0 4px;border-bottom:1px solid #bca064;padding-bottom:3px}.exam-paper table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center;font-size:10px}.exam-paper th{background:#29333b;color:#fff;padding:5px 2px}.exam-paper td{padding:5px 2px;border-bottom:1px solid #e2d8c3;overflow-wrap:anywhere;color:#202020}.exam-paper tr:nth-child(even) td{background:#f6f0e5}.exam-paper th:first-child,.exam-paper td:first-child{text-align:left;width:27%}.exam-paper footer{border-top:1px solid #c8a35a;margin-top:18px;padding-top:8px;display:flex;justify-content:space-between;color:#6e521e}
@@ -481,6 +514,17 @@ const c=vm.createContext({window:{},registry:{students:{},parents:{}},document:{
 vm.runInContext(src.slice(a,b),c);
 vm.runInContext("advanceExamMode='report'",c);
 const html=c.window.AdvanceExamPage();
-assert.match(html,/STUDENT RESULT CARD/);assert.match(html,/Download PDF/);assert.match(html,/90.00%/);assert.match(html,/Friday Test/);assert.match(html,/135/);
+assert.match(html,/A4 Result Card picture view/);assert.match(html,/Download PDF/);const model=vm.runInContext('examReportModel(current(),advanceExamContext(current()),0)',c);assert.equal(model.sections[0].rows[0][3],'90.00%');assert.equal(model.sections[0].rows[3][2],135);assert.match(model.sections[2].title,/Friday Test/);
 assert.ok(html.indexOf('exam-term-grid')<html.indexOf('exam-class-grid'));
+JS
+
+node <<'JS'
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync('academic.js','utf8'),a=src.indexOf("let advanceExamMode="),b=src.indexOf("const prevPage=page;",a);
+const g={fillRect(){},strokeRect(){},fillText(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}};
+const doc={addEventListener(){},createElement(){return {getContext:()=>g,toDataURL:()=> 'data:image/jpeg;base64,AA=='}}};
+const c=vm.createContext({window:{},document:doc,esc:v=>String(v??''),Blob,TextEncoder,Uint8Array,atob});
+vm.runInContext(src.slice(a,b),c);
+(async()=>{const m={school:'TOSS',session:'2026',term:'First Term',className:'Nursery',name:'Test student',roll:1,sections:[{title:'Exams',head:['Term','Marks'],rows:Array.from({length:50},(_,i)=>['Test '+i,50])}]};
+const pages=await c.examRenderPages(m);assert.ok(pages.length>1);assert.ok(pages.every(p=>p.width===1240&&p.height===1754));const pictures=c.examPictureImages(pages,m);assert.equal((pictures.match(/class="exam-a4-picture"/g)||[]).length,pages.length);const pdf=await c.examPdf(m);assert.equal(pdf.type,'application/pdf');const text=await pdf.text();assert.match(text,/MediaBox \[0 0 595.28 841.89\]/);assert.ok(text.includes('/Count '+pages.length));})().catch(e=>{console.error(e);process.exitCode=1});
 JS
