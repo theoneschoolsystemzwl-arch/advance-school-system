@@ -1,0 +1,157 @@
+name: Publish 17 numbered school launcher icons
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-numbered-school-icons.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    strategy:
+      fail-fast: false
+      matrix:
+        school: [One, Two, Three, Four, Five, Six, Seven, Eight, Nine, Ten, Eleven, Twelve, Thirteen, Fourteen, Fifteen, Sixteen, Seventeen]
+    env:
+      SCHOOL: ${{ matrix.school }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and sign installable Android APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          word="${SCHOOL,,}"
+          app_package="com.onecoreera.toss.school.$word"
+          activity=android-app/src/com/onecoreera/advanceschool/zafarwal/MainActivity.java
+          sed -i -e "s/com.onecoreera.advanceschool.zafarwal/$app_package/g" -e "s/Advance School System/School $SCHOOL/g" android-app/AndroidManifest.xml
+          sed -i -e "s/com.onecoreera.advanceschool.zafarwal/$app_package/g" -e "s/advance-school-system-zwl-2026.web.app/toss-school-$word.web.app/g" -e "s/Exit Advance School?/Exit School $SCHOOL?/g" "$activity"
+          grep -Fq "HOST=\"toss-school-$word.web.app\"" "$activity"
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          test -d "$SDK"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          BT="$SDK/build-tools/35.0.0"
+          PLATFORM="$SDK/platforms/android-35/android.jar"
+          mkdir -p build/classes build/dex dist
+          sed -i 's/versionCode="1"/versionCode="2"/; s/versionName="1.0.0"/versionName="1.0.1"/' android-app/AndroidManifest.xml
+          base64 --decode android-app/school-photo-icon.jpg.b64 > "$RUNNER_TEMP/school-photo.jpg"
+          python3 -m pip install --quiet Pillow
+          python3 - "$SCHOOL" "$RUNNER_TEMP/school-photo.jpg" android-app/res/drawable/school_icon.png <<'PYICON'
+          import sys
+          from PIL import Image, ImageOps, ImageDraw, ImageFont
+          words="One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen".split()
+          school,source,out=sys.argv[1:]
+          num=words.index(school)+1
+          img=Image.new('RGB',(512,512),'#07382F')
+          d=ImageDraw.Draw(img)
+          d.rounded_rectangle((13,13,498,498), radius=64, fill='#104D41', outline='#F4D382',width=10)
+          # Original school photograph retains the same faces and recognizable design.
+          photo=ImageOps.fit(Image.open(source).convert('RGB'), (354,256), method=Image.Resampling.LANCZOS, centering=(.5,.43))
+          mask=Image.new('L',photo.size,0);ImageDraw.Draw(mask).rounded_rectangle((0,0,353,255),radius=24,fill=255)
+          d.rounded_rectangle((73,135,438,402),radius=28,fill='#F4D382')
+          img.paste(photo,(79,141),mask)
+          font='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+          def center(s, y, size, fill):
+           f=ImageFont.truetype(font,size); box=d.textbbox((0,0),s,font=f)
+           d.text(((512-(box[2]-box[0]))/2-box[0],y-(box[1]+box[3])/2),s,font=f,fill=fill)
+          center(str(num),76,108,'#FFFFFF')
+          center('SCHOOL',450,58,'#F4D382')
+          img.save(out)
+          PYICON
+          cp android-app/res/drawable/school_icon.png dist/numbered-icon.png
+          rm android-app/res/drawable/school_icon.xml
+          "$BT/aapt2" compile --no-crunch --dir android-app/res -o build/resources.zip
+          "$BT/aapt2" link -I "$PLATFORM" --manifest android-app/AndroidManifest.xml -o build/base.apk build/resources.zip
+          javac -encoding UTF-8 -source 8 -target 8 -classpath "$PLATFORM" -d build/classes $(find android-app/src -name '*.java')
+          jar cf build/classes.jar -C build/classes .
+          "$BT/d8" --min-api 23 --lib "$PLATFORM" --output build/dex build/classes.jar
+          (cd build/dex && zip -q ../base.apk classes.dex)
+          "$BT/zipalign" -f -p 4 build/base.apk build/aligned.apk
+          keytool -genkeypair -keystore "$RUNNER_TEMP/advance-test.jks" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Advance School Test Build"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/advance-test.jks" --ks-pass pass:android --key-pass pass:android --out dist/School-$SCHOOL.apk build/aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs dist/School-$SCHOOL.apk
+          "$BT/aapt" dump badging dist/School-$SCHOOL.apk
+          sha256sum dist/*.apk > dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: School-${{ matrix.school }}-Android
+          path: dist/
+          if-no-files-found: error
+          retention-days: 90
+
+  publish:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: School-*-Android
+          path: new
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify and collect 17 distinct APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          BT="$SDK/build-tools/35.0.0"
+          mkdir release
+          python3 -m pip install --quiet Pillow
+          words=(One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen)
+          for i in "${!words[@]}"; do
+            word="${words[$i]}"
+            d="new/School-$word-Android"
+            file="$d/School-$word.apk"
+            test -s "$file"
+            "$BT/apksigner" verify "$file"
+            "$BT/aapt" dump badging "$file" | grep -F "package: name='com.onecoreera.toss.school.${word,,}'"
+            # Verify the corresponding host in the compiled wrapper, not just its file name.
+            unzip -p "$file" classes.dex > "$RUNNER_TEMP/school.dex"
+            strings "$RUNNER_TEMP/school.dex" | grep -F "toss-school-${word,,}.web.app"
+            # Verify that the packaged launcher image is the generated, correct school-number icon.
+            python3 - "$file" "$d/numbered-icon.png" <<'PYVERIFY'
+          import io,sys,zipfile
+          from PIL import Image,ImageChops
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              paths=[p for p in z.namelist() if p.endswith('/school_icon.png')]
+              assert len(paths)==1,paths
+              embedded=Image.open(io.BytesIO(z.read(paths[0]))).convert('RGB')
+          expected=Image.open(sys.argv[2]).convert('RGB')
+          assert embedded.size==expected.size==(512,512)
+          assert ImageChops.difference(embedded,expected).getbbox() is None
+          PYVERIFY
+            printf -v num '%02d' "$((i+1))"
+            cp "$file" "release/TOSS-School-$num.apk"
+          done
+          test "$(find release -maxdepth 1 -name '*.apk' | wc -l)" -eq 17
+          ( cd release && sha256sum *.apk > SHA256SUMS.txt )
+      - name: Publish direct APK assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=toss-school-numbered-icons-v1.0.1
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace signed binaries."
+            exit 1
+          fi
+          gh release create "$tag" release/*.apk release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "TOSS School 01-17 Numbered Icons v1.0.1" --notes "All 17 original school app names, package IDs and individual HTTPS hosts unchanged. Each launcher icon has its own number, original school photo and SCHOOL caption. The APKs are individually test-signed; previous test builds used temporary signing keys, so Android may require a fresh installation. Do not remove a previous installation before saving/syncing its work. SHA256SUMS.txt lists all APK checksums." --draft
+          count=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[] | select(.name | endswith(".apk"))] | length')
+          test "$count" -eq 17
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
