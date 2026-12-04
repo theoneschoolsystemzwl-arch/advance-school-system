@@ -72,19 +72,44 @@ function advanceExamReport(x,ctx,active){
   if(!Array.isArray(stored)||!stored.length)return advanceExamStats(max.map(()=>''),max);
   return advanceExamStats(stored.map(r=>r.obtained??''),stored.map(r=>Number(r.maximum)));
  }));
- const annual=byStudent.map(terms=>{
-  const complete=terms.every(q=>q.complete),total=terms.reduce((sum,q)=>sum+q.total,0),obtained=terms.reduce((sum,q)=>sum+q.obtained,0);
-  return {complete,total,obtained,percent:complete&&total?obtained/total*100:null};
+ const cumulative=byStudent.map(terms=>{
+  let obtained=0,total=0,complete=true;
+  return terms.map(q=>{
+   obtained+=q.obtained;total+=q.total;complete=complete&&q.complete;
+   return {total,obtained,complete,percent:complete&&total?100*obtained/total:null};
+  });
  });
- return {byStudent,annual,ranks:advanceExamRanks(annual)};
+ const ranks=ctx.terms.map((_,i)=>advanceExamRanks(cumulative.map(row=>row[i])));
+ return {byStudent,cumulative,ranks};
 }
-function advanceExamReportBlocks(report,j,position){
- const annual=report.annual[j],grade=q=>q.percent===null?'Pending':advanceExamGrade(q.percent);
- const percentage=q=>q.percent===null?'Pending':q.percent.toFixed(2)+'%';
- const terms=report.byStudent[j];
- const tiles=[...terms,annual].map((q,i)=>'<div class="'+(i===terms.length?'exam-annual-tile':'exam-term-tile')+'"><strong>'+(i===terms.length?'Annual':'Term '+(i+1))+'</strong><span>'+grade(q)+'</span>'+(q.percent===null?'':'<small>'+percentage(q)+'</small>')+'</div>').join('');
- const details=[['Term '+(advanceExamTerm+1)+' Position',position??'Pending'],['Annual Total',annual.obtained+' / '+annual.total],['Annual Percentage',percentage(annual)],['Annual Grade',grade(annual)],['Annual Position',report.ranks[j]??'Pending']];
- return {tiles:'<div class="exam-result-tiles" style="--result-columns:'+Math.ceil((terms.length+1)/2)+'">'+tiles+'</div>',details:details.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')};
+function examFields(q){
+ return q.percent===null?['—','—']:[q.percent.toFixed(2)+'%',advanceExamGrade(q.percent)];
+}
+function examTotals(q){
+ const [percent,grade]=examFields(q);
+ return '<b>'+q.obtained+' / '+q.total+'</b><small>'+percent+' · '+grade+'</small>';
+}
+function examCumulativeCards(report,j){
+ const terms=report.cumulative[j];
+ return [...terms,terms[terms.length-1]].map((q,i)=>{
+  const annual=i===terms.length,k=Math.min(i,terms.length-1);
+  const fields=[['Total marks',q.total],['Obtained marks',q.obtained],['Percentage',examFields(q)[0]],['Class position',report.ranks[k][j]??'Pending'],['Grade',q.complete?advanceExamGrade(q.percent):'Pending']];
+  return '<section class="'+(annual?'exam-annual-tile':'exam-term-tile')+'"><strong>'+(annual?'Annual Result':advanceExamLabels[k]||'Term '+(k+1))+'</strong><small>'+(k?'Terms 1–'+(k+1):'Term 1')+'</small><dl>'+fields.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl></section>';
+ }).join('');
+}
+function examSubjectTable(x,ctx,st,values,stats,canEdit){
+ const saved=ctx.terms.map((_,i)=>new Map((x.yearResults?.[st.id]?.[i]||[]).map(r=>[String(r.subject),r])));
+ const headings=ctx.terms.map((_,i)=>'<th scope="col">Term '+(i+1)+'<small>OM · % · G</small></th>').join('');
+ const body=ctx.subjects.map((sub,k)=>{
+  const cells=saved.map((bySubject,i)=>{
+   const active=i===advanceExamTerm,record=bySubject.get(sub.id);
+   const value=active?values[k]:record?.obtained??'',maximum=active?sub.maximum:record?.maximum??sub.maximum;
+   const [percent,grade]=examFields(advanceExamStats([value],[Number(maximum)]));
+   return '<td><small class="exam-inline-term">Term '+(i+1)+'</small><div class="exam-triplet">'+(active?advanceExamMark(st,sub,value,canEdit):'<b>'+esc(value===''?'—':value)+'</b>')+'<span>'+percent+'</span><span>'+grade+'</span></div></td>';
+  }).join('');
+  return '<tr><th scope="row">'+esc(sub.name)+'</th><td class="exam-sub-max">'+sub.maximum+'</td>'+cells+'</tr>';
+ }).join('');
+ return '<table class="exam-subject-table"><thead><tr><th>Subject</th><th>TM</th>'+headings+'</tr></thead><tbody>'+body+'</tbody></table><div class="exam-totals-strip"><strong>Term totals</strong>'+stats.map((q,i)=>'<div><small>Term '+(i+1)+'</small><span data-exam-total>'+examTotals(q)+'</span></div>').join('')+'</div>';
 }
 function advanceExamTermRegister(x,ctx,canEdit){
  const {classes,c,terms,subjects,students}=ctx;
@@ -102,9 +127,8 @@ function advanceExamTermRegister(x,ctx,canEdit){
  const studentNav='<div class="advance-exam-student-nav"><label><span class="advance-exam-student-label">Student <span data-exam-student-count dir="ltr">'+(index+1)+' / '+students.length+'</span></span><select data-exam-student-select>'+options+'</select></label></div>';
  // Keep drafts mounted when switching students; only the active card is visible.
  const cards=students.map((st,j)=>{
-  const blocks=advanceExamReportBlocks(report,j,ranks[j]);
-  const marks='<div class="advance-exam-mark-grid">'+subjects.map((sub,k)=>'<label><span class="advance-exam-subject-name">'+(k+1)+'. '+esc(sub.name)+'</span>'+advanceExamMark(st,sub,values[j][k],canEdit)+'<small class="advance-exam-max" dir="ltr">/ '+sub.maximum+'</small></label>').join('')+'</div>';
-  return '<article class="advance-exam-result-card" data-exam-tone="'+advanceExamCardTone(st.roll,j)+'" data-exam-row="'+j+'" data-exam-student-id="'+esc(st.id)+'" '+(j===index?'':'hidden')+'>'+advanceExamIdentity(x,c,st)+'<div data-term-tiles>'+blocks.tiles+'</div>'+marks+'<dl class="exam-year-details">'+blocks.details+'</dl>'+'</article>';
+  const marks=examSubjectTable(x,ctx,st,values[j],report.byStudent[j],canEdit);
+  return '<article class="advance-exam-result-card" data-exam-tone="'+advanceExamCardTone(st.roll,j)+'" data-exam-row="'+j+'" data-exam-student-id="'+esc(st.id)+'" '+(j===index?'':'hidden')+'>'+advanceExamIdentity(x,c,st)+marks+'<div class="exam-cumulative">'+examCumulativeCards(report,j)+'</div>'+'</article>';
  }).join('');
  return form+studentNav+cards+'<div class="error" role="alert"></div>'+(canEdit?'<button class="primary advance-exam-save" type="submit">Save Marks</button>':'<p class="muted">View only</p>')+'</form>';
 }
@@ -145,9 +169,12 @@ function advanceExamLive(form){
  if(form.hasAttribute('data-exam-cards')){
   const x=current(),report=advanceExamReport(x,advanceExamContext(x),stats);
   rows.forEach((row,i)=>{
-   const blocks=advanceExamReportBlocks(report,i,ranks[i]);
-   row.querySelector('[data-term-tiles]').innerHTML=blocks.tiles;
-   row.querySelector('.exam-year-details').innerHTML=blocks.details;
+   row.querySelectorAll('[data-exam-mark]').forEach(input=>{
+    const [percent,grade]=examFields(advanceExamStats([input.value],[Number(input.dataset.max)]));
+    input.nextElementSibling.textContent=percent;input.nextElementSibling.nextElementSibling.textContent=grade;
+   });
+   row.querySelectorAll('[data-exam-total]')[advanceExamTerm].innerHTML=examTotals(stats[i]);
+   row.querySelector('.exam-cumulative').innerHTML=examCumulativeCards(report,i);
   });
   return;
  }
@@ -244,6 +271,19 @@ p.write_text(p.read_text()+r'''
 .exam-year-details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:5px 0 0}
 .exam-year-details>div{background:#123f50;color:#f4fbff;border:1px solid #65a9b3}
 .exam-year-details dt{font-size:.65rem}.exam-year-details dd{margin:1px 0 0;font-size:.78rem;font-weight:700}
+
+.exam-subject-table{width:100%;table-layout:fixed;border-collapse:collapse;background:#123149;color:#edf6ff;font-size:.8rem}
+.exam-subject-table :is(td,th){padding:4px 2px;text-align:center;border:1px solid #365469;overflow-wrap:anywhere}
+.exam-subject-table th:first-child{text-align:left;width:16%}.exam-subject-table thead th:nth-child(2){width:6%}
+.exam-subject-table small,.exam-totals-strip small,.exam-cumulative small{display:block}
+.exam-triplet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:2px}
+.exam-triplet input{width:100%;min-width:0;box-sizing:border-box;text-align:center;padding:3px 0}
+.exam-subject-table .exam-inline-term{display:none}
+.exam-totals-strip,.exam-cumulative{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:4px;margin:6px 0}
+.exam-totals-strip>*{background:#234458;border-radius:6px;color:white;padding:5px;text-align:center;align-content:center}
+.exam-cumulative>section{padding:6px;border-radius:8px;background:#16374a;color:white;border:1px solid #527687}.exam-cumulative>.exam-annual-tile{background:#473919;border-color:#c9a346}
+.exam-cumulative strong{color:#ffe098}.exam-cumulative dl{margin:4px 0 0}.exam-cumulative dl div{display:flex;justify-content:space-between;gap:4px;font-size:.72rem}.exam-cumulative dd{margin:0;font-weight:bold}
+@media(max-width:720px){.exam-subject-table,.exam-subject-table tbody{display:block}.exam-subject-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.exam-subject-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:3px;border-bottom:2px solid #678696}.exam-subject-table tbody th:first-child{width:auto}.exam-sub-max:before{content:'TM '}.exam-subject-table .exam-inline-term{display:block;color:#ffdf91}.exam-triplet{font-size:.76rem}}
 ''')
 PY
 node --check app.js
@@ -275,7 +315,7 @@ for(let term=0;term<3;term++){
  const html=sandbox.window.AdvanceExamPage();
  assert.match(html,new RegExp('data-term="'+term+'"'));
  assert.equal((html.match(/data-exam-row=/g)||[]).length,40);
- assert.equal((html.match(/class="advance-exam-mark-grid"/g)||[]).length,40);
+ assert.equal((html.match(/class="exam-subject-table"/g)||[]).length,40);
  assert.equal((html.match(/data-exam-mark /g)||[]).length,480);
  assert.ok(!html.includes('data-exam-card-action'));
  for(const [index,color] of ['blue','pink','green','pink'].entries())assert.ok(html.includes('data-exam-tone="'+color+'" data-exam-row="'+index+'"'));
@@ -292,11 +332,21 @@ for(const count of [3,4,5,8]){
  vm.runInContext("advanceExamMode='term';advanceExamTerm="+(count-1),sandbox);
  const html=sandbox.window.AdvanceExamPage();
  assert.ok(html.includes('--term-columns:'+Math.min(4,count)));
- assert.ok(html.includes('--result-columns:'+Math.ceil((count+1)/2)));
+ assert.ok(html.includes('Annual Result'));
  assert.equal((html.match(/class="exam-term-tile"/g)||[]).length,40*count);
- assert.ok(html.includes('<dt>Annual Grade</dt><dd>A</dd>'));
- assert.ok(html.includes('<dt>Annual Position</dt><dd>1</dd>'));
- assert.ok(html.includes('<dt>Annual Grade</dt><dd>Pending</dd>'));
- assert.ok(html.includes('<dt>Annual Total</dt><dd>'+((count-1)*1080+900)+' / '+(count*1200)+'</dd>'));
+ assert.ok(html.includes('<dt>Grade</dt><dd>A</dd>'));
+ assert.ok(html.includes('<dt>Class position</dt><dd>1</dd>'));
+ assert.ok(html.includes('<dt>Grade</dt><dd>Pending</dd>'));
+ assert.ok(html.includes('<dt>Obtained marks</dt><dd>'+((count-1)*1080+900)+'</dd>'));
 }
+const result=vm.runInContext(`(()=>{
+ advanceExamTerm=3;
+ const scores=[[142,152,159,165],[145,140,165,168]];
+ const source={yearResults:Object.fromEntries(scores.map((seq,j)=>[String(j),seq.map(n=>[{subject:'all',obtained:n,maximum:175}])]))};
+ const ctx={terms:[1,2,3,4],subjects:[{id:'all',maximum:175}],students:[{id:'0'},{id:'1'}]};
+ return advanceExamReport(source,ctx,scores.map(seq=>advanceExamStats([seq[3]],[175])));
+})()`,sandbox);
+assert.deepEqual(Array.from(result.cumulative[0],q=>q.obtained),[142,294,453,618]);
+assert.deepEqual(Array.from(result.ranks,r=>r[0]),[2,1,1,1]);
+assert.equal(result.cumulative[0][3].percent.toFixed(2),'88.29');
 JS
