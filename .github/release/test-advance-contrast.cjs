@@ -169,6 +169,46 @@ const themeFamilies=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(here
   }
   console.log('Paper Builder: both new routes, calendar dates, exam question structure and responsive controls verified.');
 
+  {
+  // Real mobile-mode Chromium download: actual A4 JPEG from both sides via local service worker.
+  const http=require('node:http');
+  const sw=fs.readFileSync(path.join(root,'service-worker.js'),'utf8');
+  const begin=academic.indexOf('function ppCanvas('),end=academic.indexOf('function ppPreview(',begin);
+  const dlBegin=academic.indexOf('let ppDownloadUrls=[];'),dlEnd=academic.indexOf('async function ppShare(',dlBegin);
+  assert.ok(begin>=0&&end>begin&&dlBegin>=0&&dlEnd>dlBegin);
+  const fixtureJs="const esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');const ppMessage=()=>{};\n"+academic.slice(begin,end)+"\n"+academic.slice(dlBegin,dlEnd)+
+   "\n(async()=>{await navigator.serviceWorker.register('/service-worker.js');await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise((resolve,reject)=>{navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true});setTimeout(()=>reject(Error('No service worker controller')),5000)});"+
+   "const p={ctx:{c:{name:'Play'}},friday:true,ui:{date:'2026-01-02'}},model={school:'The One School System Zafarwal',title:'FRIDAY TEST',term:'First Term',date:'2026-01-02',test:1,className:'Play',subject:'All subjects',maximum:100,rows:Array.from({length:7},(_,i)=>({number:i+1,book:'Subject '+(i+1),text:'Write the answer to this question.',lines:6,marks:14.29,page:i<4?1:2}))};"+
+   "const pages=[ppCanvas(model,1),ppCanvas(model,2)];window.paperTest={front:pages[0].overflow,back:pages[1].overflow,scale:pages[0].scale};document.body.innerHTML=ppDownloadLinks(p,{pages});})().catch(e=>{document.body.dataset.error=e.message});";
+  let networkPaperRequests=0;
+  const server=http.createServer((req,res)=>{
+   if(req.url==='/service-worker.js'){res.writeHead(200,{'Content-Type':'application/javascript','Service-Worker-Allowed':'/'});return res.end(sw)}
+   if(req.url==='/fixture.js'){res.writeHead(200,{'Content-Type':'application/javascript'});return res.end(fixtureJs)}
+   if(req.url.startsWith('/__toss-paper-download/')){networkPaperRequests++;res.writeHead(404);return res.end('No paper on server')}
+   res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><script defer src="/fixture.js"></script><body></body>');
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});
+  try{
+   await mobile.goto('http://127.0.0.1:'+server.address().port+'/');
+   await mobile.waitForFunction(()=>window.paperTest||document.body.dataset.error);
+   const details=await mobile.evaluate(()=>({result:window.paperTest,error:document.body.dataset.error}));assert.ok(!details.error,JSON.stringify(details));
+   assert.equal(details.result.front,false);assert.equal(details.result.back,false);assert.ok(details.result.scale<1,'Front page should auto-fit four six-line questions');
+   await mobile.waitForFunction(()=>document.querySelectorAll('[data-pp-download-ready="https"]').length===2);
+   for(let side=1;side<=2;side++){
+    const link=mobile.locator('[data-pp-download="'+side+'"]');const href=await link.getAttribute('href');assert.match(href,/^\/__toss-paper-download\//);
+    const inline=await mobile.evaluate(async u=>{const r=await fetch(u+'?view=1');return [r.status,r.headers.get('Content-Type'),r.headers.get('Content-Disposition')]},href);
+    assert.deepEqual(inline,[200,'image/jpeg','inline']);
+    const pending=mobile.waitForEvent('download',{timeout:15000});await link.click();const download=await pending;
+    assert.equal(download.suggestedFilename(),'TOSS-Play-2026-01-02-Page-'+side+'.jpg');
+    const jpg=fs.readFileSync(await download.path());assert.ok(jpg.length>5000);assert.equal(jpg[0],255);assert.equal(jpg[1],216);assert.equal(jpg.at(-2),255);assert.equal(jpg.at(-1),217);
+   }
+   assert.equal(networkPaperRequests,0,'Paper bytes must never be fetched from or uploaded to the server');
+   console.log('PASS real mobile browser: four six-line questions auto-fit Front, both A4 JPEG attachments download with correct filenames, inline save fallback, no server paper access.');
+  }finally{await mobile.close();await new Promise(resolve=>server.close(resolve))}
+  }
+
+
 
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
