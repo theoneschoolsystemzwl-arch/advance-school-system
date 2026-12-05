@@ -10,6 +10,7 @@ assert.equal(math.choose([255,218,119,1],[[16,29,40,1]]),null);
 const css=['styles.css','academic.css','language.css','compact.css'].map(n=>fs.readFileSync(path.join(root,n),'utf8')).join('\n');
 const html='<!DOCTYPE html><html data-language="en"><head><style>'+css+'</style></head><body><div id="root"><section class="advance-exam"><dl class="exam-overview"><div><dt id="session">Session</dt><dd id="year">2026</dd></div><div><dt>Class</dt><dd>Nursery</dd></div></dl><div data-exam-cards><header class="exam-identity"><div class="exam-details"><strong id="name">Example</strong><small id="father">Father <b>Example</b></small><small>Class <b>Nursery</b></small></div></header></div><div class="exam-cumulative"><section class="exam-term-tile"><div class="exam-summary-row"><span id="term">Term One</span></div></section><section class="exam-overall-tile"><div class="exam-summary-row"><span id="total">Overall</span></div></section></div><div style="background:#111b26;color:#111b26!important"><span id="bad" style="color:inherit">Bad text</span></div><div style="background:#ffffee;color:#ffffee"><span id="badlight">Light text</span></div><div style="background:#fff;color:#111" id="good">Good text <span style="background:#202020;color:#222" id="nestedbad">Nested text</span></div><div id="inline" style="background:#101010;color:#111!important">Inline</div><div style="background:linear-gradient(140deg,#111,#202020);color:#111"><span id="gradient">Gradient text</span></div><button class="primary" id="button">Save</button><input id="input" value="50"></section></div><dialog id="dialog"></dialog><div id="toast"></div><script>'+code+'</script></body></html>';
 const themes=JSON.parse(fs.readFileSync(path.join(here,'advance-theme-palettes.json'),'utf8')).map(p=>p.id);
+const themeFamilies=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(here,'advance-theme-palettes.json'),'utf8')).map(p=>[p.id,p.style]));
 (async()=>{
  const executablePath=process.env.CONTRAST_CHROME||execFileSync('which',['google-chrome'],{encoding:'utf8'}).trim();
  const browser=await chromium.launch({executablePath,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -19,7 +20,7 @@ const themes=JSON.parse(fs.readFileSync(path.join(here,'advance-theme-palettes.j
   await page.setContent(html);const settle=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   const colors=()=>page.evaluate(()=>Object.fromEntries(['session','year','name','father','term','total','bad','badlight','good','nestedbad','gradient','inline','button','input'].map(id=>[id,getComputedStyle(document.getElementById(id)).color])));
   for(const theme of themes){
-   await page.evaluate(t=>{if(t==='basic')delete document.documentElement.dataset.advanceTheme;else document.documentElement.dataset.advanceTheme=t;},theme);
+   await page.evaluate(({id,family})=>{const d=document.documentElement.dataset;if(id==='basic'){delete d.advanceTheme;delete d.advanceFamily;}else{d.advanceTheme=id;d.advanceFamily=family;}},{id:theme,family:themeFamilies[theme]});
    await settle();const v=await colors();
    // Verify readability against the actual nearest visible background; the new
    // theme may preserve intentional exam status surface colors.
@@ -53,7 +54,7 @@ const themes=JSON.parse(fs.readFileSync(path.join(here,'advance-theme-palettes.j
   });
   const palettes=new Set();
   for(const theme of themes){
-    await page.evaluate(t=>{if(t==='basic')delete document.documentElement.dataset.advanceTheme;else document.documentElement.dataset.advanceTheme=t;},theme);
+    await page.evaluate(({id,family})=>{const d=document.documentElement.dataset;if(id==='basic'){delete d.advanceTheme;delete d.advanceFamily;}else{d.advanceTheme=id;d.advanceFamily=family;}},{id:theme,family:themeFamilies[theme]});
     const v=await dashboardColors(),label=theme+' '+JSON.stringify(v);
     assert.ok(v.edges.every(e=>e===v.edge),label);
     assert.ok(v.shadows.every(e=>e===v.shadow),label);
@@ -131,7 +132,7 @@ const themes=JSON.parse(fs.readFileSync(path.join(here,'advance-theme-palettes.j
    await page.setViewportSize({width,height:900});
    await page.setContent('<!DOCTYPE html><html data-language="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style></head><body><div id="root">'+navState()+'</div></body></html>');
    for(const theme of themes){
-    await page.evaluate(t=>{if(t==='basic')delete document.documentElement.dataset.advanceTheme;else document.documentElement.dataset.advanceTheme=t;},theme);
+    await page.evaluate(({id,family})=>{const d=document.documentElement.dataset;if(id==='basic'){delete d.advanceTheme;delete d.advanceFamily;}else{d.advanceTheme=id;d.advanceFamily=family;}},{id:theme,family:themeFamilies[theme]});
     const sizes=await page.evaluate(()=>['.advance-exam-modes button','.exam-term-grid button','.exam-class-grid button'].map(q=>Math.round(document.querySelector(q).getBoundingClientRect().height)));
     assert.ok(sizes[0]>sizes[1]&&sizes[1]>sizes[2],JSON.stringify({theme,width,sizes}));
    }
