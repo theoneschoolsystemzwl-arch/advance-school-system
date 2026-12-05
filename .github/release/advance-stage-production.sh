@@ -1563,7 +1563,7 @@ function ppCanvas(model,page){
   return sideRows.map(q=>{
    const objective=model.title!=='FRIDAY TEST'&&q.number<=5,bodySize=Math.round((objective?23:27)*scale),captionSize=Math.round((objective?26:30)*scale);
    g.font=bodySize+'px Arial, sans-serif';const lines=wrap(q.text,MAX);
-   const captionStep=Math.round((objective?32:37)*scale),step=Math.round((objective?27:35)*scale),answerStep=Math.round((objective?32:38)*scale),gap=Math.round((objective?15:25)*scale),image=ppSmartImageGeometry(q,scale);
+   const captionStep=Math.round((objective?32:37)*scale),step=Math.round((objective?27:35)*scale),answerStep=Math.round((objective?32:38)*scale),gap=Math.round((objective?15:25)*scale),image=q.image?ppSmartImageGeometry(q,scale):{height:0,width:0,entry:null};
    return {q,lines,bodySize,captionSize,captionStep,step,answerStep,gap,image,height:captionStep+step*lines.length+answerStep*q.lines+gap+(image.height?image.height+12:0)};
   });
  }
@@ -1662,7 +1662,7 @@ function ppDownloadLinks(p,preview){
 // Create a single standard A4 PDF, two consecutive pages per active pupil in roll order.
 async function ppClassPdf(p,progress=()=>{}){
  if(!p.ctx.students.length)throw Error('There are no active students in this class.');
- await ppSmartReadyImages(p.draft.rows);const models=p.ctx.students.map(st=>ppModel(p,st)),count=models.length*2;
+ const models=p.ctx.students.map(st=>ppModel(p,st)),count=models.length*2;const imageRows=models[0]?.rows||[];if(imageRows.some(q=>q.image))await ppSmartReadyImages(imageRows);
  const encoder=new TextEncoder(),chunks=[],offsets=[0];let size=0;
  const write=value=>{const bytes=typeof value==='string'?encoder.encode(value):value;chunks.push(bytes);size+=bytes.length};
  const obj=(n,fn)=>{offsets[n]=size;write(n+' 0 obj\n');fn();write('\nendobj\n')};
