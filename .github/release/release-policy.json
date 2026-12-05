@@ -1,6 +1,6 @@
 {
  "kind": "bugfix",
- "title": "Allow compact slide sizes starting at 80 pixels",
- "notesUr": "اندرونی اور پبلک سلائیڈوں کی اونچائی اب 80 سے 600 پکسل یا Auto؛ پہلے سے محفوظ سیٹنگ اور تھیم برقرار۔",
+ "title": "Remove duplicate fee structure and automatically link saved book prices",
+ "notesUr": "فیس ماڈیول کا زائد Fee Structure ٹیب ختم؛ سیشن سیٹنگز کا Fee Structure برقرار۔ کتابوں کی قیمت محفوظ ہوتے ہی اسی جماعت کی Books فیس خودکار لنک، موجودہ فیس ریکارڈ محفوظ۔",
  "requiredFeatures": []
 }

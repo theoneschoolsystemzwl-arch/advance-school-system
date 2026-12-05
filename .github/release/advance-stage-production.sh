@@ -1421,3 +1421,8 @@ python3 .release-input/.github/release/advance-slide-height.py hosting-public
 node --check hosting-public/academic.js
 node --check hosting-public/app.js
 node .release-input/.github/release/test-slide-categories.cjs hosting-public
+
+# Remove duplicate Fees editor and automatically link selected-class books.
+python3 .release-input/.github/release/advance-fee-books-autolink.py hosting-public
+for f in app.js academic.js employee.js role-accounts.js; do node --check "hosting-public/$f"; done
+node .release-input/.github/release/test-fee-books-autolink.cjs hosting-public
