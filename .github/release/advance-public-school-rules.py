@@ -85,6 +85,12 @@ PAGE_BLOCK += """    // Master update gate contains only public release permissi
         request.resource.data.blocked.hasOnly(['S01','S02','S03','S04','S05','S06','S07','S08','S09','S10','S11','S12','S13','S14','S15','S16','S17']);
     }
 """
+# Optional presentation-only motion; exact previous release remains a migration baseline.
+PRE_MOTION_PAGE_BLOCK=PAGE_BLOCK
+PAGE_BLOCK=PAGE_BLOCK.replace("'seconds','summary']", "'seconds','summary','motion']").replace("(!('seconds' in s) ||", "(!('motion' in s) || s.motion in ['fly','fly-left','run-ltr','run-rtl','run-up','run-down','flip','flip-y','zoom','zoom-out','fade','bounce','still']) && (!('seconds' in s) ||")
+def motion_baseline(source):
+    assert source.count(PAGE_BLOCK)==1
+    return source.replace(PAGE_BLOCK,PRE_MOTION_PAGE_BLOCK,1)
 def old_page_baseline(source):
     assert source.count(PAGE_BLOCK)==1
     return source.replace(PAGE_BLOCK,LEGACY_PAGE_BLOCK,1)

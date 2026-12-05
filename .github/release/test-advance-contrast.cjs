@@ -62,6 +62,22 @@ const themes=['basic','dark-navy','dark-emerald','dark-ruby','dark-purple','dark
   assert.equal(child.edge,'rgb(243, 196, 93)');assert.equal(child.ink,'rgb(244, 244, 243)');assert.ok(child.edges.every(e=>e===child.edge));assert.equal(child.privateBg,child.publicBg);
   console.log('Dashboard themes: 11 live palettes, matching public/private cards, charts, settings, borders, shadows, and numbered-school Basic verified.');
 
+  // Validate both animated slide components using actual staged CSS.
+  await page.evaluate(()=>{for(const el of document.querySelectorAll('.five-royal-card,.advance-public-card'))el.style.setProperty('--motion-seconds','8s')});
+  for(const motion of ["fly","fly-left","run-ltr","run-rtl","run-up","run-down","flip","flip-y","zoom","zoom-out","fade","bounce","still"]){
+    await page.evaluate(m=>{for(const el of document.querySelectorAll('.five-royal-card,.advance-public-card'))el.dataset.motion=m},motion);
+    const results=await page.evaluate(()=>[...document.querySelectorAll('.five-royal-card,.advance-public-card')].map(el=>{const s=getComputedStyle(el);return [s.animationName,s.animationDuration,s.animationIterationCount]}));
+    for(const [name,duration,iterations] of results){
+      assert.equal(name,motion==='still'?'none':'toss-slide-'+motion,motion);
+      if(motion.startsWith('run-')){assert.equal(duration,'8s',motion);assert.equal(iterations,'infinite',motion)}
+    }
+  }
+  await page.evaluate(()=>{for(const el of document.querySelectorAll('.five-royal-card,.advance-public-card'))el.dataset.motion='run-ltr'});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.five-royal-card,.advance-public-card')].map(el=>getComputedStyle(el).animationName)),['none','none']);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  console.log('Dashboard motions: all selections, continuous 8-second loops and reduced-motion behavior verified.');
+
   // Test the actual staged Class Result renderer and CSS at mobile/desktop widths.
   const academic=fs.readFileSync(path.join(root,'academic.js'),'utf8');
   const start=academic.indexOf('let advanceExamMode='),end=academic.indexOf('function examReportSelect(',start);

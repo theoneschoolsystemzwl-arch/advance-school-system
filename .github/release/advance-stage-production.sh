@@ -1277,3 +1277,136 @@ const ctx={window:{},document:{addEventListener(){},getElementById(){return null
 vm.createContext(ctx);vm.runInContext(a.slice(start,end),ctx);
 let html=ctx.window.AdvanceRoyalDashboard();assert.match(html,/five-detail-classstrength/);assert.match(html,/five-detail-subjects/);assert.match(html,/90%/);assert.match(html,/90\.0%/);const ids=[...html.matchAll(/id="five-detail-([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);ctx.window.AdvanceFiveSettings();assert.match(settings,/name="detail" value="classstrength" checked/);ctx.S.dashboardLaneConfig=[{style:'zoom',categories:['classstrength'],details:['fees']}];let hidden=ctx.window.AdvanceRoyalDashboard();assert.match(hidden,/id="five-detail-classstrength" hidden/);assert.match(hidden,/id="five-detail-fees" >/);assert.match(hidden,/data-five-jump="classstrength"/);ctx.S.dashboardLaneConfig=undefined;html=ctx.window.AdvanceRoyalDashboard();assert.equal((html.match(/data-five-lane=/g)||[]).length,5);assert.match(html,/THIRD TERM/);assert.match(html,/26 DAYS LEFT/);assert.match(html,/2027 starts 2027-01-01/);assert.match(html,/Teacher A/);assert.match(html,/Parent A/);assert.match(html,/five-detail-exam/);assert.match(html,/five-detail-teachertop/);ctx.window.AdvanceFiveSettings();assert.equal((settings.match(/<fieldset/g)||[]).length,5);assert.match(settings,/FLIP/);ctx.S.dashboardLaneConfig=[{style:'zoom',categories:['exam']}];html=ctx.window.AdvanceRoyalDashboard();assert.match(html,/five-zoom/);allowedAll=false;html=ctx.window.AdvanceRoyalDashboard();assert.doesNotMatch(html,/Parent A|Student A|Teacher A/);permitted=false;assert.equal(ctx.window.AdvanceRoyalDashboard(),'');callback();console.log('PASS five lanes, real records, term, upcoming session, click destinations, settings, permissions');
 JSUNIFIEDDASH
+
+# Individual private slide switches and shared, theme-neutral motion presets.
+python3 - <<'PYSLIDEMOTION'
+from pathlib import Path
+import json
+root=Path('hosting-public')
+motionLabels={"fly":"Fly in — Right to centre","fly-left":"Fly in — Left to centre","run-ltr":"Continuous — Left to right","run-rtl":"Continuous — Right to left","run-up":"Continuous — Bottom to top","run-down":"Continuous — Top to bottom","flip":"3D Flip — Vertical","flip-y":"3D Flip — Horizontal","zoom":"Zoom in","zoom-out":"Zoom out","fade":"Fade in","bounce":"Bounce in","still":"No animation"}
+labels=json.dumps(motionLabels,ensure_ascii=False,separators=(',',':'))
+def replace(s,a,b):
+ assert s.count(a)==1,(a[:160],s.count(a))
+ return s.replace(a,b,1)
+p=root/'academic.js';s=p.read_text()
+s=replace(s,"const styles=['fly','flip','zoom','fade'];","const motionLabels="+labels+";const styles=Object.keys(motionLabels);")
+s=replace(s,"return {categories:Array.isArray(v?.categories)?","return {active:v?.active!==false,categories:Array.isArray(v?.categories)?")
+s=replace(s,"<legend>Slide '+(i+1)+'</legend><label>Animation","<legend>Slide '+(i+1)+'</legend><label class=\"five-check\"><input type=\"checkbox\" name=\"active'+i+'\" '+(v.active?'checked':'')+'> Active / Show slide</label><label>Animation")
+s=replace(s,"+st.toUpperCase()+'</option>'","+E(motionLabels[st])+'</option>'")
+s=replace(s,"S.dashboardLaneConfig=laneDefaults.map((_,i)=>({categories:","S.dashboardLaneConfig=laneDefaults.map((_,i)=>({active:d.has('active'+i),categories:")
+s=replace(s,"five-royal-card five-'+E(style)+'\" data-tone=","five-royal-card five-'+E(style)+'\" data-motion=\"'+E(style)+'\" style=\"--motion-seconds:'+fiveDuration(lanes[i]?.seconds)+'s\" data-tone=")
+s=replace(s,"return {style:l.style,seconds:l.seconds,items:items.length?items:","return {active:l.active,style:l.style,seconds:l.seconds,items:items.length?items:")
+s=replace(s,"if(el&&now>=due[i]&&!el.contains(document.activeElement))","if(l.active!==false&&el&&now>=due[i]&&!el.contains(document.activeElement))")
+s=replace(s,"due=lanes.map(l=>Date.now()+l.seconds*1000);if(!timer)timer=setInterval(tick,250);","due=lanes.map(l=>Date.now()+l.seconds*1000);if(lanes.some(l=>l.active)){if(!timer)timer=setInterval(tick,250)}else if(timer){clearInterval(timer);timer=null;}")
+# Keep the five lane indexes fixed, hide only unchecked lanes, and leave all detail panels independent.
+old="""'<section class="royal-dashboard"><div class="royal-gallery"><div class="royal-gallery-head"><b>✦ LIVE SCHOOL GALLERY</b><span>● AUTO PLAY</span></div><div id="royal-motion-stage">'+lanes.map((l,i)=>'<div class="five-lane" data-five-lane="'+i+'">'+laneCard(i)+'</div>').join('')+'</div></div><div class="royal-intro">"""
+new="""'<section class="royal-dashboard">'+(lanes.some(l=>l.active)?'<div class="royal-gallery"><div class="royal-gallery-head"><b>✦ LIVE SCHOOL GALLERY</b><span>● AUTO PLAY</span></div><div id="royal-motion-stage">'+lanes.map((l,i)=>l.active?'<div class="five-lane" data-five-lane="'+i+'">'+laneCard(i)+'</div>':'').join('')+'</div></div>':'')+'<div class="royal-intro">"""
+s=replace(s,old,new)
+p.write_text(s)
+# Public settings already have ten individual toggles. Preserve every existing setting and add motion.
+p=root/'app.js';s=p.read_text()
+s=replace(s,"function advancePublicCard(s){","const advancePublicMotionLabels="+labels+";function advancePublicMotion(v){return Object.hasOwn(advancePublicMotionLabels,v)?v:'fly'}\nfunction advancePublicCard(s){")
+s=replace(s,"data-tone=\"gold\" data-public-duration=\"'+advanceSlideDuration(s.seconds,advancePublicDisplayConfig().interval)+'\" style=\"--public-slide-seconds:'+advanceSlideDuration(s.seconds,advancePublicDisplayConfig().interval)+'s\">","data-tone=\"gold\" data-motion=\"'+advancePublicMotion(s.motion)+'\" data-public-duration=\"'+advanceSlideDuration(s.seconds,advancePublicDisplayConfig().interval)+'\" style=\"--public-slide-seconds:'+advanceSlideDuration(s.seconds,advancePublicDisplayConfig().interval)+'s;--motion-seconds:'+advanceSlideDuration(s.seconds,advancePublicDisplayConfig().interval)+'s\">")
+s=replace(s,"'> Active / Show on public page</label><label>Category","'> Active / Show on public page</label><label>Motion<select name=\"motion'+i+'\">'+Object.entries(advancePublicMotionLabels).map(([id,label])=>'<option value=\"'+id+'\"'+(advancePublicMotion(b.motion)===id?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label><label>Category")
+s=replace(s,"live:d.has('live'+i),category,title:","live:d.has('live'+i),motion:advancePublicMotion(d.get('motion'+i)),category,title:")
+s=replace(s,"const rows=advancePublicDisplayConfig().slides.filter(s=>s.active);\n return","const rows=advancePublicDisplayConfig().slides.filter(s=>s.active);\n if(!rows.length)return '';\n return")
+s=replace(s,"+rows.map(advancePublicCard).join('')+"," +rows.map(s=>'<div class=\"advance-public-slot\">'+advancePublicCard(s)+'</div>').join('')+")
+s=replace(s,"const {live,...safe}=s;return {...safe,summary:","const {live,...safe}=s;return {...safe,motion:advancePublicMotion(s.motion),summary:")
+# Gallery cards rotate at their existing independent duration. Public list cards replay their selected entrance;
+# continuous modes loop via CSS and are never interrupted by another generic motion.
+s=replace(s,"news.forEach((el,k)=>{if(el.isConnected&&now>=newsDue[k]){move(el);newsDue[k]=now+advanceSlideDuration(el.dataset.publicDuration,c.interval)*1000;}});","news.forEach((el,k)=>{if(el.isConnected&&now>=newsDue[k]){const motion=advancePublicMotion(el.dataset.motion);if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches&&!motion.startsWith('run-')&&motion!=='still'){for(const a of el.getAnimations?.()||[])if(String(a.animationName||'').startsWith('toss-slide-')){a.cancel();a.play();}}newsDue[k]=now+advanceSlideDuration(el.dataset.publicDuration,c.interval)*1000;}});")
+p.write_text(s)
+p=root/'compact.css'
+p.write_text(p.read_text()+r'''
+/* Shared slide motions, independent of the active school palette. */
+@media screen {
+html body #root #royal-motion-stage .five-lane,
+html body #root #advance-public-motion-stage,
+html body #root .advance-public-news,html body #root .advance-public-slot{overflow:hidden}
+html body #root .advance-public-slot{min-width:0;padding:1px 1px 5px}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion]{
+ --motion-name:toss-slide-fly;
+ animation:var(--motion-name) min(650ms,var(--motion-seconds,5s)) ease-out both!important;
+}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion="fly-left"]{--motion-name:toss-slide-fly-left}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion="flip"]{--motion-name:toss-slide-flip}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion="flip-y"]{--motion-name:toss-slide-flip-y}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion="zoom"]{--motion-name:toss-slide-zoom}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion="zoom-out"]{--motion-name:toss-slide-zoom-out}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion="fade"]{--motion-name:toss-slide-fade}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion="bounce"]{--motion-name:toss-slide-bounce}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion="run-ltr"]{--motion-name:toss-slide-run-ltr}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion="run-rtl"]{--motion-name:toss-slide-run-rtl}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion="run-up"]{--motion-name:toss-slide-run-up}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion="run-down"]{--motion-name:toss-slide-run-down}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion^="run-"]{
+ animation:var(--motion-name) var(--motion-seconds,5s) linear infinite!important;
+}
+html body #root :is(.five-royal-card,.advance-public-card)[data-motion="still"]{animation:none!important}
+html body #root .five-royal-card:focus-within{animation:none!important;transform:none!important;opacity:1!important}
+html body #dialog [data-five-settings] .five-check input[type=checkbox],
+html body #dialog [data-public-page-form] input[type=checkbox]{accent-color:var(--dashboard-accent,var(--deep))}
+@keyframes toss-slide-fly{from{transform:translateX(110%);opacity:.35}to{transform:translateX(0);opacity:1}}
+@keyframes toss-slide-fly-left{from{transform:translateX(-110%);opacity:.35}to{transform:translateX(0);opacity:1}}
+@keyframes toss-slide-run-ltr{from{transform:translateX(-110%)}to{transform:translateX(110%)}}
+@keyframes toss-slide-run-rtl{from{transform:translateX(110%)}to{transform:translateX(-110%)}}
+@keyframes toss-slide-run-up{from{transform:translateY(110%)}to{transform:translateY(-110%)}}
+@keyframes toss-slide-run-down{from{transform:translateY(-110%)}to{transform:translateY(110%)}}
+@keyframes toss-slide-flip{from{transform:perspective(700px) rotateX(-85deg);opacity:0}to{transform:perspective(700px) rotateX(0);opacity:1}}
+@keyframes toss-slide-flip-y{from{transform:perspective(700px) rotateY(-85deg);opacity:0}to{transform:perspective(700px) rotateY(0);opacity:1}}
+@keyframes toss-slide-zoom{from{transform:scale(.55);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes toss-slide-zoom-out{from{transform:scale(1.4);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes toss-slide-fade{from{opacity:0}to{opacity:1}}
+@keyframes toss-slide-bounce{0%{transform:translateY(-40%);opacity:0}65%{transform:translateY(7%);opacity:1}82%{transform:translateY(-3%)}100%{transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){html body #root :is(.five-royal-card,.advance-public-card)[data-motion]{animation:none!important;transform:none!important;opacity:1!important}}
+}
+''')
+PYSLIDEMOTION
+node --check hosting-public/academic.js
+node --check hosting-public/app.js
+
+node <<'JSSLIDEMOTION'
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const a=fs.readFileSync('hosting-public/academic.js','utf8');const start=a.indexOf('/* TOSS Royal 3D dashboard'),end=a.indexOf('const prevPage=page;',start);
+const x={id:'2026',name:'2026',start:'2026-01-01',end:'2026-12-31',status:'Active',classes:[{id:'c',name:'Play',subjects:[{id:'m',name:'Math',marks:100}]}],familyEnrollments:{ST1:{ad:'ST1',classId:'c',profile:{name:'Student A',gender:'male'},admissionDate:'2026-12-05'}},familyAccounts:{AC1:{status:'Active',admissionDate:'2026-12-05',profile:{father:{name:'Parent A'}},feeLedgerPayments:[]}},terms:[{label:'Term 1'},{label:'Term 2'},{label:'Term 3'}],yearResults:{ST1:[null,null,[{subject:'m',maximum:100,obtained:90}]]},tossAttendance:{teacher:{T1:{'2026-12-05':{status:'P',checkIn:'08:00'}}}}};
+const handlers=[];let permitted=true,allowedAll=true,callback,settings='';
+const ctx={window:{},document:{addEventListener(type,fn){if(type==='submit')handlers.push(fn)},getElementById(){return null}},S:{employeeDirectory:{records:{T1:{role:'Teacher',name:'Teacher A'}}}},A:{sessions:[x,{name:'2027',status:'Upcoming',start:'2027-01-01'}]},advanceDashboardOverviewAllowed:()=>permitted,owner:()=>true,advanceFullAdmin:()=>false,esc:v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),active:()=>x,taToday:()=> '2026-12-05',taAuto:()=>false,allowed:()=>allowedAll,registry:{students:{},parents:{}},taStatus:()=> 'P',advanceExamGrade:()=> 'A',ledgerMoney:v=>v,advanceLedgerPreview:()=>({months:[]}),advanceBirthdayAccess:()=>false,advanceCalendarEvents:()=>[],taTiming:()=>({schoolOpen:'07:45'}),taMinutes:v=>/^\d\d:\d\d$/.test(v||'')?Number(v.slice(0,2))*60+Number(v.slice(3)):null,setInterval:fn=>{callback=fn;return 1},clearInterval(){},console,showDialog:(t,h)=>settings=h};
+vm.createContext(ctx);vm.runInContext(a.slice(start,end),ctx);
+(async()=>{
+ let html=ctx.window.AdvanceRoyalDashboard();assert.equal((html.match(/data-five-lane=/g)||[]).length,5);
+ ctx.window.AdvanceFiveSettings();assert.equal((settings.match(/name="active[0-4]"/g)||[]).length,5);
+ for(const motion of ['fly','fly-left','run-ltr','run-rtl','run-up','run-down','flip','flip-y','zoom','zoom-out','fade','bounce','still'])assert.match(settings,new RegExp('value="'+motion+'"'));
+ const data=new Map([['active1','on'],['style1','run-ltr'],['mins1','0'],['secs1','8'],['lane1',['exam']],['detail',['fees']]]);
+ ctx.FormData=class{constructor(){} has(k){return data.has(k)}get(k){return data.get(k)??null}getAll(k){return Array.isArray(data.get(k))?data.get(k):[]}};
+ ctx.BOOT={cloud:true,flush:async()=>{}};ctx.save=()=>true;ctx.render=()=>{};
+ const b={},status={},form={dataset:{},querySelector:q=>q==='button'?b:status};
+ await handlers[0]({target:{closest:()=>form},preventDefault(){},stopImmediatePropagation(){}});
+ assert.equal(ctx.S.dashboardLaneConfig.length,5);assert.deepEqual(Array.from(ctx.S.dashboardLaneConfig,v=>v.active),[false,true,false,false,false]);
+ assert.equal(ctx.S.dashboardLaneConfig[1].style,'run-ltr');assert.equal(ctx.S.dashboardLaneConfig[1].seconds,8);
+ html=ctx.window.AdvanceRoyalDashboard();assert.equal((html.match(/data-five-lane=/g)||[]).length,1);assert.match(html,/data-five-lane="1"/);assert.match(html,/data-motion="run-ltr"/);assert.match(html,/--motion-seconds:8s/);assert.match(html,/five-detail-fees/);
+ ctx.S.dashboardLaneConfig=Array.from({length:5},()=>({active:false}));html=ctx.window.AdvanceRoyalDashboard();assert.doesNotMatch(html,/id="royal-motion-stage"/);assert.match(html,/unified-dashboard-grid/);
+ ctx.S.dashboardLaneConfig=[{style:'flip'}];assert.equal((ctx.window.AdvanceRoyalDashboard().match(/data-five-lane=/g)||[]).length,5);
+ permitted=false;assert.equal(ctx.window.AdvanceRoyalDashboard(),'');
+ const app=fs.readFileSync('hosting-public/app.js','utf8');
+ const publicSrc=app.split('/* BEGIN TOSS PUBLIC PRESENTATION */')[1].split('/* END TOSS PUBLIC PRESENTATION */')[0];
+ const publicHandlers=[],pctx={window:{},document:{addEventListener(type,fn){if(type==='submit')publicHandlers.push(fn)}},BOOT:{cloud:true},S:{jobs:'',admission:'',banners:[]},auth:null,esc:String,owner:()=>true,WORKSPACE:'owner',showDialog:(t,h)=>pctx.dialog=h};
+ pctx.BOOT.flush=async()=>{};pctx.save=()=>true;pctx.toast=()=>{};pctx.window.AdvancePublishPublicPage=async page=>{pctx.published=page};
+ vm.createContext(pctx);vm.runInContext(publicSrc,pctx);const run=v=>vm.runInContext(v,pctx);
+ run('advancePublicPageSettings()');assert.equal((pctx.dialog.match(/name="active\d+"/g)||[]).length,10);assert.equal((pctx.dialog.match(/name="motion\d+"/g)||[]).length,10);assert.match(pctx.dialog,/Continuous — Left to right/);
+ run("BOOT.publicPage=advancePublicDefaults(); BOOT.publicPage.slides.forEach(s=>s.active=false); BOOT.publicPage.slides[2].active=true;BOOT.publicPage.slides[2].motion='run-rtl';BOOT.publicPage.slides[2].seconds=7;");
+ assert.match(run('advancePublicGallery()'),/data-motion="run-rtl"/);assert.match(run('advancePublicGallery()'),/--motion-seconds:7s/);assert.equal((run('advancePublicNews()').match(/advance-public-card/g)||[]).length,1);
+ run('BOOT.publicPage.slides[2].active=false');assert.equal(run('advancePublicGallery()'),'');assert.equal(run('advancePublicNews()'),'');
+ const fields=new Map([['active3','on'],['motion3','run-down'],['mins3','0'],['secs3','6'],['gallery','on'],['interval','5'],['mode3','auto']]);
+ const defaults=run('advancePublicDefaults()');defaults.slides.forEach((s,i)=>fields.set('category'+i,s.category));
+ pctx.FormData=class{constructor(){}has(k){return fields.has(k)}get(k){return fields.get(k)??null}};
+ const form2={dataset:{},querySelector:q=>q==='button[type=submit]'?{}:status};await publicHandlers[0]({target:{closest:()=>form2},preventDefault(){},stopImmediatePropagation(){}});
+ assert.equal(pctx.S.publicPageConfig.slides[3].active,true);assert.equal(pctx.S.publicPageConfig.slides[3].motion,'run-down');assert.equal(pctx.S.publicPageConfig.slides[3].seconds,6);
+ assert.equal(pctx.published.slides[3].motion,'run-down');assert.equal(pctx.published.slides[0].active,false);assert.equal(pctx.published.slides[0].motion,undefined);
+ assert.equal(run("advancePublicMotion('INVALID')"),'fly');
+ const css=fs.readFileSync('hosting-public/compact.css','utf8');
+ for(const motion of ['run-ltr','run-rtl','run-up','run-down'])assert.match(css,new RegExp('@keyframes toss-slide-'+motion));
+ assert.match(css,/linear infinite!important/);assert.match(css,/prefers-reduced-motion:reduce/);
+ console.log('PASS private five active switches, legacy defaults, independent layout and timing, 13 motion choices, public ten switches, sanitized publication and continuous motion.');
+})().catch(e=>{console.error(e);process.exitCode=1});
+
+JSSLIDEMOTION
