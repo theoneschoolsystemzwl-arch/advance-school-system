@@ -1572,7 +1572,7 @@ function ppCanvas(model,page){
 function ppPreview(p){
  if(typeof document.createElement!=='function')return {html:'<div class="pp-preview">Page 1 · Front — Page 2 · Back · A4</div>',overflow:false};
  const m=ppModel(p),pages=[1,2].map(i=>ppCanvas(m,i));
- return {overflow:pages.some(v=>v.overflow),html:'<div class="pp-preview">'+pages.map((v,i)=>'<figure><figcaption>A4 · Page '+(i+1)+' — '+(i?'Back':'Front')+'</figcaption><img src="'+v.url+'" alt="A4 paper page '+(i+1)+'"></figure>').join('')+'</div>'};
+ return {pages,overflow:pages.some(v=>v.overflow),html:'<div class="pp-preview">'+pages.map((v,i)=>'<figure><figcaption>A4 · Page '+(i+1)+' — '+(i?'Back':'Front')+'</figcaption><img src="'+v.url+'" alt="A4 paper page '+(i+1)+'"></figure>').join('')+'</div>'};
 }
 function ppRender(x,ctx,canEdit){
  const p=ppState(x,ctx),{ui,books,dates,friday,book,row,bank,selected}=p,disabled=canEdit?'':' disabled',ro=canEdit?'':' readonly';
@@ -1594,7 +1594,7 @@ function ppRender(x,ctx,canEdit){
  '<div class="pp-card"><h4>2 · Selected paper questions</h4><small>'+summary.rows.length+' / '+p.count+' questions · '+summary.sum+' / '+p.maximum+' marks · '+(saved?'Saved':p.draft.dirty?'Unsaved changes':'Draft')+'</small>'+
  (summary.rows.length?summary.rows.map(r=>'<div class="pp-row"><div><b>Q'+(friday?books.findIndex(b=>b.id===r.subject)+1:Number(r.key)+1)+'. '+esc(friday?books.find(b=>b.id===r.subject)?.name||r.subject:r.type)+'</b><small>'+esc(r.text.replace(/\s+/g,' ').slice(0,125))+' · P'+r.page+' · '+r.lines+' lines · '+r.marks+' marks</small></div>'+button('edit',r.key,'Edit')+(canEdit?button('remove',r.key,'Remove'):'')+'</div>').join(''):'<p class="empty">Add questions from the selected book and chapter.</p>')+
  (canEdit?'<div class="pp-actions">'+action('save','Save paper')+'</div>':'')+'<p class="pp-status" data-pp-status role="status">'+(preview.overflow?'Paper exceeds the two-page A4 limit. Reduce lines or move questions.':summary.complete?'Paper questions and total marks are complete.':'Complete all '+p.count+' questions and '+p.maximum+' marks before printing.')+'</p></div>'+
- '<div class="pp-card"><h4>3 · Two editable A4 pages · JPG view</h4>'+preview.html+'<div class="pp-actions">'+action('jpg1','Download Front JPG')+action('jpg2','Download Back JPG')+action('print','Print class · Front & Back')+'</div><small>Two pages per enrolled student; select A4 and double-sided (long edge) in the printer dialog. Student name and roll number are printed automatically.</small></div></section>';
+ '<div class="pp-card"><h4>3 · Two editable A4 pages · JPG view</h4>'+preview.html+'<div class="pp-actions">'+ppDownloadLinks(p,preview)+action('print','Print class · Front & Back')+'</div><p class="pp-download-status" data-pp-download-status role="status" aria-live="polite">Tap a JPG download link. If Android does not start the download, use Share / Save or press and hold the page image to save it.</p><small>Two pages per enrolled student; select A4 and double-sided (long edge) in the printer dialog. Student name and roll number are printed automatically.</small></div></section>';
 }
 function ppReadQuestion(p,host){
  const text=host.querySelector('[data-pp-text]').value.trim(),lines=Number(host.querySelector('[data-pp-lines]').value),marks=Number(host.querySelector('[data-pp-marks]').value),page=Number(host.querySelector('[data-pp-page]').value);
@@ -1611,7 +1611,37 @@ async function ppPersist(x,next){
  finally{ppBusy=false}
 }
 function ppMessage(host,t){const node=host?.querySelector('[data-pp-status]');if(node)node.textContent=t;else if(typeof toast==='function')toast(t)}
-function ppFile(p,page){const preview=ppCanvas(ppModel(p),page);if(preview.overflow)throw Error('This page exceeds A4. Reduce answer lines or move questions.');const a=document.createElement('a');a.href=preview.url;a.download=('TOSS-'+p.ctx.c.name+'-'+(p.friday?p.ui.date:p.book.name)+'-Page-'+page+'.jpg').replace(/[^\p{L}\p{N}_.-]/gu,'_');document.body.append(a);a.click();a.remove()}
+let ppDownloadUrls=[];
+function ppFileName(p,page){return ('TOSS-'+p.ctx.c.name+'-'+(p.friday?p.ui.date:p.book.name)+'-Page-'+page+'.jpg').replace(/[^\p{L}\p{N}_.-]/gu,'_')}
+function ppBlob(data){
+ const prefix='data:image/jpeg;base64,';
+ if(typeof data!=='string'||!data.startsWith(prefix))throw Error('The JPG image is unavailable.');
+ const raw=atob(data.slice(prefix.length)),bytes=new Uint8Array(raw.length);
+ for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+ return new Blob([bytes],{type:'image/jpeg'});
+}
+function ppOutputMessage(host,t){const n=host?.querySelector('[data-pp-download-status]');if(n)n.textContent=t;else ppMessage(host,t)}
+function ppDownloadLinks(p,preview){
+ const old=ppDownloadUrls;ppDownloadUrls=[];
+ if(old.length&&typeof setTimeout==='function')setTimeout(()=>old.forEach(u=>URL.revokeObjectURL(u)),120000);
+ return [1,2].map(i=>{
+  const page=preview.pages?.[i-1],label=i===1?'Front':'Back';
+  if(!page||page.overflow)return '<button type="button" disabled>Download '+label+' JPG</button>';
+  const blob=ppBlob(page.url),filename=ppFileName(p,i);let href=page.url;
+  if(typeof URL!=='undefined'&&typeof URL.createObjectURL==='function'){href=URL.createObjectURL(blob);ppDownloadUrls.push(href)}
+  let out='<a class="pp-download-link" data-pp-download="'+i+'" href="'+esc(href)+'" download="'+esc(filename)+'">Download '+label+' JPG</a>';
+  if(typeof navigator!=='undefined'&&typeof navigator.share==='function'&&typeof File==='function'){
+   try{const file=new File([blob],filename,{type:'image/jpeg'});if(typeof navigator.canShare==='function'&&navigator.canShare({files:[file]}))out+='<button type="button" data-pp-action="share'+i+'">Share / Save '+label+'</button>'}catch(_){}
+  }
+  return out;
+ }).join('');
+}
+async function ppShare(p,page){
+ const out=ppCanvas(ppModel(p),page);if(out.overflow)throw Error('This page exceeds A4. Reduce answer lines or move questions.');
+ const f=new File([ppBlob(out.url)],ppFileName(p,page),{type:'image/jpeg'});
+ if(typeof navigator.share!=='function'||!navigator.canShare?.({files:[f]}))throw Error('File sharing is unavailable. Use the JPG download link or press and hold the preview image.');
+ await navigator.share({files:[f],title:f.name});
+}
 async function ppPrint(p){
  const complete=ppStatus(p);if(!p.draft.saved||p.draft.dirty)throw Error('Save this paper before printing class copies.');
  if(!complete.complete)throw Error('Complete all required questions and total marks first.');
@@ -1635,13 +1665,14 @@ document.addEventListener('change',e=>{
  p.ui.bank='';render();
 },true);
 document.addEventListener('click',async e=>{
+ const link=e.target.closest?.('[data-pp-download]');if(link){if(!ppModes.includes(advanceExamMode)||!allowed(26)||advanceExamStage!==3){e.preventDefault();return;}ppOutputMessage(link.closest('[data-pp-root]'),'JPG download requested. Check Downloads; if it does not start, try Share / Save or press and hold the image.');return}
  const b=e.target.closest?.('[data-pp-action]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();
  if(!ppModes.includes(advanceExamMode)||!allowed(26)||advanceExamStage!==3||ppBusy)return;
  const x=current(),host=b.closest('[data-pp-root]');if(!x||!host)return;const p=ppState(x,advanceExamContext(x)),k=b.dataset.ppAction,v=b.dataset.ppValue;
  try{
   if(k==='book'){if(p.books.some(q=>q.id===v)){p.ui.book=v;p.ui.bank='';p.ui.chapter=1;p.ui.slot=0;render()}return}
   if(k==='edit'){const q=p.draft.rows.find(r=>r.key===v);if(q){p.ui.book=q.subject;p.ui.chapter=q.chapter;p.ui.slot=p.friday?0:Number(q.key);p.ui.bank='';render()}return}
-  if(k==='jpg1'||k==='jpg2'){ppFile(p,k==='jpg1'?1:2);return}
+  if(k==='share1'||k==='share2'){try{await ppShare(p,k==='share1'?1:2);ppOutputMessage(host,'JPG shared to the selected app.')}catch(err){if(err.name!=='AbortError')ppOutputMessage(host,err.message||String(err))}return}
   if(k==='print'){await ppPrint(p);return}
   if(!ppCanWrite(x))throw Error('You do not have permission to edit this paper.');
   if(k==='new'){p.ui.bank='';host.querySelector('[data-pp-change=bank]').value='';host.querySelector('[data-pp-text]').value='';host.querySelector('[data-pp-text]').focus();return}
@@ -1650,7 +1681,7 @@ document.addEventListener('click',async e=>{
   if(k==='bank-save'){const q=ppReadQuestion(p,host),id=p.selected?.id||('q-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10));const record={id,classId:p.ctx.c.id,term:advanceExamTerm,subject:q.subject,chapter:q.chapter,type:q.type,text:q.text,lines:q.lines,marks:q.marks};
    const bank=p.store.bank.filter(r=>r.id!==id).concat(record);await ppPersist(x,{...p.store,bank});p.ui.bank=id;render();toast('Question bank saved.');return}
   if(k==='save'){const next={...p.store,papers:{...p.store.papers,[p.key]:{rows:ppClone(p.draft.rows),updatedAt:new Date().toISOString()}}};await ppPersist(x,next);p.draft.saved=true;p.draft.dirty=false;render();toast('Paper saved.');return}
- }catch(err){ppMessage(host,err.message||String(err))}
+ }catch(err){if(k==='print'||k.startsWith('share'))ppOutputMessage(host,err.message||String(err));else ppMessage(host,err.message||String(err))}
 },true);
 /* END TOSS PAPER BUILDER */
 '''+'\nwindow.AdvanceExamPage=function(){')
@@ -1671,7 +1702,9 @@ html body #root .advance-exam .advance-exam-modes .advance-compact-subtab{height
 #root .pp-book-grid button,#root .pp-actions button{min-width:0;white-space:normal;overflow-wrap:anywhere;padding:8px 4px;font-size:12px;font-weight:750}
 #root .pp-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 #root .pp-actions{display:flex;gap:5px;flex-wrap:wrap}
-#root .pp-actions button{flex:1 1 105px}
+#root .pp-actions button,#root .pp-actions .pp-download-link{flex:1 1 105px}
+#root .pp-download-link{box-sizing:border-box;min-width:0;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;white-space:normal;overflow-wrap:anywhere;border:1px solid var(--appearance-edge,#668bd1);border-radius:8px;background:var(--appearance-field,var(--appearance-raised,#1f3966));color:var(--appearance-text,#bcecff);padding:8px 4px;font-size:12px;font-weight:750}
+#root .pp-download-status{margin:0;font-size:11px;line-height:1.45;overflow-wrap:anywhere}
 #root .pp-row{display:flex;align-items:center;gap:6px;border:1px solid var(--appearance-edge,#a58b56);border-radius:7px;padding:6px}
 #root .pp-row>div{flex:1;min-width:0}#root .pp-row small{display:block;overflow-wrap:anywhere;font-size:11px}
 #root .pp-row button{flex:none;min-height:30px;padding:3px 7px;font-size:11px}
@@ -1689,7 +1722,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
 const s=fs.readFileSync('hosting-public/academic.js','utf8'),a=s.indexOf("let advanceExamMode="),b=s.indexOf("function advanceExamLive(",a);
 const fixture={id:'session',name:'2026',classes:[{id:'c',name:'One',subjects:[{id:'en',name:'English',marks:50},{id:'ur',name:'Urdu',marks:50}]}],terms:[{start:'2026-01-01',end:'2026-03-31'},{start:'2026-04-01',end:'2026-06-30'}],events:[{name:'Friday Test',start:'2026-01-02'},{name:'Friday Test',start:'2026-01-09'}],familyEnrollments:{A:{classId:'c',roll:2,profile:{name:'Student Two'}},B:{classId:'c',roll:1,profile:{name:'Student One'}}}};
 let canWrite=true,saves=0,flushes=0;
-const c=vm.createContext({window:{},document:{addEventListener(){}},registry:{students:{},parents:{}},WORKSPACE:'owner',current:()=>fixture,allowed:()=>true,writable:()=>canWrite,picker:()=>'',days:()=>[],esc:v=>String(v??''),advanceNumberedLabel:(n,l)=>n+' '+l,BOOT:{cloud:true,flush:async()=>flushes++},save:()=>{saves++;return true}});
+const c=vm.createContext({window:{},document:{addEventListener(){}},registry:{students:{},parents:{}},WORKSPACE:'owner',current:()=>fixture,allowed:()=>true,writable:()=>canWrite,picker:()=>'',days:()=>[],esc:v=>String(v??''),advanceNumberedLabel:(n,l)=>n+' '+l,Blob,atob,URL,setTimeout:()=>0,BOOT:{cloud:true,flush:async()=>flushes++},save:()=>{saves++;return true}});
 vm.runInContext(s.slice(a,b),c);
 const run=q=>vm.runInContext(q,c);
 assert.match(c.window.AdvanceExamPage(),/35 Friday Test Paper/);assert.match(c.window.AdvanceExamPage(),/36 Exam Paper/);
@@ -1705,6 +1738,9 @@ assert.equal(run('ppModel(paper).rows[1].lines'),7);
  assert.equal(run("advanceExamPick('mode','exam-paper',current())"),true);run("advanceExamPick('term','0',current());advanceExamPick('class','c',current())");
  html=c.window.AdvanceExamPage();assert.match(html,/MCQs/);assert.match(html,/Q10 · Long question/);assert.equal(run('ppState(current(),advanceExamContext(current())).maximum'),50);
  assert.equal(run('ppDefaultMarks(100,3,0)'),33.34);
+ const jpg=run("ppBlob('data:image/jpeg;base64,/9j/2Q==')");assert.equal(jpg.type,'image/jpeg');assert.deepEqual([...new Uint8Array(await jpg.arrayBuffer())],[255,216,255,217]);
+ const links=run("ppDownloadLinks(ppState(current(),advanceExamContext(current())),{pages:[{url:'data:image/jpeg;base64,/9j/2Q==',overflow:false},{url:'data:image/jpeg;base64,/9j/2Q==',overflow:false}]})");
+ assert.match(links,/href="blob:/);assert.match(links,/download="TOSS-One-English-Page-1.jpg"/);assert.match(links,/download="TOSS-One-English-Page-2.jpg"/);assert.equal((links.match(/data-pp-download=/g)||[]).length,2);
  canWrite=false;assert.match(c.window.AdvanceExamPage(),/View only/);assert.doesNotMatch(c.window.AdvanceExamPage(),/data-pp-action="save"/);await assert.rejects(run('ppPersist(current(),{bank:[],papers:{}})'),/permission/);assert.equal(fixture.tossPaperBuilder.bank.length,1);
  console.log('PASS Paper Builder tabs, real term dates/books, class roll order, separate drafts, bank and paper save, exam question slots and permissions');
 })().catch(e=>{console.error(e);process.exitCode=1});
