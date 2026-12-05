@@ -657,3 +657,63 @@ registry.parents.AC2.admissionDate='2025-03-01';registry.students.ST3.admissionD
 const empty=session(2025,'Closed');A.sessions=[empty,active,future];assert.equal(reconcileHistoricalAdmissions(),4);assert.equal(A.sessions[0].status,'Historical');assert.equal(A.sessions[2],future);
 console.log('PASS: older session startup repair, later admission-date saves, parent/child date filtering, agreed fees only, no attendance/results/payment copying, no future transfer, no duplicates');
 `,historyVM);
+
+// Persist shared parent Admission Date when the individual parent/student Save buttons are used.
+replace("async function saveSingleAdmissionPerson(form,a,kind,id,i=1){",String.raw`function admissionParentDatePatch(x,a,date,childId='',childDate=''){
+ const m=x.familyAccounts[a],master=registry.parents[a];
+ if(!m||!master||!validISO(date)||date>x.end||date>today())throw Error('Enter a valid parent Admission Date on or before session end.');
+ for(const e of Object.values(x.familyEnrollments||{})){
+  if(e.account!==a)continue;
+  const d=e.ad===childId?childDate:e.admissionDate||registry.students[e.ad]?.admissionDate;
+  if(validISO(d)&&d<date)throw Error('Parent Admission Date must not be later than student '+e.ad+' admission date.');
+ }
+ const status=date>=x.start?'New Admission':'Promoted';
+ const nextM={...m,admissionDate:date,promotionStatus:status,profile:{...(m.profile||master),admissionDate:date}};
+ const nextMaster=m.historicalBackfill&&A.sessions.some(q=>q.start>x.start&&q.familyAccounts?.[a])?master:{...master,admissionDate:date};
+ return {nextM,nextMaster};
+}
+async function saveParentAdmissionDate(form,a){
+ if(admissionPersonSaving)throw Error('Another profile is saving.');const x=current();need(6,x);
+ if(!editableAdmission(x,a)||form.dataset.editSession!==x.id||form.dataset.editAccount!==a)throw Error('Admission changed. Reopen it.');
+ const m=x.familyAccounts[a],master=registry.parents[a],date=String(new FormData(form).get('admission')||'');
+ const {nextM,nextMaster}=admissionParentDatePatch(x,a,date);
+ admissionPersonSaving=true;
+ try{x.familyAccounts[a]=nextM;registry.parents[a]=nextMaster;
+  if(!sync()){x.familyAccounts[a]=m;registry.parents[a]=master;throw Error('Save failed. No changes retained.')}
+  if(WORKSPACE==='owner')await BOOT.flush();
+  toast('Admission Date saved · '+a+' · '+date);
+ }finally{admissionPersonSaving=false}
+}
+async function saveSingleAdmissionPerson(form,a,kind,id,i=1){`);
+replace("let baseline=JSON.stringify([m,master,oldE,oldR,rolls]);let nextM=m,nextMaster=master,nextE=oldE,nextR=oldR,nextRolls=rolls;","let baseline=JSON.stringify([m,master,oldE,oldR,rolls]);let nextM=m,nextMaster=master,nextE=oldE,nextR=oldR,nextRolls=rolls;\n if(d.has('admission'))({nextM,nextMaster}=admissionParentDatePatch(x,a,v('admission'),kind==='student'?id:'',kind==='student'?v('date_'+i):''));");
+replace("date<(m.admissionDate||master.admissionDate)","date<(nextM.admissionDate||nextMaster.admissionDate)");
+replace("}else{let prior=m.profile||master,person={...(prior[kind]||{})};","}else{let prior=nextM.profile||nextMaster,person={...(prior[kind]||{})};");
+replace("nextM={...m,profile:clone(profile)};if(!later('familyAccounts',a))nextMaster={...master,...profile};","nextM={...nextM,profile:clone(profile)};if(!later('familyAccounts',a))nextMaster={...nextMaster,...profile};");
+replace("if(kind==='student'){x.familyEnrollments[id]=nextE;registry.students[id]=nextR;x.rollSequences=nextRolls}else{x.familyAccounts[a]=nextM;registry.parents[a]=nextMaster}","x.familyAccounts[a]=nextM;registry.parents[a]=nextMaster;if(kind==='student'){x.familyEnrollments[id]=nextE;registry.students[id]=nextR;x.rollSequences=nextRolls}");
+replace("if(!sync()){if(kind==='student'){x.familyEnrollments[id]=oldE;registry.students[id]=oldR;x.rollSequences=rolls}else{x.familyAccounts[a]=m;registry.parents[a]=master}throw Error('Save failed. No changes retained.')}","if(!sync()){x.familyAccounts[a]=m;registry.parents[a]=master;if(kind==='student'){x.familyEnrollments[id]=oldE;registry.students[id]=oldR;x.rollSequences=rolls}throw Error('Save failed. No changes retained.')}");
+replace("af('admission','Admission Date','date',m.admissionDate||p.admissionDate,'required')+af('session'","af('admission','Admission Date','date',m.admissionDate||p.admissionDate,'required')+ac('ad-save-date','Save Admission Date','data-id=\"'+esc(a)+'\"','primary')+af('session'");
+replace("if(k==='ad-edit-cancel'){","if(k==='ad-save-date'){const f=b.closest('form');if(!f||b.disabled)return true;b.disabled=true;saveParentAdmissionDate(f,b.dataset.id).catch(e=>err(f,e.message)).finally(()=>{b.disabled=false});return true}if(k==='ad-edit-cancel'){");
+replace("editPerson(person.kind,person.kind==='father'?'Father Information':'Mother Information',p[person.kind]||{});return '<form","af('admission','Admission Date','date',m.admissionDate||p.admissionDate,'required')+editPerson(person.kind,person.kind==='father'?'Father Information':'Mother Information',p[person.kind]||{});return '<form");
+replace("x.familyAccounts[a]={...m,admissionDate:z.admissionDate,status:z.parentStatus,profile:clone(parent)};","x.familyAccounts[a]={...m,admissionDate:z.admissionDate,promotionStatus:z.admissionDate>=x.start?'New Admission':'Promoted',status:z.parentStatus,profile:clone(parent)};");
+new vm.Script(s,{filename:path});fs.writeFileSync(path,s);
+const admissionDateVM=vm.createContext({assert,console});
+const dateExtract=name=>{const f=s.match(new RegExp('^(?:async )?function '+name+'\\([^\\n]*\\)\\{[\\s\\S]*?^\\}','m'));assert.ok(f,name);return f[0]};
+vm.runInContext(`
+const registry={parents:{AC1:{number:'AC1',admissionDate:'2026-01-01',father:{name:'Dad'},mother:{name:'Mom'}}},students:{ST1:{ad:'ST1',account:'AC1',admissionDate:'2026-01-01',name:'Child'}}};
+const x={id:'2026',start:'2026-01-01',end:'2026-12-31',status:'Active',classes:[{id:'p',name:'Play',active:true}],familyAccounts:{AC1:{number:'AC1',admissionDate:'2026-01-01',profile:registry.parents.AC1,balanceCents:1000}},familyEnrollments:{ST1:{ad:'ST1',account:'AC1',classId:'p',admissionDate:'2026-01-01',roll:1,status:'Active',feeReferences:{monthlyFee:150000},profile:{...registry.students.ST1,dob:'2021-01-01'}}},rollSequences:{p:1}};
+const h={id:'2025',start:'2025-01-01',end:'2025-12-31',status:'Historical',classes:x.classes,familyAccounts:{},familyEnrollments:{},rollSequences:{}};
+const A={sessions:[h,x]};const WORKSPACE='owner',BOOT={cloud:true,flush:async()=>{}},editor=()=>true,owner=()=>true,validISO=d=>typeof d==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(d),today=()=> '2026-12-06',clone=o=>JSON.parse(JSON.stringify(o)),wizardMasterName=s=>String(s).toLowerCase(),current=()=>x,need=()=>{},editableAdmission=()=>true,personEditable=()=>true,toast=()=>{},photoValue=async()=>'',cents=v=>Math.round(Number(v)*100),parentFields=[['name']],feeFields=[['monthlyFee']];let admissionPersonSaving=false;
+class FormData{constructor(f){this.f=f.values}get(k){return this.f[k]??null}has(k){return Object.hasOwn(this.f,k)}}
+const form=values=>({dataset:{editSession:'2026',editAccount:'AC1'},values});
+const sync=()=>{reconcileHistoricalAdmissions();return true};
+`+s.match(/^function nextRoll[^\n]+/m)[0]+'\n'+['transferHistorical','historicalSessionEligible','reconcileHistoricalAdmissions','admissionParentDatePatch','saveParentAdmissionDate','saveSingleAdmissionPerson'].map(dateExtract).join('\n')+`
+(async()=>{
+ await saveSingleAdmissionPerson(form({admission:'2025-01-01',father_name:'Dad'}),'AC1','father','AC1-F');
+ assert.equal(x.familyAccounts.AC1.admissionDate,'2025-01-01');assert.equal(registry.parents.AC1.admissionDate,'2025-01-01');assert.equal(x.familyAccounts.AC1.balanceCents,1000);assert.equal(A.sessions[0].familyAccounts.AC1.promotionStatus,'New Admission');assert.equal(A.sessions[0].familyEnrollments.ST1,undefined);
+ await saveSingleAdmissionPerson(form({admission:'2025-01-01',st_1:'ST1',class_1:'p',dob_1:'2021-01-01',date_1:'2025-04-01',name_1:'Child',monthlyFee_1:'1500'}),'AC1','student','ST1',1);
+ assert.equal(registry.students.ST1.admissionDate,'2025-04-01');assert.equal(A.sessions[0].familyEnrollments.ST1.feeReferences.monthlyFee,150000);
+ assert.throws(()=>admissionParentDatePatch(x,'AC1','2026-01-01'),/later than student/);
+ await saveParentAdmissionDate(form({admission:'2024-01-01'}),'AC1');assert.equal(x.familyAccounts.AC1.admissionDate,'2024-01-01');
+ console.log('PASS: individual Father/Student Save and dedicated Admission Date Save persist shared date and auto-populate old session');
+})()
+`,admissionDateVM).catch(e=>{console.error(e);process.exitCode=1});
