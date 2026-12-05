@@ -1,6 +1,6 @@
 {
  "kind": "bugfix",
- "title": "School birthday calendar and private dashboard event; Public school branding sync and verified recent online activity",
- "notesUr": "سٹاف اور طلبہ کی سالگرہ کا گراف، سیشن کی ترتیب، موجودہ ماہ کے کارڈز اور اندرونی ڈیش بورڈ کی سیٹنگ۔ سکول کا پبلک لوگو، نام اور رابطہ، نئے وزیٹرز میں بھی؛ ماسٹر میں اصل حالیہ آن لائن سرگرمی، پرائیویٹ ریکارڈز محفوظ۔",
+ "title": "Grouped private and public dashboard categories, birthdays and live calendar",
+ "notesUr": "پانچ اندرونی اور دس پبلک سلائیڈوں کی گروپ وار کیٹیگریز، فیس، امتحان، فرائیڈے ٹیسٹ، سالگرہ اور اصل کیلنڈر تاریخیں؛ ہر سکول کی الگ سیٹنگ، موجودہ تھیم اور منتخب اپڈیٹ کی اجازت محفوظ۔",
  "requiredFeatures": []
 }

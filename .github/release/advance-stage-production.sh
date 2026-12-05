@@ -1410,3 +1410,9 @@ vm.createContext(ctx);vm.runInContext(a.slice(start,end),ctx);
 })().catch(e=>{console.error(e);process.exitCode=1});
 
 JSSLIDEMOTION
+
+# Shared catalog, school-local settings, calendar publication and theme-linked refinements.
+python3 .release-input/.github/release/advance-slide-categories.py hosting-public
+node --check hosting-public/academic.js
+node --check hosting-public/app.js
+node .release-input/.github/release/test-slide-categories.cjs hosting-public
