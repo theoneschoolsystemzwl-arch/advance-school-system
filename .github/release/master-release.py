@@ -14,9 +14,9 @@ def version(n):
 def read(p): return json.loads(Path(p).read_text())
 def write(p,d): Path(p).write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
 
-SCHOOL_WORDS=('ONE','TWO','THREE','FOUR','FIVE','SIX','SEVEN','EIGHT','NINE','TEN')
+SCHOOL_WORDS=('ONE','TWO','THREE','FOUR','FIVE','SIX','SEVEN','EIGHT','NINE','TEN','ELEVEN','TWELVE','THIRTEEN','FOURTEEN','FIFTEEN','SIXTEEN','SEVENTEEN')
 def slot_name(school_id):
-    assert re.fullmatch(r'S(?:0[1-9]|10)',school_id)
+    assert re.fullmatch(r'S(?:0[1-9]|1[0-7])',school_id)
     n=int(school_id[1:])
     return f'TOSS-SCHOOL-{SCHOOL_WORDS[n-1]}'
 
@@ -42,6 +42,19 @@ def registry():
             ids.add(s['projectId']);sites.add(s['site'])
     return data
 
+def owner_setup_directory(schools):
+    # Owner setup display only; never expand approved deployment targets or grant access.
+    known={s['id']:s for s in schools['schools']}
+    result=[]
+    for n in range(1,18):
+        sid=f'S{n:02}'
+        s=known.get(sid, {})
+        item=dict(id=sid,name=slot_name(sid),state=s.get('state','verification-required'))
+        if s.get('projectId'): item['projectId']=s['projectId']
+        elif n>=8: item['projectId']='toss-school-'+SCHOOL_WORDS[n-1].lower()
+        result.append(item)
+    return result
+
 def make_release(live,sha,policy,schools):
     assert re.fullmatch('[0-9a-f]{40}',sha)
     assert policy['kind'] in ('development','bugfix','feature')
@@ -58,7 +71,7 @@ def make_release(live,sha,policy,schools):
         previousSoftwareVersion=live.get('softwareVersion'),kind=policy['kind'],
         title=policy['title'],notesUr=policy['notesUr'],requiredFeatures=required,
         releasedAt=datetime.now(timezone.utc).isoformat(),edition='master',schoolId='MASTER',
-        schools=[dict(id=s['id'],name=slot_name(s['id']),state=s['state'],**({'projectId':s['projectId']} if s.get('projectId') else {})) for s in schools['schools']])
+        schools=owner_setup_directory(schools))
 
 def public_update_feed(data):
     """Public release status contains no school names, projects, registry or notes."""

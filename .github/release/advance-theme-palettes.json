@@ -1,0 +1,122 @@
+[
+  {
+    "id": "ocean-blue",
+    "name": "Ocean Blue",
+    "ur": "اوشن بلیو",
+    "accent": "#1459AC",
+    "paper": "#EFF6FF",
+    "surface": "#FFFFFF",
+    "raised": "#DCEBFF",
+    "edge": "#5F92D0"
+  },
+  {
+    "id": "mint-green",
+    "name": "Mint Green",
+    "ur": "منٹ گرین",
+    "accent": "#146B54",
+    "paper": "#EAF8F2",
+    "surface": "#FFFFFF",
+    "raised": "#D5F0E3",
+    "edge": "#62A58C"
+  },
+  {
+    "id": "lavender",
+    "name": "Lavender",
+    "ur": "لیونڈر",
+    "accent": "#6543A6",
+    "paper": "#F5F0FF",
+    "surface": "#FFFFFF",
+    "raised": "#E9DEFF",
+    "edge": "#9D85CB"
+  },
+  {
+    "id": "coral",
+    "name": "Coral Peach",
+    "ur": "کورل پیچ",
+    "accent": "#A94336",
+    "paper": "#FFF3EE",
+    "surface": "#FFFFFF",
+    "raised": "#FFE0D5",
+    "edge": "#D18373"
+  },
+  {
+    "id": "rose",
+    "name": "Rose Pink",
+    "ur": "روز پنک",
+    "accent": "#9E3566",
+    "paper": "#FFF1F6",
+    "surface": "#FFFFFF",
+    "raised": "#FADBE8",
+    "edge": "#CE81A2"
+  },
+  {
+    "id": "sunshine",
+    "name": "Sunshine Gold",
+    "ur": "سن شائن گولڈ",
+    "accent": "#81520A",
+    "paper": "#FFF8E4",
+    "surface": "#FFFFFF",
+    "raised": "#F9E6AA",
+    "edge": "#BC9542"
+  },
+  {
+    "id": "turquoise",
+    "name": "Turquoise",
+    "ur": "ٹرکوائز",
+    "accent": "#086A78",
+    "paper": "#EAF9FA",
+    "surface": "#FFFFFF",
+    "raised": "#CFF0F2",
+    "edge": "#57A4AA"
+  },
+  {
+    "id": "royal-violet",
+    "name": "Royal Violet",
+    "ur": "رائل وائلٹ",
+    "accent": "#5530B0",
+    "paper": "#F1EEFF",
+    "surface": "#FFFFFF",
+    "raised": "#E3DAFF",
+    "edge": "#967BD7"
+  },
+  {
+    "id": "sky-blue",
+    "name": "Sky Blue",
+    "ur": "سکائی بلیو",
+    "accent": "#00688E",
+    "paper": "#F0FAFF",
+    "surface": "#FFFFFF",
+    "raised": "#D6F0FC",
+    "edge": "#60A6C3"
+  },
+  {
+    "id": "olive",
+    "name": "Olive Garden",
+    "ur": "آلیو گارڈن",
+    "accent": "#536A24",
+    "paper": "#F3F7E8",
+    "surface": "#FFFFFF",
+    "raised": "#E3EBCB",
+    "edge": "#96A86B"
+  },
+  {
+    "id": "terracotta",
+    "name": "Terracotta",
+    "ur": "ٹیراکوٹا",
+    "accent": "#984827",
+    "paper": "#FCF1E9",
+    "surface": "#FFFFFF",
+    "raised": "#F4DFD0",
+    "edge": "#C28B6B"
+  },
+  {
+    "id": "slate",
+    "name": "Slate Silver",
+    "ur": "سلیٹ سلور",
+    "accent": "#42576D",
+    "paper": "#EFF3F7",
+    "surface": "#FFFFFF",
+    "raised": "#DCE5ED",
+    "edge": "#879DB1"
+  }
+]

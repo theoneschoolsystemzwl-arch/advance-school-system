@@ -21,7 +21,10 @@ else:raise AssertionError('Paid feature could leak via later free release')
 assert m.slot_name('S01')=='TOSS-SCHOOL-ONE'
 assert m.slot_name('S04')=='TOSS-SCHOOL-FOUR'
 assert m.slot_name('S10')=='TOSS-SCHOOL-TEN'
-assert [s['name'] for s in first['schools']]==[m.slot_name(s['id']) for s in reg['schools']]
+assert [s['id'] for s in first['schools']]==[f'S{i:02}' for i in range(1,18)]
+assert [s['name'] for s in first['schools']]==[m.slot_name(s['id']) for s in first['schools']]
+assert all(s['state']=='verification-required' for s in first['schools'][7:])
+assert first['schools'][-1]['projectId']=='toss-school-seventeen'
 print('Version ordering, seven isolated inactive slots, and paid feature entitlement gates passed')
 # Validate a realistic, fictional independent deployment identity; reject master reuse.
 school = dict(id='S01', name='TOSS-SCHOOL-ONE', nameUr='ٹاس سکول ون', state='pilot', approved=True,
