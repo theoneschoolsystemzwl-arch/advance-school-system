@@ -1608,7 +1608,7 @@ function ppRender(x,ctx,canEdit){
  '<div class="pp-card"><h4>2 · Selected paper questions</h4><small>'+summary.rows.length+' / '+p.count+' questions · '+summary.sum+' / '+p.maximum+' marks · '+(saved?'Saved':p.draft.dirty?'Unsaved changes':'Draft')+'</small>'+
  (summary.rows.length?summary.rows.map(r=>'<div class="pp-row"><div><b>Q'+(friday?books.findIndex(b=>b.id===r.subject)+1:Number(r.key)+1)+'. '+esc(friday?books.find(b=>b.id===r.subject)?.name||r.subject:r.type)+'</b><small>'+esc(r.text.replace(/\s+/g,' ').slice(0,125))+' · P'+r.page+' · '+r.lines+' lines · '+r.marks+' marks</small></div>'+button('edit',r.key,'Edit')+(canEdit?button('remove',r.key,'Remove'):'')+'</div>').join(''):'<p class="empty">Add questions from the selected book and chapter.</p>')+
  (canEdit?'<div class="pp-actions">'+action('save','Save paper')+'</div>':'')+'<p class="pp-status" data-pp-status role="status">'+(preview.overflow?'Paper exceeds the two-page A4 limit. Reduce lines or move questions.':summary.complete?'Paper questions and total marks are complete.':'Complete all '+p.count+' questions and '+p.maximum+' marks before printing.')+'</p></div>'+
- '<div class="pp-card"><h4>3 · Two editable A4 pages · JPG view</h4>'+preview.html+'<div class="pp-actions">'+ppDownloadLinks(p,preview)+action('print','Print class · Front & Back')+'</div><p class="pp-download-status" data-pp-download-status role="status" aria-live="polite">'+(preview.overflow?'A page is too full even after auto-fit. Move a question to the other side or reduce answer lines.':'Tap Download Front or Back. If your phone does not start the download, tap Open JPG and hold the image to save it, or use Share / Save.')+'</p><small>Two pages per enrolled student; select A4 and double-sided (long edge) in the printer dialog. Student name and roll number are printed automatically.</small></div></section>';
+ '<div class="pp-card"><h4>3 · Two editable A4 pages · Preview</h4>'+preview.html+'<div class="pp-actions">'+ppDownloadLinks(p,preview)+action('print','Print class · Front & Back')+'</div><p class="pp-download-status" data-pp-download-status role="status" aria-live="polite">'+(preview.overflow?'A page is too full even after auto-fit. Move a question to the other side or reduce answer lines.':'Download one PDF containing both A4 pages for every active student in this class.')+'</p><small>Two pages per enrolled student; select A4 and double-sided (long edge) in the printer dialog. Student name and roll number are printed automatically.</small></div></section>';
 }
 function ppReadQuestion(p,host){
  const text=host.querySelector('[data-pp-text]').value.trim(),lines=Number(host.querySelector('[data-pp-lines]').value),marks=Number(host.querySelector('[data-pp-marks]').value),page=Number(host.querySelector('[data-pp-page]').value);
@@ -1626,13 +1626,13 @@ async function ppPersist(x,next){
 }
 function ppMessage(host,t){const node=host?.querySelector('[data-pp-status]');if(node)node.textContent=t;else if(typeof toast==='function')toast(t)}
 let ppDownloadUrls=[];
-function ppFileName(p,page){return ('TOSS-'+p.ctx.c.name+'-'+(p.friday?p.ui.date:p.book.name)+'-Page-'+page+'.jpg').replace(/[^\p{L}\p{N}_.-]/gu,'_')}
-function ppBlob(data){
+function ppFileName(p){const term=advanceExamLabels[advanceExamTerm]||'Term-'+(advanceExamTerm+1);return ('TOSS-'+p.ctx.c.name+'-'+term+'-'+(p.friday?'Friday-Test-'+p.ui.date:'Exam-'+p.book.name)+'-Class.pdf').replace(/[^\p{L}\p{N}_.-]/gu,'_')}
+function ppJpegBytes(data){
  const prefix='data:image/jpeg;base64,';
- if(typeof data!=='string'||!data.startsWith(prefix))throw Error('The JPG image is unavailable.');
+ if(typeof data!=='string'||!data.startsWith(prefix))throw Error('The paper image is unavailable.');
  const raw=atob(data.slice(prefix.length)),bytes=new Uint8Array(raw.length);
  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
- return new Blob([bytes],{type:'image/jpeg'});
+ return bytes;
 }
 function ppOutputMessage(host,t){const n=host?.querySelector('[data-pp-download-status]');if(n)n.textContent=t;else ppMessage(host,t)}
 const ppDownloadCache='toss-paper-download-v1',ppDownloadPrefix='/__toss-paper-download/';
@@ -1643,41 +1643,64 @@ async function ppPrepareDownload(blob,filename,token){
   // Only this browser has the file bytes; do not send papers to the server.
   for(const req of await cache.keys()){const prior=await cache.match(req);if(!prior||Number(prior.headers.get('X-TOSS-Paper-Expires')||0)<=now)await cache.delete(req)}
   const path=ppDownloadPrefix+token+'/'+encodeURIComponent(filename),expiry=now+15*60*1000;
-  const headers={'Content-Type':'image/jpeg','Content-Disposition':'attachment; filename="'+filename.replace(/[^A-Za-z0-9_.-]/g,'_')+'"; filename*=UTF-8'+String.fromCharCode(39,39)+encodeURIComponent(filename),'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-TOSS-Paper-Download':'1','X-TOSS-Paper-Expires':String(expiry)};
+  const headers={'Content-Type':blob.type,'Content-Disposition':'attachment; filename="'+filename.replace(/[^A-Za-z0-9_.-]/g,'_')+'"; filename*=UTF-8'+String.fromCharCode(39,39)+encodeURIComponent(filename),'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-TOSS-Paper-Download':'1','X-TOSS-Paper-Expires':String(expiry)};
   await cache.put(path,new Response(blob,{headers}));
   // Confirm the installed worker is serving this exact file before using the HTTPS link.
-  const check=await fetch(path,{method:'HEAD',cache:'no-store',credentials:'same-origin'});
-  if(!check.ok||check.headers.get('X-TOSS-Paper-Download')!=='1')return;
-  const link=document.querySelector('[data-pp-download-token="'+token+'"]');
-  if(!link)return;
-  link.href=path;link.removeAttribute('download');link.dataset.ppDownloadReady='https';
-  const open=document.querySelector('[data-pp-open-token="'+token+'"]');
-  if(open){open.href=path+'?view=1';open.hidden=false;}
- }catch(_){/* Blob download and file sharing continue to be available. */}
+  const check=await fetch(path,{method:'HEAD',cache:'no-store',credentials:'same-origin',...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(3500)}:{})});
+  if(!check.ok||check.headers.get('X-TOSS-Paper-Download')!=='1'||check.headers.get('Content-Type')!==blob.type)return '';
+  return path;
+ }catch(_){return ''}
 }
 function ppDownloadLinks(p,preview){
  const old=ppDownloadUrls;ppDownloadUrls=[];
  if(old.length&&typeof setTimeout==='function')setTimeout(()=>old.forEach(u=>URL.revokeObjectURL(u)),120000);
- return [1,2].map(i=>{
-  const page=preview.pages?.[i-1],label=i===1?'Front':'Back';
-  if(!page||page.overflow)return '<button type="button" disabled title="'+(page?.overflow?'This side exceeds A4. Reduce answer lines or move a question.':'Page unavailable')+'">Download '+label+' JPG'+(page?.overflow?' · A4 full':'')+'</button>';
-  const blob=ppBlob(page.url),filename=ppFileName(p,i);let href=page.url;
-  if(typeof URL!=='undefined'&&typeof URL.createObjectURL==='function'){href=URL.createObjectURL(blob);ppDownloadUrls.push(href)}
-  const token=typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function'?crypto.randomUUID():'';
-  let out='<a class="pp-download-link" data-pp-download="'+i+'"'+(token?' data-pp-download-token="'+token+'"':'')+' href="'+esc(href)+'" download="'+esc(filename)+'">Download '+label+' JPG</a>';
-  if(token&&typeof navigator!=='undefined'&&navigator.serviceWorker?.controller){out+='<a class="pp-download-link pp-open-link" data-pp-open-token="'+token+'" href="#" target="_blank" rel="noopener" hidden>Open '+label+' JPG</a>';void ppPrepareDownload(blob,filename,token);}
-
-  if(typeof navigator!=='undefined'&&typeof navigator.share==='function'&&typeof File==='function'){
-   try{const file=new File([blob],filename,{type:'image/jpeg'});if(typeof navigator.canShare==='function'&&navigator.canShare({files:[file]}))out+='<button type="button" data-pp-action="share'+i+'">Share / Save '+label+'</button>'}catch(_){}
-  }
-  return out;
- }).join('');
+ const disabled=preview.overflow||!p.ctx.students.length;
+ return '<button type="button" data-pp-action="pdf" class="primary"'+(disabled?' disabled':'')+'>Download Class PDF</button>';
 }
-async function ppShare(p,page){
- const out=ppCanvas(ppModel(p),page);if(out.overflow)throw Error('This page exceeds A4. Reduce answer lines or move questions.');
- const f=new File([ppBlob(out.url)],ppFileName(p,page),{type:'image/jpeg'});
- if(typeof navigator.share!=='function'||!navigator.canShare?.({files:[f]}))throw Error('File sharing is unavailable. Use the JPG download link or press and hold the preview image.');
- await navigator.share({files:[f],title:f.name});
+// Create a single standard A4 PDF, two consecutive pages per active pupil in roll order.
+async function ppClassPdf(p,progress=()=>{}){
+ if(!p.ctx.students.length)throw Error('There are no active students in this class.');
+ const models=p.ctx.students.map(st=>ppModel(p,st)),count=models.length*2;
+ const encoder=new TextEncoder(),chunks=[],offsets=[0];let size=0;
+ const write=value=>{const bytes=typeof value==='string'?encoder.encode(value):value;chunks.push(bytes);size+=bytes.length};
+ const obj=(n,fn)=>{offsets[n]=size;write(n+' 0 obj\n');fn();write('\nendobj\n')};
+ write('%PDF-1.4\n');obj(1,()=>write('<< /Type /Catalog /Pages 2 0 R >>'));
+ obj(2,()=>write('<< /Type /Pages /Count '+count+' /Kids ['+Array.from({length:count},(_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>'));
+ let i=0;
+ for(const model of models){
+  for(const side of [1,2]){
+   const page=ppCanvas(model,side);if(page.overflow)throw Error('A page exceeds A4. Move a question or reduce answer lines.');
+   const jpeg=ppJpegBytes(page.url),n=3+i*3;
+   obj(n,()=>write('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 '+(n+1)+' 0 R >> >> /Contents '+(n+2)+' 0 R >>'));
+   obj(n+1,()=>{write('<< /Type /XObject /Subtype /Image /Width 1240 /Height 1754 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.length+' >>\nstream\n');write(jpeg);write('\nendstream')});
+   const cmd='q 595.28 0 0 841.89 0 0 cm /Im0 Do Q\n';obj(n+2,()=>write('<< /Length '+cmd.length+' >>\nstream\n'+cmd+'endstream'));i++;
+  }
+  progress(i,count);
+  // Allow Android to update the progress label while building larger classes.
+  if(i%6===0&&i<count)await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ const start=size;write('xref\n0 '+offsets.length+'\n0000000000 65535 f \n');
+ for(let j=1;j<offsets.length;j++)write(String(offsets[j]).padStart(10,'0')+' 00000 n \n');
+ write('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n');
+ return new Blob(chunks,{type:'application/pdf'});
+}
+async function ppDownloadClassPdf(p,host,button){
+ if(ppBusy)return;ppBusy=true;button.disabled=true;
+ const filename=ppFileName(p),students=p.ctx.students.length;
+ try{
+  ppOutputMessage(host,'Preparing '+students+' student papers ('+(students*2)+' A4 pages)…');
+  const blob=await ppClassPdf(p,(done,total)=>ppOutputMessage(host,'Preparing PDF · '+done+' / '+total+' pages…'));
+  if(!button.isConnected)return;
+  const token=typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function'?crypto.randomUUID():'';
+  const attachment=token?await ppPrepareDownload(blob,filename,token):'';
+  if(!button.isConnected)return;
+  const link=document.createElement('a');link.className='pp-download-link primary';link.dataset.ppDownload='pdf';link.textContent='Download Class PDF';
+  if(attachment){link.href=attachment;link.dataset.ppDownloadReady='https'}
+  else{const url=URL.createObjectURL(blob);ppDownloadUrls.push(url);link.href=url;link.download=filename;link.dataset.ppDownloadReady='blob'}
+  link.title=students+' students · '+students*2+' A4 pages';button.replaceWith(link);
+  ppOutputMessage(host,'PDF ready · '+students+' students · '+students*2+' A4 pages. Tap Download Class PDF again if your mobile browser does not start it automatically.');
+  link.click();
+ }finally{ppBusy=false;if(button.isConnected)button.disabled=false}
 }
 async function ppPrint(p){
  const complete=ppStatus(p);if(!p.draft.saved||p.draft.dirty)throw Error('Save this paper before printing class copies.');
@@ -1702,14 +1725,14 @@ document.addEventListener('change',e=>{
  p.ui.bank='';render();
 },true);
 document.addEventListener('click',async e=>{
- const link=e.target.closest?.('[data-pp-download]');if(link){if(!ppModes.includes(advanceExamMode)||!allowed(26)||advanceExamStage!==3){e.preventDefault();return;}ppOutputMessage(link.closest('[data-pp-root]'),'JPG download requested. Check Downloads. If no file appears, use Open JPG or Share / Save.');return}
+ const link=e.target.closest?.('[data-pp-download]');if(link){if(!ppModes.includes(advanceExamMode)||!allowed(26)||advanceExamStage!==3){e.preventDefault();return;}ppOutputMessage(link.closest('[data-pp-root]'),'Class PDF download requested. Check Downloads.');return}
  const b=e.target.closest?.('[data-pp-action]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();
  if(!ppModes.includes(advanceExamMode)||!allowed(26)||advanceExamStage!==3||ppBusy)return;
  const x=current(),host=b.closest('[data-pp-root]');if(!x||!host)return;const p=ppState(x,advanceExamContext(x)),k=b.dataset.ppAction,v=b.dataset.ppValue;
  try{
   if(k==='book'){if(p.books.some(q=>q.id===v)){p.ui.book=v;p.ui.bank='';p.ui.chapter=1;p.ui.slot=0;render()}return}
   if(k==='edit'){const q=p.draft.rows.find(r=>r.key===v);if(q){p.ui.book=q.subject;p.ui.chapter=q.chapter;p.ui.slot=p.friday?0:Number(q.key);p.ui.bank='';render()}return}
-  if(k==='share1'||k==='share2'){try{await ppShare(p,k==='share1'?1:2);ppOutputMessage(host,'JPG shared to the selected app.')}catch(err){if(err.name!=='AbortError')ppOutputMessage(host,err.message||String(err))}return}
+  if(k==='pdf'){await ppDownloadClassPdf(p,host,b);return}
   if(k==='print'){await ppPrint(p);return}
   if(!ppCanWrite(x))throw Error('You do not have permission to edit this paper.');
   if(k==='new'){p.ui.bank='';host.querySelector('[data-pp-change=bank]').value='';host.querySelector('[data-pp-text]').value='';host.querySelector('[data-pp-text]').focus();return}
@@ -1718,7 +1741,7 @@ document.addEventListener('click',async e=>{
   if(k==='bank-save'){const q=ppReadQuestion(p,host),id=p.selected?.id||('q-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10));const record={id,classId:p.ctx.c.id,term:advanceExamTerm,subject:q.subject,chapter:q.chapter,type:q.type,text:q.text,lines:q.lines,marks:q.marks};
    const bank=p.store.bank.filter(r=>r.id!==id).concat(record);await ppPersist(x,{...p.store,bank});p.ui.bank=id;render();toast('Question bank saved.');return}
   if(k==='save'){const next={...p.store,papers:{...p.store.papers,[p.key]:{rows:ppClone(p.draft.rows),updatedAt:new Date().toISOString()}}};await ppPersist(x,next);p.draft.saved=true;p.draft.dirty=false;render();toast('Paper saved.');return}
- }catch(err){if(k==='print'||k.startsWith('share'))ppOutputMessage(host,err.message||String(err));else ppMessage(host,err.message||String(err))}
+ }catch(err){if(k==='print'||k==='pdf')ppOutputMessage(host,err.message||String(err));else ppMessage(host,err.message||String(err))}
 },true);
 /* END TOSS PAPER BUILDER */
 '''+'\nwindow.AdvanceExamPage=function(){')
@@ -1777,9 +1800,9 @@ assert.equal(run('ppModel(paper).rows[1].lines'),7);
  assert.equal(run("advanceExamPick('mode','exam-paper',current())"),true);run("advanceExamPick('term','0',current());advanceExamPick('class','c',current())");
  html=c.window.AdvanceExamPage();assert.match(html,/MCQs/);assert.match(html,/Q10 · Long question/);assert.equal(run('ppState(current(),advanceExamContext(current())).maximum'),50);
  assert.equal(run('ppDefaultMarks(100,3,0)'),33.34);
- const jpg=run("ppBlob('data:image/jpeg;base64,/9j/2Q==')");assert.equal(jpg.type,'image/jpeg');assert.deepEqual([...new Uint8Array(await jpg.arrayBuffer())],[255,216,255,217]);
+ const jpg=run("ppJpegBytes('data:image/jpeg;base64,/9j/2Q==')");assert.deepEqual([...jpg],[255,216,255,217]);
  const links=run("ppDownloadLinks(ppState(current(),advanceExamContext(current())),{pages:[{url:'data:image/jpeg;base64,/9j/2Q==',overflow:false},{url:'data:image/jpeg;base64,/9j/2Q==',overflow:false}]})");
- assert.match(links,/href="blob:/);assert.match(links,/download="TOSS-One-English-Page-1.jpg"/);assert.match(links,/download="TOSS-One-English-Page-2.jpg"/);assert.equal((links.match(/data-pp-download=/g)||[]).length,2);
+ assert.match(links,/Download Class PDF/);assert.equal((links.match(/data-pp-action="pdf"/g)||[]).length,1);assert.doesNotMatch(links,/Open .*JPG|Download .*JPG|Share \/ Save/);
  canWrite=false;assert.match(c.window.AdvanceExamPage(),/View only/);assert.doesNotMatch(c.window.AdvanceExamPage(),/data-pp-action="save"/);await assert.rejects(run('ppPersist(current(),{bank:[],papers:{}})'),/permission/);assert.equal(fixture.tossPaperBuilder.bank.length,1);
  console.log('PASS Paper Builder tabs, real term dates/books, class roll order, separate drafts, bank and paper save, exam question slots and permissions');
 })().catch(e=>{console.error(e);process.exitCode=1});
@@ -1793,18 +1816,18 @@ old="if(e.request.mode!=='navigate'||new URL(e.request.url).origin!==self.locati
 assert s.count(old)==1
 s=s.replace(old,"if(new URL(e.request.url).pathname.startsWith('/__toss-paper-download/')||e.request.mode!=='navigate'||new URL(e.request.url).origin!==self.location.origin)return;")
 p.write_text(s+r'''
-/* Private, on-device JPEG download route. No paper is uploaded or made public. */
+/* Private, on-device PDF/JPEG download route. No paper is uploaded or made public. */
 const TOSS_PAPER_CACHE='toss-paper-download-v1',TOSS_PAPER_PREFIX='/__toss-paper-download/';
 function tossPaperPath(u){return u.origin===self.location.origin&&u.pathname.startsWith(TOSS_PAPER_PREFIX)}
 async function tossPaperResponse(request){
- const u=new URL(request.url),valid=/^\/__toss-paper-download\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[^/]+\.jpg$/i.test(u.pathname);
+ const u=new URL(request.url),valid=/^\/__toss-paper-download\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[^/]+\.(?:jpg|pdf)$/i.test(u.pathname);
  if(!valid||!['GET','HEAD'].includes(request.method))return new Response('Invalid file request',{status:404,headers:{'Cache-Control':'no-store'}});
  const cache=await caches.open(TOSS_PAPER_CACHE),path=u.origin+u.pathname,entry=await cache.match(path);
  if(!entry||Number(entry.headers.get('X-TOSS-Paper-Expires')||0)<=Date.now()){
   if(entry)await cache.delete(path);
   return new Response('Paper link expired. Return to the paper and reopen it.',{status:410,headers:{'Cache-Control':'no-store','Content-Type':'text/plain; charset=utf-8'}});
  }
- const headers=new Headers(entry.headers);if(u.searchParams.get('view')==='1')headers.set('Content-Disposition','inline');
+ const headers=new Headers(entry.headers);if(u.searchParams.get('view')==='1'&&headers.get('Content-Type')==='image/jpeg')headers.set('Content-Disposition','inline');
  return new Response(request.method==='HEAD'?null:entry.body,{status:200,headers});
 }
 self.addEventListener('fetch',event=>{const u=new URL(event.request.url);if(tossPaperPath(u))event.respondWith(tossPaperResponse(event.request))});
