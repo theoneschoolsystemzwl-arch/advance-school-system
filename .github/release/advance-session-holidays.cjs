@@ -229,7 +229,9 @@ function wizardCompleteFinanceDefaults(draft,at){
   for(const k of feeBulkKeys)if((row[k]===null||row[k]===undefined||row[k]==='')&&Number.isSafeInteger(state.feeBulkTemplate[k])&&state.feeBulkTemplate[k]>=0)row[k]=state.feeBulkTemplate[k];
   settings[c.id]=row;
  }
- return wizardLinkAllBookTotals({...draft,step6:{...state,feeSettingsByClass:settings}},at);
+ const books={...state.books};
+ for(const c of state.classes){const rows=wizardLinkedBooks(c,books[c.id]||[]);if(rows.length)books[c.id]=rows.map(b=>({...b,price:Number(b.price)}));}
+ return sessionSetupFeeReconcile(draft,{...state,feeSettingsByClass:settings,books},at);
 }
 function wizardReviewMessage(result){
  return (result?.report||[]).filter(r=>!r.ok).map(r=>{
@@ -241,15 +243,17 @@ function wizardReviewMessage(result){
  replace('function wizardProjectMaster(x,draft,mode){',financeCode+'\nfunction wizardProjectMaster(x,draft,mode){\n if(mode==="fees"||mode==="books")return wizardProjectFinance(x,draft);');
  replace('function wizardLiveSettings(s,next,previous){','function wizardLiveSettings(s,next,previous,mode){');
  replace('let linked={...s};\n if(has(\'step4\')','let linked={...s};\n if(mode==="fees"||mode==="books"){linked=wizardProjectFinance(s,next);linked.wizardSettings=wizardSettingsCopy(next);linked.wizardSettingsMigration=WIZARD_SESSION_MIGRATION;return linked;}\n if(has(\'step4\')');
- replace('function wizardLiveAssign(next){','function wizardLiveAssign(next,mode){');
- replace('const linked=wizardLiveSettings(s,next,s.wizardSettings);','const linked=wizardLiveSettings(s,next,s.wizardSettings,mode);');
- replace('try{wizardLiveAssign(next);if(!sync())','try{wizardLiveAssign(next,mode);if(!sync())');
+ replace("const linked=mode==='books'?{...wizardApplySavedBookPrices(s,next,bookClassId),wizardSettings:wizardSettingsCopy(next),wizardSettingsMigration:WIZARD_SESSION_MIGRATION}:wizardLiveSettings(s,next,s.wizardSettings);","const linked=wizardLiveSettings(s,next,s.wizardSettings,mode);");
+ replace("if(match&&mode==='books'){","if(match&&(mode==='books'||mode==='fees')){");
+ replace("let linked=wizardApplySavedBookPrices(match,next,bookClassId);","let linked=wizardProjectFinance(match,next);");
+ replace("linked.wizardSettings=wizardAuditDraft(wizardSnapshotFromSession(linked,match.wizardSettings||next)).draft;","linked.wizardSettings=wizardSettingsCopy(next);");
  // Replace the old one-class save implementation; the single submission now validates every class.
  fn('wizardSaveBooks', 'function wizardSaveBooks(draft,id,rows,at){\n return wizardSaveAllBooks(draft,id,rows,at,wizardBooksCache);\n}');
  replace("if(kind==='wizardbooks')wizardBooksCache.delete(String(fd.get('classId')));","if(kind==='wizardbooks')wizardBooksCache.clear();");
- replace('Save Books &amp; Link All Classes','Save All Classes &amp; Link Fees');
- replace('Saving links all class book totals to Fee Structure; existing saved prices are preserved.','Save All saves every class, including changed prices in other tabs, and links each class Books Fee.');
+ replace('Save Books &amp; Prices automatically updates the selected class Books fee in Session Settings. Other class prices and existing student fee records are unchanged.','Save All saves every class, including changed prices in other tabs, and links each class Books Fee. Existing student fee records are unchanged.');
+ replace('Save Books &amp; Prices','Save All Classes &amp; Link Fees');
  replace("if(!form||e.target.name!=='bookPrice')return;","if(!form||!['bookPrice','bookCompany','bookSeries'].includes(e.target.name))return;\n if(form.querySelector('button[type=submit]'))wizardBooksCache.set(form.elements.classId.value,wizardBookRead(form));");
+ replace('Book prices saved and Books fee linked automatically.','All class book prices saved and linked to Fee Structure.');
  // Keep temporary edits isolated even if two template/session periods are identical.
  replace('const k=JSON.stringify(draft.step1||{});','const k=JSON.stringify([wizardLiveSession()?.id||"",wizardTemplateEdit,draft.step1||{}]);');
  replace('const key=JSON.stringify(draft.step1||{});','const key=JSON.stringify([wizardLiveSession()?.id||"",wizardTemplateEdit,draft.step1||{}]);');
