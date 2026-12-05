@@ -1,6 +1,6 @@
 {
  "kind": "bugfix",
- "title": "Independent dashboard and public slide card height controls",
- "notesUr": "ہر اندرونی اور پبلک سلائیڈ کی اونچائی 140 سے 600 پکسل یا خودکار، ہر سکول کی علیحدہ سیٹنگ اور موجودہ تھیم محفوظ۔",
+ "title": "Slide Size first in every dashboard and public slide settings",
+ "notesUr": "تمام اندرونی اور پبلک سلائیڈوں کی سیٹنگ میں سب سے پہلے Slide Size (Height)؛ سابقہ سائز، تھیم اور ہر سکول کی علیحدہ سیٹنگ برقرار۔",
  "requiredFeatures": []
 }

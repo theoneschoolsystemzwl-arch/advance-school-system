@@ -7,13 +7,13 @@ def rep(s,a,b):
     return s.replace(a,b,1)
 # Both contexts are intentionally independent and use their existing school-local save paths.
 helper="""const HEIGHT=v=>{const n=Number(v);return Number.isInteger(n)&&n>=140&&n<=600?n:0};
-const HEIGHTInput=(i,v)=>'<label>Card height (px) · blank = Auto<input type="number" name="height'+i+'" min="140" max="600" step="1" placeholder="Auto" value="'+(HEIGHT(v)||'')+'"></label>';
+const HEIGHTInput=(i,v)=>'<label>Slide Size (Height in px) · blank = Auto<input type="number" name="height'+i+'" min="140" max="600" step="1" placeholder="Auto" value="'+(HEIGHT(v)||'')+'"></label>';
 const HEIGHTAttr=v=>HEIGHT(v)?' data-custom-slide-height="true"':'', HEIGHTStyle=v=>HEIGHT(v)?';--slide-height:'+HEIGHT(v)+'px':'';
 """
 p=root/'academic.js';s=p.read_text()
 s=rep(s,'const laneConfig=()=>',helper.replace('HEIGHT','fiveHeight')+'const laneConfig=()=>')
 s=rep(s,'return {active:v?.active!==false,categories:', 'return {height:fiveHeight(v?.height),active:v?.active!==false,categories:')
-s=rep(s,'</select></label><label>Slide duration (minutes : seconds)',"</select></label>'+fiveHeightInput(i,v.height)+'<label>Slide duration (minutes : seconds)")
+s=rep(s,"</legend><label class=\"five-check\"><input type=\"checkbox\" name=\"active", "</legend>'+fiveHeightInput(i,v.height)+'<label class=\"five-check\"><input type=\"checkbox\" name=\"active")
 s=rep(s,"({active:d.has('active'+i),categories:","({height:fiveHeight(d.get('height'+i)),active:d.has('active'+i),categories:")
 s=rep(s,'return {active:l.active,style:l.style,seconds:l.seconds,items:', 'return {height:l.height,active:l.active,style:l.style,seconds:l.seconds,items:')
 s=rep(s,"data-motion=\"'+E(style)+'\" style=", "data-motion=\"'+E(style)+'\"'+fiveHeightAttr(lanes[i]?.height)+' style=")
@@ -23,7 +23,7 @@ p=root/'app.js';s=p.read_text()
 s=rep(s,'function advancePublicCard(s){',helper.replace('HEIGHT','advancePublicHeight')+'function advancePublicCard(s){')
 s=rep(s,"data-motion=\"'+advancePublicMotion(s.motion)+'\" data-public-duration=", "data-motion=\"'+advancePublicMotion(s.motion)+'\"'+advancePublicHeightAttr(s.height)+' data-public-duration=")
 s=rep(s,"+'s;--motion-seconds:'+advanceSlideDuration(s.seconds,advancePublicDisplayConfig().interval)+'s\">", "+'s;--motion-seconds:'+advanceSlideDuration(s.seconds,advancePublicDisplayConfig().interval)+'s'+advancePublicHeightStyle(s.height)+'\">")
-s=rep(s,"'+advancePublicCategoryChecks(b,i)+'<label>Playback", "'+advancePublicHeightInput(i,b.height)+advancePublicCategoryChecks(b,i)+'<label>Playback")
+s=rep(s,"</strong><label><input type=\"checkbox\" name=\"active", "</strong>'+advancePublicHeightInput(i,b.height)+'<label><input type=\"checkbox\" name=\"active")
 s=rep(s,"next.slides.push({active:d.has('active'+i),", "next.slides.push({height:advancePublicHeight(d.get('height'+i)),active:d.has('active'+i),")
 s=rep(s,'const {live,categories,...safe}=s;', 'const {live,categories,height,...safe}=s;')
 s=rep(s,'return {...safe,category,motion:advancePublicMotion(s.motion),summary}', 'return {...safe,...(advancePublicHeight(height)?{height:advancePublicHeight(height)}:{}),category,motion:advancePublicMotion(s.motion),summary}')
