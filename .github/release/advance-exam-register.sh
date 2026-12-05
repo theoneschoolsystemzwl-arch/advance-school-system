@@ -469,31 +469,64 @@ function afrData(x,ctx,form){
  const metrics=values.map(v=>v.map((m,i)=>afrMetric(m,dates[i])));
  const overall=values.map(v=>afrMetric(Object.assign({},...v),[...new Set(dates.flat())]));
  const ranks=dates.map((_,i)=>afrRanks(metrics.map(v=>v[i]))),overallRanks=afrRanks(overall);
- return {dates,values,metrics,overall,ranks,overallRanks};
+ const cumulative=values.map(v=>dates.map((_,i)=>afrMetric(Object.assign({},...v.slice(0,i+1)),[...new Set(dates.slice(0,i+1).flat())])));
+ const cumulativeRanks=dates.map((_,i)=>afrRanks(cumulative.map(v=>v[i])));
+ return {dates,values,metrics,overall,ranks,overallRanks,cumulative,cumulativeRanks};
 }
-function afrSummary(m,rank){return '<strong>'+(m.percentage===null?'Pending':m.percentage.toFixed(2)+'%')+'</strong><span>'+esc(m.grade)+' · Position '+(rank??'Pending')+'</span><span>'+m.obtained+' / '+m.total+' Marks</span><span>'+m.conducted+' / '+(m.conducted+m.pending)+' Tests</span>'}
+function afrSummaryLine(label,m,rank,kind){
+ const values=[label,m.total,m.obtained,m.percentage===null?'—':m.percentage.toFixed(2)+'%',m.complete?m.grade:'—',rank??'—'];
+ return '<div class="exam-summary-row" role="row" data-exam-summary-type="'+kind+'">'+values.map((v,i)=>'<span role="'+(i===0?'rowheader':'cell')+'"'+(i>=1?' dir="ltr"':'')+'>'+esc(v)+'</span>').join('')+'</div>';
+}
+function afrCumulativeCards(data,j){
+ const labels=['1st Term','2nd Term','3rd Term','4th Term','5th Term','6th Term','7th Term','8th Term'];
+ const heading='<div class="exam-summary-row exam-summary-head" role="row">'+['Term','TM','OM','%','Grade','Pos.'].map(v=>'<span role="columnheader">'+v+'</span>').join('')+'</div>';
+ const cards=data.metrics[j].map((m,i)=>{
+  const line=afrSummaryLine(labels[i]||'Term '+(i+1),m,data.ranks[i][j],'term');
+  const subtotal=i>0&&i<data.dates.length-1?afrSummaryLine('T1–T'+(i+1),data.cumulative[j][i],data.cumulativeRanks[i][j],'subtotal'):'';
+  return '<section class="exam-term-tile" role="rowgroup">'+line+subtotal+'</section>';
+ }).join('');
+ return heading+cards+'<section class="exam-overall-tile" role="rowgroup" aria-label="Overall Result">'+afrSummaryLine('Overall',data.overall[j],data.overallRanks[j],'overall')+'</section>';
+}
+function afrTestBoxes(x,ctx,st,data,j,canEdit,todayDate){
+ const max=Math.max(0,...data.dates.map(ds=>ds.length));
+ const boxes=Array.from({length:max},(_,k)=>{
+  const rows=ctx.terms.map((_,i)=>{
+   const d=data.dates[i][k],active=i===advanceExamTerm;
+   if(!d)return '<div class="exam-term-mark afr-term-mark"><span>T'+(i+1)+'<small>—</small></span><output>—</output></div>';
+   const saved=afrSaved(x,st.id,d),unlocked=afrUnlock.has(afrUid(st.id,i)),value=data.values[j][i][d],blocked=!canEdit||d>todayDate||!!saved&&!unlocked;
+   const status=saved?.absent?'Absent':saved?'Saved':d>todayDate?'Future':'',dateLabel=new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',timeZone:'UTC'});
+   const label='<span title="'+esc(d+(status?' · '+status:''))+'">T'+(i+1)+'<small>'+esc(dateLabel)+(saved?.absent?' A':'')+'</small></span>';
+   const mark=active?'<input type="number" inputmode="decimal" min="0" max="100" step="0.01" data-afr-mark data-student="'+esc(st.id)+'" data-term="'+i+'" data-date="'+d+'" aria-label="'+esc(st.name+' Test '+(k+1)+' '+d+(status?' '+status:''))+'" value="'+esc(value)+'" '+(blocked?'disabled':'')+'>':'<output title="'+esc(d+(status?' · '+status:''))+'">'+esc(value===''?'—':value)+'</output>';
+   return '<div class="exam-term-mark afr-term-mark" data-afr-date="'+d+'">'+label+mark+'</div>';
+  }).join('');
+  return '<section class="exam-subject-box afr-test-box"><strong>Test '+(k+1)+'</strong><small>Total: 100</small>'+rows+'</section>';
+ }).join('');
+ return '<div class="exam-subject-boxes">'+boxes+'</div>';
+}
 function afrRender(x,ctx,canEdit){
  const scope=JSON.stringify([x.id,ctx.c.id]);if(afrScope!==scope){afrScope=scope;afrUnlock.clear()}
  const data=afrData(x,ctx),todayDate=afrToday(),canUnlock=afrCanUnlock(x);
- let out='<form data-afr-form data-session="'+esc(x.id)+'" data-class="'+esc(ctx.c.id)+'" data-term="'+advanceExamTerm+'"><div class="afr-toolbar"><strong>Friday Test — '+ctx.students.length+' Student Cards</strong><small>Every test: 100 marks · Only the selected term is editable · Saved marks are frozen</small><div>'+ (canEdit?'<button type="submit" class="primary">Save '+esc(advanceExamLabels[advanceExamTerm]||'Term')+' Marks</button>':'')+' <button type="button" data-afr-export="csv">Export Excel</button> <button type="button" data-afr-export="print">Print</button></div><p class="error" role="alert"></p></div>';
+ let out='<form novalidate data-afr-form data-exam-cards data-session="'+esc(x.id)+'" data-class="'+esc(ctx.c.id)+'" data-term="'+advanceExamTerm+'"><div class="exam-save-toolbar afr-toolbar"><small data-afr-save-count aria-live="polite">Friday Test · '+ctx.students.length+' Students</small><div>'+ (canEdit?'<button type="submit" class="primary" data-afr-save-all>Save All</button>':'')+' <button type="button" data-afr-export="csv">Export Excel</button> <button type="button" data-afr-export="print">Print</button></div></div><div class="error" role="alert"></div>';
  if(!data.dates.some(ds=>ds.length))return out+'<p class="empty">No Friday Test dates fall within the configured term dates.</p></form>';
+ if(!ctx.students.length)return out+'<p class="empty">No active students admitted to this class.</p></form>';
+ const index=Math.max(0,ctx.students.findIndex(st=>st.id===advanceExamStudent));advanceExamStudent=ctx.students[index].id;
+ out+=examStudentTiles(x,ctx,index)+'<div class="exam-card-stack">';
  ctx.students.forEach((st,j)=>{
- out+='<article class="afr-student-card" data-afr-student="'+esc(st.id)+'">'+advanceExamIdentity(x,ctx.c,st)+'<div class="afr-summary-grid">';
- ctx.terms.forEach((_,i)=>{const key=afrUid(st.id,i),unlocked=afrUnlock.has(key);
- out+='<section class="afr-summary"><b>'+esc(advanceExamLabels[i]||'Term '+(i+1))+' Result</b><div data-afr-summary="'+j+':'+i+'">'+afrSummary(data.metrics[j][i],data.ranks[i][j])+'</div>'+(canUnlock&&i===advanceExamTerm&&data.dates[i].some(d=>afrSaved(x,st.id,d))?'<button type="button" data-afr-unlock="'+esc(st.id)+'" aria-pressed="'+unlocked+'">'+(unlocked?'Unlocked — Cancel':'Unfreeze')+'</button>':'')+'</section>'});
- out+='<section class="afr-summary"><b>Overall Result</b><div data-afr-summary="'+j+':overall">'+afrSummary(data.overall[j],data.overallRanks[j])+'</div></section></div>';
- ctx.terms.forEach((_,i)=>{const active=i===advanceExamTerm,unlocked=afrUnlock.has(afrUid(st.id,i));out+='<section class="afr-term"><h3>'+esc(advanceExamLabels[i]||'Term '+(i+1))+(active?' · Selected':'')+'</h3><div class="afr-test-grid">';
- data.dates[i].forEach((d,k)=>{const saved=afrSaved(x,st.id,d),disabled=!canEdit||!active||d>todayDate||!!saved&&!unlocked;
- out+='<label class="afr-test"><b>Test '+(k+1)+' · 100</b><small>'+esc(d)+(saved?.absent?' · Absent':saved?' · Saved':d>todayDate?' · Future':'')+'</small><input type="number" inputmode="decimal" min="0" max="100" step="0.01" data-afr-mark data-student="'+esc(st.id)+'" data-term="'+i+'" data-date="'+d+'" aria-label="'+esc(st.name+' Test '+(k+1)+' '+d)+'" value="'+esc(data.values[j][i][d])+'" '+(disabled?'disabled':'')+'></label>'});
- out+='</div></section>'});
- out+='</article>'});
- return out+'</form>';
+ const key=afrUid(st.id,advanceExamTerm),unlocked=afrUnlock.has(key),hasSaved=data.dates[advanceExamTerm].some(d=>afrSaved(x,st.id,d));
+ const savebar=canEdit?'<div class="exam-card-savebar"><small data-afr-card-status aria-live="polite">'+(hasSaved?'Saved':'Not entered')+'</small><div class="afr-card-actions">'+(canUnlock&&hasSaved?'<button type="button" data-afr-unlock="'+esc(st.id)+'" aria-pressed="'+unlocked+'">'+(unlocked?'Unlocked — Cancel':'Unfreeze')+'</button>':'')+'<button type="submit" class="primary" data-afr-save-card="'+esc(st.id)+'" aria-label="Save Friday Test marks for '+esc(st.name)+'">Save</button></div></div>':'';
+ out+='<article class="advance-exam-result-card afr-student-card" data-exam-tone="'+advanceExamCardTone(st.roll,j)+'" data-exam-row="'+j+'" data-exam-student-id="'+esc(st.id)+'" data-afr-student="'+esc(st.id)+'" '+(j===index?'data-selected':'')+'>'+savebar+advanceExamIdentity(x,ctx.c,st)+afrTestBoxes(x,ctx,st,data,j,canEdit,todayDate)+'<div class="exam-cumulative" role="table" aria-label="Friday Test Result Summary" data-afr-summary="'+j+'">'+afrCumulativeCards(data,j)+'</div></article>';
+ });
+ return out+'</div>'+(canEdit?'':'<p class="muted">View only</p>')+'</form>';
 }
 function afrLive(form){
  const x=current();if(!x)return;const ctx=advanceExamContext(x),data=afrData(x,ctx,form);
- for(const n of form.querySelectorAll('[data-afr-summary]')){const [j,i]=n.dataset.afrSummary.split(':');n.innerHTML=i==='overall'?afrSummary(data.overall[j],data.overallRanks[j]):afrSummary(data.metrics[j][i],data.ranks[i][j])}
+ for(const n of form.querySelectorAll('[data-afr-summary]'))n.innerHTML=afrCumulativeCards(data,Number(n.dataset.afrSummary));
 }
-document.addEventListener('input',e=>{if(e.target.matches?.('[data-afr-mark]')){const form=e.target.closest('[data-afr-form]');form.dataset.dirty='1';afrLive(form)}});
+function afrMarkDirty(input){
+ const form=input.closest('[data-afr-form]'),card=input.closest('[data-afr-student]');form.dataset.dirty='1';
+ if(card){card.dataset.dirty='1';const status=card.querySelector('[data-afr-card-status]');if(status)status.textContent='Unsaved'}
+}
+document.addEventListener('input',e=>{if(e.target.matches?.('[data-afr-mark]')){afrMarkDirty(e.target);afrLive(e.target.closest('[data-afr-form]'))}});
 document.addEventListener('click',e=>{
  const b=e.target.closest?.('[data-afr-unlock],[data-afr-export]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();
  if(advanceExamBusy||!allowed(26)||advanceExamMode!=='friday')return;const x=current();if(!x)return;const ctx=advanceExamContext(x),form=b.closest('[data-afr-form]');
@@ -509,7 +542,7 @@ document.addEventListener('click',e=>{
   const table=rows.map((r,i)=>'<tr>'+r.map(v=>'<'+(i?'td':'th')+'>'+esc(String(v??''))+'</'+(i?'td':'th')+'>').join('')+'</tr>').join('');
   popup.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Friday Test</title><style>@page{size:landscape;margin:10mm}body{font:12px Arial;color:#111}h1,h2,p{text-align:center}table{width:100%;border-collapse:collapse}td,th{border:1px solid #444;padding:5px;text-align:center}th{background:#ddd}</style></head><body><h1>'+esc(typeof S!=='undefined'?(S.school?.name||'School'):'School')+'</h1><h2>Friday Test — All Terms</h2><p>'+esc(ctx.c.name)+' · '+esc(x.name)+'</p><table>'+table+'</table></body></html>');popup.document.close();popup.focus();setTimeout(()=>popup.print(),250);return;
  }
- const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/^[=+@-]/,"'window.AdvanceExamPage=function(){").replace(/"/g,'""')+'"').join(',')).join('\r\n'),url=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='Friday-Test-'+ctx.c.name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/^[=+@-]/,m=>"'"+m).replace(/"/g,'""')+'"').join(',')).join('\r\n'),url=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='Friday-Test-'+ctx.c.name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 },true);
 document.addEventListener('submit',async e=>{
  const form=e.target;if(!form.matches?.('[data-afr-form]'))return;e.preventDefault();e.stopImmediatePropagation();if(advanceExamBusy)return;
@@ -517,15 +550,27 @@ document.addEventListener('submit',async e=>{
  try{
  const x=current();if(!x||!writable(26,x)||WORKSPACE!=='owner'||advanceExamMode!=='friday')throw Error('Friday Test edit access required.');
  const ctx=advanceExamContext(x),i=advanceExamTerm;if(form.dataset.session!==x.id||form.dataset.class!==ctx.c?.id||Number(form.dataset.term)!==i)throw Error('Selection changed. Reopen Friday Test.');
- const dates=afrDates(x,ctx.terms[i]),before=x.fridayExamResults,next=clone(before||{}),todayDate=afrToday(),byStudent=new Map();let changes=0;
+ const dates=afrDates(x,ctx.terms[i]),before=x.fridayExamResults,next=clone(before||{}),todayDate=afrToday(),byStudent=new Map(),single=e.submitter?.dataset?.afrSaveCard;let changes=0;
+ if(single&&!ctx.students.some(st=>st.id===single))throw Error('Reopen this student card.');
  for(const n of form.querySelectorAll('[data-afr-mark]:not(:disabled)'))if(Number(n.dataset.term)===i&&dates.includes(n.dataset.date)){if(!byStudent.has(n.dataset.student))byStudent.set(n.dataset.student,{});byStudent.get(n.dataset.student)[n.dataset.date]=n.value;}
- for(const st of ctx.students){const vals=byStudent.get(st.id)||{};
+ for(const st of ctx.students){if(single&&st.id!==single)continue;const vals=byStudent.get(st.id)||{};
  const updated=afrApply(x,st.id,dates,vals,afrCanUnlock(x)&&afrUnlock.has(afrUid(st.id,i)),todayDate);
  for(const [d,r] of Object.entries(updated)){next[d]??={};next[d][st.id]=[r];changes++}}
  if(!changes){toast('No new Friday Test marks to save.');return}
  advanceExamBusy=true;for(const n of form.elements)if(!n.disabled){n.disabled=true;locked.push(n)}
  x.fridayExamResults=next;if(!save()){if(before===undefined)delete x.fridayExamResults;else x.fridayExamResults=before;throw Error('Could not queue Friday Test marks.')}
- await BOOT.flush();afrUnlock.clear();delete form.dataset.dirty;if(typeof advanceIdleDirty!=='undefined')advanceIdleDirty=false;render();toast('Friday Test saved. Earlier blank tests before a new mark are recorded Absent (0).');
+ await BOOT.flush();
+ if(single)afrUnlock.delete(afrUid(single,i));else afrUnlock.clear();
+ delete form.dataset.dirty;if(typeof advanceIdleDirty!=='undefined')advanceIdleDirty=false;
+ render();
+ // Preserve unsaved edits on the other students when only one card was saved.
+ if(single){const refreshed=document.querySelector('[data-afr-form]');if(refreshed){
+  for(const n of refreshed.querySelectorAll('[data-afr-mark]:not(:disabled)'))if(n.dataset.student!==single){
+   const value=byStudent.get(n.dataset.student)?.[n.dataset.date];if(value!==undefined&&String(n.value)!==String(value)){n.value=value;afrMarkDirty(n);}
+  }
+  if(refreshed.dataset.dirty==='1'){if(typeof advanceIdleDirty!=='undefined')advanceIdleDirty=true;afrLive(refreshed);}
+ }}
+ toast('Friday Test saved. Earlier blank tests before a new mark are recorded Absent (0).');
  }catch(ex){err.textContent=ex.message||String(ex);toast(err.textContent)}
  finally{advanceExamBusy=false;for(const n of locked)n.disabled=false}
 },true);
@@ -604,7 +649,7 @@ document.addEventListener('click',e=>{
  if(b.hasAttribute('data-exam-report-action')){examReportExport(b.dataset.examReportAction).catch(ex=>toast(ex.message));return}
  const x=current(),ctx=advanceExamContext(x);
  const index=b.hasAttribute('data-exam-student-tile')?Number(b.dataset.examStudentTile):ctx.students.findIndex(s=>s.id===advanceExamStudent)+Number(b.dataset.examReportMove);
- if(advanceExamMode==='term')advanceExamShowCard(b.closest('[data-exam-cards]'),index);
+ if(advanceExamMode==='term'||advanceExamMode==='friday')advanceExamShowCard(b.closest('[data-exam-cards]'),index);
  else if(advanceExamMode==='report')examReportSelect(x,ctx,index);
 },true);
 document.addEventListener('input',e=>{
@@ -667,12 +712,13 @@ p=Path('academic.css')
 p.write_text(p.read_text()+'\n'+"\n.advance-exam{min-width:0}.advance-exam-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}.advance-exam-classes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:10px}.advance-exam-classes button{min-width:0;padding:6px 3px;font-size:12px}.advance-exam-term{border:1px solid #c3a05c;border-radius:10px;margin:8px 0;padding:7px;background:#fffaf0;min-width:0}.advance-exam-term>button{width:100%;text-align:left}.advance-exam-scroll{max-width:100%;overflow:auto;margin:8px 0}.advance-exam-table{border-collapse:separate;border-spacing:0;min-width:100%;width:max-content;font-size:12px;text-align:center}.advance-exam-table th,.advance-exam-table td{padding:6px;border-right:1px solid #d6e1db;border-bottom:1px solid #d6e1db;white-space:nowrap;background:#fff;color:#17362b}.advance-exam-table th{background:#d9eddf;color:#17452f}.advance-exam-table td:nth-child(2){text-align:left;min-width:115px}.advance-exam-table input{width:58px;min-width:58px;padding:6px 3px;text-align:center;direction:ltr}.advance-exam-table td:first-child,.advance-exam-table th:first-child{position:sticky;left:0;z-index:1;min-width:49px}.advance-exam-table td:nth-child(2){position:sticky;left:49px;z-index:1}.advance-exam-table [data-exam-position]{font-weight:800;color:#17683c}.advance-exam-table [data-exam-percent]{font-weight:700}.advance-exam-table input:invalid{border-color:#b42a2a;background:#ffe8e8}.advance-exam h3{font-size:14px;margin:8px 0}\n")
 p.write_text(p.read_text()+r'''
 
-/* Friday Test student cards: inherit active school theme, use responsive test boxes. */
-.advance-exam [data-afr-form]{display:grid;gap:8px;min-width:0}.afr-toolbar{display:grid;gap:5px}.afr-toolbar>div{display:flex;flex-wrap:wrap;gap:4px}
-.afr-student-card{border:2px solid var(--border,#b99b51);border-radius:10px;padding:7px;min-width:0;display:grid;gap:6px}
-.afr-student-card .exam-identity{display:flex;gap:8px;align-items:center}.afr-student-card .exam-portrait{width:48px;height:48px;display:grid;place-items:center;overflow:hidden;border-radius:7px;border:1px solid currentColor}.afr-student-card .exam-portrait img{width:100%;height:100%;object-fit:cover}.afr-student-card .exam-details{flex:1;display:flex;flex-wrap:wrap;gap:6px}.afr-student-card .exam-details strong{width:100%}
-.afr-summary-grid,.afr-test-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:5px}.afr-summary,.afr-test{min-width:0;border:1px solid currentColor;border-radius:7px;padding:5px;display:grid;gap:3px;text-align:center}.afr-summary>div{display:grid;gap:2px}.afr-summary strong{font-size:1.15rem}.afr-summary span,.afr-test small{font-size:.72rem}.afr-term{min-width:0}.afr-term h3{margin:3px 0}.afr-test input{width:100%;min-width:0;box-sizing:border-box;text-align:center;direction:ltr;font-size:16px}.afr-test input:disabled{opacity:.75}.afr-test input:invalid{outline:2px solid #e34949}.afr-summary button[aria-pressed=true]{outline:2px solid currentColor}
-@media print{body:has([data-afr-form]) .afr-toolbar button,body:has([data-afr-form]) [data-afr-unlock]{display:none!important}.afr-student-card{break-inside:avoid}.afr-test input{border:0!important}}
+/* Friday Test uses the Term Exam card, portrait, grid and result styles. */
+.afr-toolbar>div,.afr-card-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;min-width:0}
+.afr-term-mark>span{display:grid;gap:0;line-height:1.05;white-space:nowrap;font-size:.68rem;min-width:0}
+.afr-term-mark>span small{font-size:.57rem;line-height:1.05;white-space:nowrap;margin:0}
+.afr-term-mark input:disabled{opacity:.75;cursor:not-allowed}
+.afr-card-actions button[aria-pressed=true]{outline:2px solid currentColor}
+@media print{body:has([data-afr-form]) .afr-toolbar button,body:has([data-afr-form]) [data-afr-unlock],body:has([data-afr-form]) [data-afr-save-card]{display:none!important}.afr-student-card{break-inside:avoid}}
 
 .advance-exam-filters{display:grid;gap:5px;margin:6px 0}.advance-exam-filter,.advance-exam-student-nav label{display:grid;gap:2px;min-width:0;margin:0;font-size:.75rem;font-weight:700}
 .advance-exam-filters select,.advance-exam-student-nav select{width:100%;min-width:0;text-overflow:ellipsis;font-size:.875rem;min-height:36px}
@@ -1055,7 +1101,7 @@ assert.equal(run("afrApply(current(),'B',['2026-01-02'],{'2026-01-02':'70'},true
 assert.throws(()=>run("afrApply(current(),'A',['2026-01-02'],{'2026-01-02':'101'},false,'2026-01-09')"),/between 0 and 100/);
 assert.deepEqual(json(run("afrRanks([afrMetric({a:90},['a']),afrMetric({a:90},['a']),afrMetric({a:70},['a']),afrMetric({},['a'])])")),{0:1,1:1,2:2});
 c.window.AdvanceExamPage();run("advanceExamPick('mode','friday',current());advanceExamPick('term','0',current());advanceExamPick('class','c',current())");
-let html=c.window.AdvanceExamPage();assert.equal((html.match(/class="afr-student-card"/g)||[]).length,2);assert.equal((html.match(/data-afr-mark /g)||[]).length,8);assert.match(html,/Unfreeze/);assert.match(html,/Overall Result/);assert.match(html,/Export Excel/);assert.match(html,/2026-04-03/);assert.doesNotMatch(html,/2026-01-23/);
+let html=c.window.AdvanceExamPage();assert.equal((html.match(/data-afr-student=/g)||[]).length,2);assert.equal((html.match(/data-afr-mark /g)||[]).length,6);assert.equal((html.match(/class="exam-subject-box afr-test-box"/g)||[]).length,6);assert.equal((html.match(/class="exam-cumulative"/g)||[]).length,2);assert.equal((html.match(/data-afr-save-card=/g)||[]).length,2);assert.match(html,/Unfreeze/);assert.match(html,/Overall Result/);assert.match(html,/Export Excel/);assert.match(html,/2026-04-03/);assert.doesNotMatch(html,/2026-01-23/);
 assert.match(html,/data-student="B" data-term="0" data-date="2026-01-02"[^>]*value="90" disabled/);
 c.owner=()=>false;assert.doesNotMatch(c.window.AdvanceExamPage(),/data-afr-unlock=/);
 c.writable=()=>false;assert.doesNotMatch(c.window.AdvanceExamPage(),/type="submit" class="primary"/);
@@ -1077,4 +1123,34 @@ const legacy={terms:[{start:'2026-01-01',end:'2026-01-31'}],calendarRecords:{'20
 assert.deepEqual(run(legacy,0),['2026-01-02','2026-01-16']);
 assert.equal(c.afrDay('2026-02-31'),'');
 assert.deepEqual(run({terms:[{start:'2026-01-01',end:'2026-01-31'},{start:'2026-02-01',end:'2026-02-28'}],calendarTests:[{id:'f',name:'Friday'}],events:[{testId:'f',start:'2026-01-02'}]},1),[]); // don't invent dates in a manually scheduled session
+JS
+
+
+node <<'JS'
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync('academic.js','utf8'),a=src.indexOf("let advanceExamMode="),b=src.indexOf("const prevPage=page;",a);
+const terms=[{start:'2026-01-01',end:'2026-03-31'},{start:'2026-04-01',end:'2026-06-30'},{start:'2026-07-01',end:'2026-12-31'}],dates=['2026-01-02','2026-04-03','2026-07-03'];
+const fixture={id:'session',name:'2026',classes:[{id:'c',name:'Nursery',subjects:[]}],terms,familyEnrollments:{A:{classId:'c',roll:1,profile:{name:'First'}},B:{classId:'c',roll:2,profile:{name:'Second'}}},events:dates.map(start=>({name:'Friday Test',start})),fridayExamResults:{'2026-04-03':{A:[{subject:'__friday_total__',obtained:75,maximum:100}],B:[{subject:'__friday_total__',obtained:85,maximum:100}]},'2026-07-03':{A:[{subject:'__friday_total__',obtained:90,maximum:100}],B:[{subject:'__friday_total__',obtained:70,maximum:100}]}}};
+const handlers={},err={textContent:''};let rendered=0;
+const c=vm.createContext({window:{},registry:{students:{},parents:{}},document:{addEventListener(type,handler){(handlers[type]??=[]).push(handler)},querySelector:()=>null},WORKSPACE:'owner',current:()=>fixture,allowed:()=>true,writable:()=>true,owner:()=>true,picker:()=>'',days:()=>[],esc:v=>String(v??''),clone:v=>JSON.parse(JSON.stringify(v)),BOOT:{flush:async()=>{}},save:()=>true,render:()=>{rendered++},toast:()=>{}});
+vm.runInContext(src.slice(a,b),c);const run=s=>vm.runInContext(s,c);
+run("advanceExamContext(current());advanceExamPick('mode','friday',current());advanceExamPick('term','0',current());advanceExamPick('class','c',current())");
+let html=run('afrRender(current(),advanceExamContext(current()),true)');
+assert.equal((html.match(/class="exam-subject-box afr-test-box"/g)||[]).length,2);
+assert.equal((html.match(/class="exam-term-mark afr-term-mark"/g)||[]).length,6);
+assert.match(html,/data-afr-summary="0"/);assert.match(html,/T1–T2/);assert.match(html,/data-afr-save-all/);assert.match(html,/data-afr-save-card="A"/);assert.match(html,/data-afr-save-card="B"/);assert.match(html,/data-exam-tone="blue"/);assert.match(html,/data-exam-tone="pink"/);
+const input=(student,value)=>({dataset:{student,term:'0',date:'2026-01-02'},value,disabled:false});
+const inputs=[input('A','80'),input('B','95')],refreshedInput=input('B',''),status={textContent:''},card={dataset:{},querySelector:()=>status};
+const refreshed={dataset:{},querySelectorAll:s=>s==='[data-afr-mark]:not(:disabled)'?[refreshedInput]:[]};
+refreshedInput.closest=s=>s==='[data-afr-form]'?refreshed:card;
+refreshed.querySelectorAll=s=>s==='[data-afr-mark]:not(:disabled)'||s==='[data-afr-mark]'?[refreshedInput]:[];
+const form={matches:s=>s==='[data-afr-form]',dataset:{session:'session',class:'c',term:'0',dirty:'1'},querySelector:()=>err,querySelectorAll:()=>inputs,elements:inputs};
+c.document.querySelector=s=>s==='[data-afr-form]'?refreshed:null;
+(async()=>{
+ const submit=handlers.submit.find(f=>String(f).includes('data-afr-form'));assert.ok(submit);
+ await submit({target:form,submitter:{dataset:{afrSaveCard:'A'}},preventDefault(){},stopImmediatePropagation(){}});
+ assert.equal(err.textContent,'');assert.equal(fixture.fridayExamResults['2026-01-02'].A[0].obtained,80);assert.equal(fixture.fridayExamResults['2026-01-02'].B,undefined);
+ assert.equal(rendered,1);assert.equal(refreshedInput.value,'95');assert.equal(refreshed.dataset.dirty,'1');assert.equal(status.textContent,'Unsaved');
+ const report=run("afrData(current(),advanceExamContext(current()))");assert.equal(report.cumulative[0][1].total,200);assert.equal(report.cumulative[0][1].obtained,155);assert.equal(report.overall[0].obtained,245);assert.equal(report.overall[0].grade,'A');
+})().catch(err=>{console.error(err);process.exitCode=1});
 JS
