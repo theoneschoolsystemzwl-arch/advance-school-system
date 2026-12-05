@@ -1,20 +1,19 @@
 /* Owner-only school theme selection; previews never write workspace data. */
-const advanceThemePresets=[{"id":"basic","name":"Basic","ur":"اصل ڈیزائن"},{"id":"dark-navy","name":"Dark Navy & Gold","ur":"ڈارک نیوی گولڈ"},{"id":"dark-emerald","name":"Dark Emerald","ur":"ڈارک ایمرلڈ"},{"id":"dark-ruby","name":"Dark Ruby","ur":"ڈارک روبی"},{"id":"dark-purple","name":"Dark Royal Purple","ur":"ڈارک رائل پرپل"},{"id":"dark-graphite","name":"Dark Graphite","ur":"ڈارک گریفائٹ"},{"id":"light-sapphire","name":"Royal Sapphire","ur":"رائل سفائر"},{"id":"light-rose","name":"Ruby Rose","ur":"روبی روز"},{"id":"light-purple","name":"Imperial Purple","ur":"امپیریل پرپل"},{"id":"light-orange","name":"Sunset Orange","ur":"سن سیٹ اورنج"},{"id":"light-ocean","name":"Ocean Diamond","ur":"اوشن ڈائمنڈ"}];
+const advanceThemePresets=[{"id":"ocean-blue","name":"Ocean Blue","ur":"اوشن بلیو"},{"id":"mint-green","name":"Mint Green","ur":"منٹ گرین"},{"id":"lavender","name":"Lavender","ur":"لیونڈر"},{"id":"coral","name":"Coral Peach","ur":"کورل پیچ"},{"id":"rose","name":"Rose Pink","ur":"روز پنک"},{"id":"sunshine","name":"Sunshine Gold","ur":"سن شائن گولڈ"},{"id":"turquoise","name":"Turquoise","ur":"ٹرکوائز"},{"id":"royal-violet","name":"Royal Violet","ur":"رائل وائلٹ"},{"id":"sky-blue","name":"Sky Blue","ur":"سکائی بلیو"},{"id":"olive","name":"Olive Garden","ur":"آلیو گارڈن"},{"id":"terracotta","name":"Terracotta","ur":"ٹیراکوٹا"},{"id":"slate","name":"Slate Silver","ur":"سلیٹ سلور"}];
 let advanceThemeDraft=null,advanceThemeSaving=false,advanceThemeUnconfirmed=false;
 function advanceThemeValid(v){return typeof v==='string'&&advanceThemePresets.some(t=>t.id===v)}
-function advanceThemeSaved(){const v=S?.school?.uiTheme;return advanceThemeValid(v)?v:'basic'}
+function advanceThemeSaved(){const v=S?.school?.uiTheme;return advanceThemeValid(v)?v:'ocean-blue'}
 function advanceThemeRefresh(){
   if(!owner()||!ownerSettingsOpen)advanceThemeDraft=null;
   const selected=advanceThemeDraft||advanceThemeSaved();
-  if(selected==='basic')delete document.documentElement.dataset.advanceTheme;
-  else document.documentElement.dataset.advanceTheme=selected;
+  document.documentElement.dataset.advanceTheme=selected;
 }
 function advanceThemeLabel(en,ur){return document.documentElement.dataset.language==='ur'?ur:en}
 function advanceThemePanel(){
   if(!owner())return '';
   const saved=advanceThemeSaved(),selected=advanceThemeDraft||saved;
-  const tiles=advanceThemePresets.map(p=>'<button type="button" class="adv-theme-demo" data-theme-choice="'+p.id+'" aria-pressed="'+(p.id===selected)+'" '+(advanceThemeSaving?'disabled':'')+'><span class="adv-theme-mini" aria-hidden="true"><i></i><span><i></i><i></i></span></span><span class="adv-theme-name">'+advanceThemeLabel(p.name,p.ur)+'</span>'+(p.id===saved&&!advanceThemeUnconfirmed?'<span class="adv-theme-current">'+advanceThemeLabel('Saved','محفوظ')+'</span>':'')+'</button>').join('');
-  return '<section class="panel adv-theme-panel" id="advance-theme-settings"><h2>'+advanceThemeLabel('Appearance & Themes','ڈیزائن اور تھیمز')+'</h2><p>'+advanceThemeLabel('Preview a theme on every tab. Save to use it in this school. Basic retains the original design.','تمام ٹیبز پر تھیم دیکھیں۔ اسکول کے لیے پسند کی تھیم محفوظ کریں۔ بنیادی انتخاب اصل ڈیزائن برقرار رکھتا ہے۔')+'</p><div class="adv-theme-grid">'+tiles+'</div><div class="actions adv-theme-actions"><button type="button" data-advance-theme-cancel '+(advanceThemeSaving?'disabled':'')+'>'+advanceThemeLabel('Cancel preview','پری ویو بند کریں')+'</button><button type="button" class="primary" data-advance-theme-save '+(advanceThemeSaving||(selected===saved&&!advanceThemeUnconfirmed)?'disabled':'')+'>'+advanceThemeLabel(advanceThemeSaving?'Saving…':'Save Theme',advanceThemeSaving?'محفوظ ہو رہا ہے…':'تھیم محفوظ کریں')+'</button></div></section>';
+  const tiles=advanceThemePresets.map(p=>'<button type="button" class="adv-theme-demo" data-theme-choice="'+p.id+'" aria-pressed="'+(p.id===selected)+'" '+(advanceThemeSaving?'disabled':'')+'><span class="adv-theme-mini" aria-hidden="true"><i></i><span><i></i><i></i></span></span><span class="adv-theme-name">'+advanceThemeLabel(p.name,p.ur)+'</span>'+(p.id===S?.school?.uiTheme&&!advanceThemeUnconfirmed?'<span class="adv-theme-current">'+advanceThemeLabel('Saved','محفوظ')+'</span>':'')+'</button>').join('');
+  return '<section class="panel adv-theme-panel" id="advance-theme-settings"><h2>'+advanceThemeLabel('Appearance & Themes','ڈیزائن اور تھیمز')+'</h2><p>'+advanceThemeLabel('Preview a theme on every tab. Save to use it in this school. Twelve coordinated palettes replace all previous themes.','تمام ٹیبز پر تھیم دیکھیں۔ اسکول کے لیے پسند کی تھیم محفوظ کریں۔ بارہ نئی تھیمز پرانی تھیمز کی جگہ لیتی ہیں۔')+'</p><div class="adv-theme-grid">'+tiles+'</div><div class="actions adv-theme-actions"><button type="button" data-advance-theme-cancel '+(advanceThemeSaving?'disabled':'')+'>'+advanceThemeLabel('Cancel preview','پری ویو بند کریں')+'</button><button type="button" class="primary" data-advance-theme-save '+(advanceThemeSaving||(selected===S?.school?.uiTheme&&!advanceThemeUnconfirmed)?'disabled':'')+'>'+advanceThemeLabel(advanceThemeSaving?'Saving…':'Save Theme',advanceThemeSaving?'محفوظ ہو رہا ہے…':'تھیم محفوظ کریں')+'</button></div></section>';
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-theme-choice],[data-advance-theme-cancel],[data-advance-theme-save]');
@@ -24,9 +23,9 @@ document.addEventListener('click',async e=>{
     advanceThemeDraft=b.dataset.themeChoice;render();return;
   }
   if(b.hasAttribute('data-advance-theme-cancel')){advanceThemeDraft=null;render();return;}
-  if(!advanceThemeValid(advanceThemeDraft)||(advanceThemeDraft===advanceThemeSaved()&&!advanceThemeUnconfirmed))return;
+  if(!advanceThemeValid(advanceThemeDraft||advanceThemeSaved())||(advanceThemeDraft===S?.school?.uiTheme&&!advanceThemeUnconfirmed))return;
   if(WORKSPACE!=='owner'||!BOOT.cloud){toast('Theme preview only. Sign in as Owner to save.');return;}
-  const next=advanceThemeDraft,previous=S.school.uiTheme;advanceThemeSaving=true;
+  const next=advanceThemeDraft||advanceThemeSaved(),previous=S.school.uiTheme;advanceThemeSaving=true;
   S.school.uiTheme=next;
   let queued=false;
   try{

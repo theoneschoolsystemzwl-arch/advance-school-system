@@ -8,7 +8,7 @@ m=load('master-release');c=load('customer-release')
 assert [m.version(x) for x in [1,2,11,12,13,21,22]]==['1.0','1.1','1.10','1.2.1','1.2.2','1.2.10','1.3.1']
 os.environ.pop('ADVANCE_SCHOOL_REGISTRY',None)
 reg=m.registry();assert len(reg['schools'])==7 and not any(c.eligible(s,{'requiredFeatures':[]}) for s in reg['schools'])
-policy=m.read(HERE/'release-policy.json');first=m.make_release({'version':'0'*40},'a'*40,policy,reg);assert first['softwareVersion']=='1.0'
+configured=m.read(HERE/'release-policy.json');policy={**configured,'masterOnly':False};first=m.make_release({'version':'0'*40},'a'*40,policy,reg);assert first['softwareVersion']=='1.0'
 second=m.make_release(first,'b'*40,policy,reg);assert second['softwareVersion']=='1.1'
 assert m.make_release(second,'b'*40,policy,reg)['releaseNumber']==2
 feature={**policy,'kind':'feature','requiredFeatures':['attendance-plus']}
@@ -21,7 +21,10 @@ else:raise AssertionError('Paid feature could leak via later free release')
 assert m.slot_name('S01')=='TOSS-SCHOOL-ONE'
 assert m.slot_name('S04')=='TOSS-SCHOOL-FOUR'
 assert m.slot_name('S10')=='TOSS-SCHOOL-TEN'
-assert [s['name'] for s in first['schools']]==[m.slot_name(s['id']) for s in reg['schools']]
+assert [s['id'] for s in first['schools']]==[f'S{i:02}' for i in range(1,18)]
+assert [s['name'] for s in first['schools']]==[m.slot_name(s['id']) for s in first['schools']]
+assert all(s['state']=='verification-required' for s in first['schools'][7:])
+assert first['schools'][-1]['projectId']=='toss-school-seventeen'
 print('Version ordering, seven isolated inactive slots, and paid feature entitlement gates passed')
 # Validate a realistic, fictional independent deployment identity; reject master reuse.
 school = dict(id='S01', name='TOSS-SCHOOL-ONE', nameUr='ٹاس سکول ون', state='pilot', approved=True,
@@ -88,7 +91,13 @@ print('Seven live registry slots, legacy compatibility, and safe retirement pass
 
 # Customer settings must not expose the master registry, cross-school notes or owner setup panel.
 feed=m.public_update_feed(first)
-assert set(feed)=={'schema','softwareVersion','releaseNumber','requiredFeatures'}
+assert set(feed)=={'schema','softwareVersion','releaseNumber','requiredFeatures','masterOnly'}
+held=m.make_release(second,'e'*40,{**policy,'masterOnly':True},reg)
+assert held['masterOnly'] is True and m.public_update_feed(held)['masterOnly'] is True
+assert not c.eligible({'state':'active','approved':True,'entitlements':[]},held)
+gate=load('school-update-gate')
+assert not gate.release_allows_distribution(held)
+assert gate.release_allows_distribution(second)
 assert 'schools' not in feed and 'TOSS-SCHOOL-' not in json.dumps(feed)
 with tempfile.TemporaryDirectory() as d:
     root=Path(d); artifact=root/'reviewed'; base=artifact/'hosting-public'; base.mkdir(parents=True)

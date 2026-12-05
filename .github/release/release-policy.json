@@ -1,6 +1,7 @@
 {
- "kind": "bugfix",
- "title": "Keep unsubmitted previous fee months editable until saved",
- "notesUr": "پچھلے مہینے کی فیس تبھی لاک ہوگی جب اسی اکاؤنٹ اور مہینے کی فیس کم از کم ایک مرتبہ محفوظ ہو۔ بغیر Save پرانا مہینہ کھلا رہے گا۔ مستقبل کے مہینوں اور موجودہ حفاظتی اجازتوں میں تبدیلی نہیں۔",
- "requiredFeatures": []
+ "kind": "development",
+ "title": "Master-only: 12 coordinated themes and 17-school owner setup",
+ "notesUr": "بارہ نئی تھیمز، Ocean Blue ڈیفالٹ اور سترہ سکولوں کی اونر سیٹنگز۔ اس ریلیز کو دوسرے سکولوں میں ڈپلائی نہیں کرنا۔",
+ "requiredFeatures": [],
+ "masterOnly": true
 }

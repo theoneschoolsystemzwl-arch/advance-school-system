@@ -222,7 +222,7 @@ function display(){
   box.append(tag('p',tr('Installed version: ','موجودہ ورژن: ')+installed.softwareVersion),tag('p',tr('Release number: ','ریلیز نمبر: ')+installed.releaseNumber));
   if(available){
    box.append(tag('p',(isMaster?tr('TOSS Master version: ','TOSS ماسٹر ورژن: '):tr('Available software version: ','دستیاب سافٹ ویئر ورژن: '))+available.softwareVersion));
-   const newer=available.releaseNumber>installed.releaseNumber;
+   const newer=available.releaseNumber>installed.releaseNumber&&!available.masterOnly;
    const paid=installed.edition!=='master'&&(available.requiredFeatures||[]).some(k=>!(installed.entitlements||[]).includes(k));
    box.append(tag('strong',newer?(paid?tr('New feature · developer approval required','نیا فیچر · ڈیولپر کی منظوری ضروری'):tr('Update available · managed by developer','اپڈیٹ دستیاب · ڈیولپر کے ذریعے')):tr('Up to date','تازہ ترین ورژن')));
    if(isMaster)box.append(tag('p',document.documentElement.lang==='ur'?(available.notesUr||available.title):available.title));

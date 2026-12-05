@@ -122,7 +122,7 @@ def theme_css(school_id):
     return css
 
 def eligible(s,release):
-    return s['state'] in ('pilot','active') and s.get('approved') is True and set(release['requiredFeatures'])<=set(s['entitlements'])
+    return not release.get('masterOnly',False) and s['state'] in ('pilot','active') and s.get('approved') is True and set(release['requiredFeatures'])<=set(s['entitlements'])
 def validated(s):
     assert s['projectId']!=MASTER and s['site']!=MASTER
     assert re.fullmatch(r'[a-z][a-z0-9-]{4,29}',s['projectId'])
