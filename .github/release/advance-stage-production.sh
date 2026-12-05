@@ -712,3 +712,9 @@ node --check hosting-public/academic.js
 
 
 # Shared public version manifest verification enabled across all school hosting pipelines.
+
+# School birthdays: scoped to existing authenticated records and private dashboard.
+python3 .release-input/.github/release/advance-birthday-build.py hosting-public
+node --check hosting-public/app.js
+node --check hosting-public/academic.js
+node .release-input/.github/release/test-advance-birthday.cjs hosting-public
