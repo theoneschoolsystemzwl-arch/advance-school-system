@@ -862,3 +862,167 @@ p=root/"compact.css"
 p.write_text(p.read_text()+"\nhtml body .advance-compact-owner .owner .advance-school-title img[src='/toss-original-logo.webp']{width:48px!important;min-width:48px!important;object-fit:contain!important}\n")
 PYTOSSLOGO
 node --check hosting-public/app.js
+
+# Larger independent live slides and tabbed owner settings with direct school manifests.
+python3 - <<'PYTOSSTIMERS'
+from pathlib import Path
+root=Path('hosting-public')
+def change(s,a,b):
+ assert s.count(a)==1,(a[:120],s.count(a))
+ return s.replace(a,b,1)
+p=root/'academic.js';s=p.read_text()
+s=change(s,'let lanes=[],positions=[0,0,0,0,0],timer=null;','let lanes=[],positions=[0,0,0,0,0],timer=null,due=[0,0,0,0,0];\nconst fiveTimes=[3,5,8,10,15,20,30,60], fiveDuration=v=>fiveTimes.includes(Number(v))?Number(v):5;')
+s=change(s,"style:styles.includes(v?.style)?v.style:'fly'}});","style:styles.includes(v?.style)?v.style:'fly',seconds:fiveDuration(v?.seconds)}});")
+a="+'</select></label><details><summary>Categories"
+b="+'</select></label><label>Slide duration<select name=\"seconds'+i+'\">'+fiveTimes.map(n=>'<option value=\"'+n+'\" '+(n===v.seconds?'selected':'')+'>'+n+' seconds</option>').join('')+'</select></label><details><summary>Categories"
+s=change(s,a,b)
+s=change(s,"style:styles.includes(d.get('style'+i))?d.get('style'+i):'fly'}","style:styles.includes(d.get('style'+i))?d.get('style'+i):'fly',seconds:fiveDuration(d.get('seconds'+i))}")
+a=s.index('function tick(){const node=document.getElementById(\'royal-motion-stage\')',s.index('let lanes=[]'))
+b=s.index('function table(',a)
+s=s[:a]+"""function tick(){const node=document.getElementById('royal-motion-stage');if(!node||!advanceDashboardOverviewAllowed()){lanes=[];positions=[0,0,0,0,0];due=[0,0,0,0,0];clearInterval(timer);timer=null;return}const now=Date.now();for(let i=0;i<lanes.length;i++){const l=lanes[i],el=node.querySelector('[data-five-lane="'+i+'"]');if(el&&now>=due[i]&&!el.contains(document.activeElement)){due[i]=now+l.seconds*1000;if(l.items[0].category!=='empty'){positions[i]=(positions[i]+1)%l.items.length;el.innerHTML=laneCard(i)}}}}
+"""+s[b:]
+s=change(s,'return {style:l.style,items:items.length?items:', 'return {style:l.style,seconds:l.seconds,items:items.length?items:')
+s=change(s,' if(!timer)timer=setInterval(tick,5000);',' due=lanes.map(l=>Date.now()+l.seconds*1000);if(!timer)timer=setInterval(tick,250);')
+p.write_text(s)
+p=root/'app.js';s=p.read_text()
+# Public cards remain explicit published content, never read private dashboard records.
+s=change(s,'function advancePublicCard(s){','const advanceSlideTimes=[3,5,8,10,15,20,30,60];\nfunction advanceSlideDuration(v,fallback=5){return advanceSlideTimes.includes(Number(v))?Number(v):advanceSlideTimes.includes(Number(fallback))?Number(fallback):5}\nfunction advancePublicCard(s){')
+s=change(s,"'<article class=\"royal-motion advance-public-card\" data-tone=\"gold\">", "'<article class=\"royal-motion advance-public-card\" data-tone=\"gold\" data-public-duration=\"'+advanceSlideDuration(s.seconds,advancePublicDisplayConfig().interval)+'\">")
+a=s.index('let advancePublicTimer=null;');b=s.index('function advancePublicPageSettings()',a)
+s=s[:a]+"""let advancePublicTimer=null;
+function advancePublicMount(){
+ clearInterval(advancePublicTimer);advancePublicTimer=null;
+ if(auth)return;
+ const c=advancePublicDisplayConfig(),slides=c.slides.filter(s=>s.active&&s.mode==='auto'),photos=c.photos.filter(p=>p.active&&advancePublicImage(p.image)),news=[...document.querySelectorAll('.advance-public-news .advance-public-card')];
+ let i=0,j=0,now=Date.now(),slideDue=now+advanceSlideDuration(slides[0]?.seconds,c.interval)*1000,photoDue=now+advanceSlideDuration(c.interval)*1000;
+ const newsDue=news.map(el=>now+advanceSlideDuration(el.dataset.publicDuration,c.interval)*1000);
+ const move=el=>{if(!el||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;el.animate?.([{transform:'translateX(12px) scale(.98)',opacity:.55},{transform:'translateX(0) scale(1)',opacity:1}],{duration:650,easing:'ease-out'})};
+ if(!slides.length&&!photos.length&&!news.length)return;
+ advancePublicTimer=setInterval(()=>{
+  if(auth){clearInterval(advancePublicTimer);advancePublicTimer=null;return;}
+  const now=Date.now(),stage=document.getElementById('advance-public-motion-stage'),pic=document.getElementById('advance-public-header-photo');
+  if(stage&&slides.length&&now>=slideDue){i=(i+1)%slides.length;stage.innerHTML=advancePublicCard(slides[i]);slideDue=now+advanceSlideDuration(slides[i].seconds,c.interval)*1000;}
+  if(pic&&photos.length&&now>=photoDue){j=(j+1)%photos.length;if(pic.getAttribute('src')!==photos[j].image)pic.src=photos[j].image;move(pic);photoDue=now+advanceSlideDuration(c.interval)*1000;}
+  news.forEach((el,k)=>{if(el.isConnected&&now>=newsDue[k]){move(el);newsDue[k]=now+advanceSlideDuration(el.dataset.publicDuration,c.interval)*1000;}});
+ },250);
+}
+"""+s[b:]
+s=change(s,"</select></label>'+input('title'+i,'Public headline'","</select></label><label>Slide duration<select name=\"seconds'+i+'\">'+advanceSlideTimes.map(n=>'<option value=\"'+n+'\" '+(n===advanceSlideDuration(b.seconds,c.interval)?'selected':'')+'>'+n+' seconds</option>').join('')+'</select></label>'+input('title'+i,'Public headline'")
+s=change(s,"mode:d.get('mode'+i)==='auto'?'auto':'static',category,title:","mode:d.get('mode'+i)==='auto'?'auto':'static',seconds:advanceSlideDuration(d.get('seconds'+i),next.interval),category,title:")
+# Compact settings navigation and profile aesthetics, preserve existing actions.
+a=s.index('function ownerSettingsDashboard(){');b=s.index('function schoolProfile(){',a)
+s=s[:a]+"""let advanceSettingsPane='general';
+function advanceIsMaster(){try{return JSON.parse(document.getElementById('advance-installed-release')?.textContent||'{}').edition==='master'}catch{return false}}
+function ownerSettingsDashboard(){
+ const admin=auth?.role==='Admin',master=owner()&&advanceIsMaster(),panes=[['general','⚙','Profiles & settings'],...(master?[['versions','↻','School versions'],['schools','▦','School management'],['permission','🔐','Update permission']]:[]),...(owner()?[['system','◈','System & backup']]:[])];
+ if(!panes.some(v=>v[0]===advanceSettingsPane))advanceSettingsPane='general';
+ const tile=(action,icon,title,note)=>'<button type="button" class="toss-settings-tile" data-action="'+action+'"><span>'+icon+'</span><b>'+esc(title)+'</b><small>'+esc(note)+'</small></button>';
+ return '<section class="panel section owner-compact toss-settings-hub" id="owner-settings" data-settings-pane="'+advanceSettingsPane+'"><div class="toss-settings-heading"><span>⚙</span><div><h2>'+(admin?'Admin':'Owner')+' Settings Dashboard</h2><small>Manage your school</small></div></div><nav class="toss-settings-nav">'+panes.map(v=>'<button type="button" data-settings-pane-tab="'+v[0]+'" aria-pressed="'+(v[0]===advanceSettingsPane)+'"><span>'+v[1]+'</span>'+esc(v[2])+'</button>').join('')+'</nav><div class="toss-settings-general">'+tile(admin?'admin-own-profile':'profile','👤',admin?'Admin Profile':'Owner Profile','Personal information')+tile('school-profile','🎓','School Profile','School information')+tile('banners','▣','Public Page Settings','Slides & timing')+tile('five-dashboard-settings','▤','Dashboard Settings','5 live slides')+(admin?tile('admin-visitors','▦','Visitor Folder','Visitors'):tile('role-authority','🔐','Admin Role Authority','Access controls')+tile('birthday-dashboard-settings','🎂','Birthday Settings','Events'))+tile('install-app','⬇','Install App','Mobile app')+'</div>'+(master?'<div class="toss-versions-host"></div><div class="toss-update-permission"><h3>Update permission</h3><p>Automatic updates are enabled for all 17 schools. Individual update blocking is intentionally not active yet.</p><p><strong>All schools · Allowed</strong></p><small>Developer-only controls will be enabled when the software is ready.</small></div>':'')+'</section>';
+}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-settings-pane-tab]');if(!b)return;const host=b.closest('#owner-settings');if(!host)return;advanceSettingsPane=b.dataset.settingsPaneTab;host.dataset.settingsPane=advanceSettingsPane;host.querySelectorAll('[data-settings-pane-tab]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));if(advanceSettingsPane==='versions')window.AdvanceSchoolVersionRefresh?.();},true);
+"""+s[b:]
+s=change(s,"'<form class=\"form\" data-form=\"school-profile\">'+field","'<form class=\"form toss-profile-form\" data-form=\"school-profile\"><div class=\"toss-profile-banner\">'+advanceSchoolLogo(p)+'<div><strong>'+esc(p.name)+'</strong><small>School Profile</small></div></div>'+field")
+s=change(s,"'<form class=\"form\" data-form=\"profile\">'+field","'<form class=\"form toss-profile-form\" data-form=\"profile\"><div class=\"toss-profile-banner\">'+(p.photo?'<img src=\"'+esc(p.photo)+'\" alt=\"Owner\">':'<span>👤</span>')+'<div><strong>'+esc(p.owner)+'</strong><small>Owner · O1</small></div></div>'+field")
+p.write_text(s)
+p=root/'app.js';s=p.read_text()
+s+="""
+;(()=>{const words=['One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen'];let host=null,refresh=null,queued=false;
+const node=(tag,value)=>{const e=document.createElement(tag);if(value!==undefined)e.textContent=value;return e};
+function mount(){const h=document.querySelector('#owner-settings .toss-versions-host');if(!h||h===host)return;host=h;
+ const title=node('h3','17 Schools · Live versions'),summary=node('div','Waiting for live verification'),time=node('small',''),refreshButton=node('button','↻ Refresh all 17');refreshButton.type='button';refreshButton.className='primary';summary.className='toss-live-summary';
+ const table=node('table');table.className='toss-versions-table';const head=node('thead'),hr=node('tr');['School','Installed','Update status'].forEach(v=>hr.append(node('th',v)));head.append(hr);table.append(head);
+ const body=node('tbody'),rows=words.map((word,i)=>{const id='S'+String(i+1).padStart(2,'0'),tr=node('tr'),name=node('td',id+' · '+word),ver=node('td','—'),state=node('td','Waiting');state.dataset.versionState='unknown';tr.append(name,ver,state);body.append(tr);return {word,id,ver,state}});table.append(body);h.append(title,summary,table,time,refreshButton);
+ let busy=false;
+ async function read(url,id){const opt={cache:'no-store',credentials:'omit'};if(typeof AbortSignal.timeout==='function')opt.signal=AbortSignal.timeout(12000);const r=await fetch(url+'?v='+Date.now(),opt);if(!r.ok)throw Error('Unavailable');const x=await r.json();if(!/^\\d+(?:\\.\\d+)+$/.test(x.softwareVersion)||!Number.isSafeInteger(x.releaseNumber)||(id?x.edition!=='school'||x.schoolId!==id:x.edition!=='master'))throw Error('Invalid manifest');return x;}
+ async function update(){if(busy||!h.isConnected||h.closest('#owner-settings')?.dataset.settingsPane!=='versions')return;busy=true;refreshButton.disabled=true;summary.textContent='Checking live school versions…';try{
+ const master=await read('/release-version.json',null).catch(()=>null);let latest=0,old=0,unknown=0,ahead=0;
+ await Promise.all(rows.map(async r=>{try{const x=await read('https://toss-school-'+r.word.toLowerCase()+'.web.app/release-version.json',r.id);r.ver.textContent='v'+x.softwareVersion;if(!master){r.state.textContent='Master unavailable';r.state.dataset.versionState='unknown';unknown++;return}if(x.releaseNumber===master.releaseNumber&&x.version===master.version){r.state.textContent='✓ Updated';r.state.dataset.versionState='current';latest++}else if(x.releaseNumber<master.releaseNumber){r.state.textContent='↻ Older version';r.state.dataset.versionState='old';old++}else if(x.releaseNumber>master.releaseNumber){r.state.textContent='Newer than master';r.state.dataset.versionState='other';ahead++}else{r.state.textContent='Different build';r.state.dataset.versionState='other';ahead++}}catch{r.ver.textContent='—';r.state.textContent='Unavailable';r.state.dataset.versionState='unknown';unknown++}}));
+ summary.textContent=(master?'Master v'+master.softwareVersion:'Master unavailable')+' · '+latest+' updated · '+old+' older · '+unknown+' unverified'+(ahead?' · '+ahead+' other':'');time.textContent='Live checked · '+new Date().toLocaleTimeString()+' · Auto refresh every 30s';
+ }finally{busy=false;refreshButton.disabled=false}}
+ refreshButton.onclick=update;refresh=update;void update();
+}
+window.AdvanceSchoolVersionRefresh=()=>{mount();void refresh?.()};const root=document.getElementById('root');if(root)new MutationObserver(()=>{if(!queued){queued=true;queueMicrotask(()=>{queued=false;mount()})}}).observe(root,{childList:true,subtree:true});setInterval(()=>{if(host?.isConnected&&host.closest('#owner-settings')?.dataset.settingsPane==='versions'&&!document.hidden)void refresh?.()},30000);mount();
+})();
+"""
+p.write_text(s)
+p=root/'compact.css'
+p.write_text(p.read_text()+r'''
+/* TOSS Owner settings hub, live versions and larger independent slides */
+html body #royal-motion-stage .five-slide{grid-template-columns:57px minmax(0,1fr) minmax(64px,25%);gap:9px;min-height:101px;padding:8px 10px;border-radius:12px}
+html body #royal-motion-stage .five-portrait{width:57px;height:63px;font-size:27px;border-radius:9px}
+html body #royal-motion-stage .five-copy{gap:3px}
+html body #royal-motion-stage .five-copy small{font-size:11px!important}
+html body #royal-motion-stage .five-copy strong{font-size:clamp(15px,4.2vw,22px)!important}
+html body #royal-motion-stage .five-copy b{font-size:13px!important}
+html body #royal-motion-stage .five-copy span{font-size:11px!important}
+html body #royal-motion-stage .five-value{font-size:13px}
+html body #royal-motion-stage .five-lane{padding-bottom:5px}
+.toss-settings-hub .toss-settings-heading{display:flex;align-items:center;gap:10px;border-bottom:1px solid #bf9a62;padding:4px 5px 10px}
+.toss-settings-heading>span{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:linear-gradient(145deg,#00645a,#123a49);color:#ffe4a5;font-size:24px;box-shadow:0 3px #102d36}
+.toss-settings-heading h2{font-size:17px!important;margin:0!important}.toss-settings-heading small{font-size:10px}
+.toss-settings-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0}
+html body #owner-settings .toss-settings-nav button{min-height:45px;padding:4px 3px;font-size:10px;line-height:1.2;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;white-space:normal}
+html body #owner-settings .toss-settings-nav button span{font-size:16px}
+html body #owner-settings .toss-settings-nav button[aria-pressed=true]{background:linear-gradient(145deg,#ffe2a1,#c8944b)!important;color:#171916!important;border-color:#ffeac0!important;box-shadow:0 3px #a36e2d}
+.toss-settings-general{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+html body #owner-settings .toss-settings-tile{display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:6px;row-gap:2px;align-items:center;text-align:start;padding:8px 6px;min-height:60px;white-space:normal;box-shadow:0 3px #82643c}
+.toss-settings-tile>span{grid-row:1/3;font-size:20px;text-align:center}.toss-settings-tile b{font-size:12px;line-height:1.15}.toss-settings-tile small{font-size:9px;line-height:1.1}
+#owner-settings:not([data-settings-pane=general]) .toss-settings-general,#owner-settings:not([data-settings-pane=general])>[data-advance-self-password],#owner-settings:not([data-settings-pane=general])>[data-five-owner-messages],#owner-settings:not([data-settings-pane=versions]) .toss-versions-host,#owner-settings:not([data-settings-pane=permission]) .toss-update-permission,#owner-settings:not([data-settings-pane=schools])>[data-toss-owner-onboarding],#owner-settings [data-school-versions],#owner-settings:not([data-settings-pane=schools]):not([data-settings-pane=system])>[data-developer-release]{display:none!important}
+#owner-settings[data-settings-pane=schools]>[data-developer-release]>:not(.toss-activation-panel),#owner-settings[data-settings-pane=system] .toss-activation-panel{display:none!important}
+#owner-settings[data-settings-pane=schools] [data-toss-owner-onboarding] .panel{padding:5px}
+#owner-settings .toss-versions-table{width:100%;table-layout:fixed;font-size:11px;border-collapse:collapse}
+#owner-settings .toss-versions-table th,#owner-settings .toss-versions-table td{padding:7px 3px;border-bottom:1px solid #b5976955;text-align:start;white-space:normal;overflow-wrap:anywhere}
+#owner-settings .toss-versions-table th:first-child{width:36%}
+#owner-settings .toss-versions-table th:nth-child(2){width:27%}
+#owner-settings [data-version-state=current]{color:#00a778!important;font-weight:800}
+#owner-settings [data-version-state=old]{color:#df8d15!important;font-weight:800}
+#owner-settings [data-version-state=unknown],#owner-settings [data-version-state=other]{color:#a98e70!important}
+.toss-live-summary{border:1px solid #b7a36f;padding:7px;border-radius:8px;font-size:11px;margin:5px 0}
+.toss-profile-form .toss-profile-banner{display:flex;align-items:center;gap:11px;border:1px solid #c4a065;padding:12px;border-radius:12px;background:linear-gradient(125deg,#063b36,#142d46)!important;color:#fff!important;box-shadow:0 3px #a17943}
+.toss-profile-banner>img,.toss-profile-banner>.advance-school-logo,.toss-profile-banner>span{width:64px!important;height:64px!important;object-fit:contain;border-radius:9px;flex-shrink:0}
+.toss-profile-banner strong{color:#ffe7b1!important;font-size:19px;line-height:1.2;display:block}.toss-profile-banner small{color:#f7f4df!important;font-size:12px}
+#dialog .toss-profile-form>label{border:1px solid #b7976255;padding:7px;border-radius:9px}
+#dialog .toss-profile-form input,#dialog .toss-profile-form textarea{margin-top:4px}
+''')
+p=root/'app.js';s=p.read_text()
+s=change(s,"...(owner()?[['system','◈','System & backup']]:[])","...(owner()?[['appearance','◐','Appearance'],['system','◈','System & backup']]:[])")
+# Preserve legacy invitation workflow but collapse it; 17-school activation tabs stay front and center.
+s+="""
+;(()=>{const root=document.getElementById('root');if(!root)return;let queued=false;function fold(){const el=root.querySelector('#owner-settings [data-toss-owner-onboarding]');if(!el||el.dataset.folded)return;el.dataset.folded='1';const details=document.createElement('details');details.className='toss-legacy-invitations';const summary=document.createElement('summary');summary.textContent='Secondary owner invitation drafts';details.append(summary);for(const child of [...el.children])details.append(child);el.append(details)}new MutationObserver(()=>{if(!queued){queued=true;queueMicrotask(()=>{queued=false;fold()})}}).observe(root,{childList:true,subtree:true});fold()})();
+"""
+p.write_text(s)
+p=root/'compact.css'
+p.write_text(p.read_text()+r'''
+#owner-settings:not([data-settings-pane=appearance])~#advance-theme-settings{display:none!important}
+#owner-settings[data-settings-pane=schools]{display:flex;flex-direction:column}
+#owner-settings[data-settings-pane=schools]>[data-developer-release]{order:3}
+#owner-settings[data-settings-pane=schools]>[data-toss-owner-onboarding]{order:4}
+.toss-legacy-invitations summary{font-weight:800;cursor:pointer;font-size:12px}
+.advance-public-card .royal-progress{animation-duration:var(--public-slide-seconds,5s)}
+''')
+# Make progress duration follow displayed slide time.
+p=root/'app.js';s=p.read_text()
+s=change(s,"data-public-duration=\"'+advanceSlideDuration(s.seconds,advancePublicDisplayConfig().interval)+'\">","data-public-duration=\"'+advanceSlideDuration(s.seconds,advancePublicDisplayConfig().interval)+'\" style=\"--public-slide-seconds:'+advanceSlideDuration(s.seconds,advancePublicDisplayConfig().interval)+'s\">")
+p.write_text(s)
+p=root/'compact.css';p.write_text(p.read_text()+'\n#owner-settings:not([data-settings-pane=system])~#owner-permanent-session-delete{display:none!important}\n')
+
+PYTOSSTIMERS
+node --check hosting-public/app.js
+node --check hosting-public/academic.js
+node <<'JSTOSSTIMERS'
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const academic=fs.readFileSync('hosting-public/academic.js','utf8'),app=fs.readFileSync('hosting-public/app.js','utf8');
+const tick=academic.slice(academic.indexOf('function tick(){const node=document.getElementById(\'royal-motion-stage\')',academic.indexOf('let lanes=[]')),academic.indexOf('function table(',academic.indexOf('let lanes=[]')));
+let now=0,writes=[0,0],elements=[0,1].map(i=>({contains:()=>false,set innerHTML(v){writes[i]++}}));
+const ctx={Date:{now:()=>now},document:{getElementById:()=>({querySelector:s=>elements[Number(s.match(/\d+/)[0])]}),activeElement:null},advanceDashboardOverviewAllowed:()=>true,lanes:[{seconds:3,items:[{category:'exam'}]},{seconds:8,items:[{category:'fees'},{category:'fees'}]}],due:[3000,8000],positions:[0,0],laneCard:i=>String(i),timer:1,clearInterval(){}};
+vm.createContext(ctx);vm.runInContext(tick,ctx);now=3000;vm.runInContext('tick()',ctx);assert.deepEqual(writes,[1,0]);now=6000;vm.runInContext('tick()',ctx);assert.deepEqual(writes,[2,0]);now=8000;vm.runInContext('tick()',ctx);assert.deepEqual(writes,[2,1]);assert.equal(ctx.positions[1],1);
+assert.match(academic,/seconds:fiveDuration\(d.get\('seconds'\+i\)\)/);
+const publicCode=app.slice(app.indexOf('const advanceSlideTimes='),app.indexOf('function advancePublicPageSettings()'));
+let timer,photoMoves=0,newsMoves=0,stageWrites=0;now=0;
+const cfg={interval:5,slides:[{active:true,mode:'auto',seconds:3,category:'NEWS',image:'/x'}],photos:[{active:true,image:'/x'}]};
+const pic={getAttribute:()=>'/x',animate:()=>{photoMoves++}},news={isConnected:true,dataset:{publicDuration:8},animate:()=>{newsMoves++}},stage={set innerHTML(v){stageWrites++}};
+const pub={Date:{now:()=>now},auth:false,advancePublicDisplayConfig:()=>cfg,advancePublicImage:v=>v,esc:String,document:{querySelectorAll:()=>[news],getElementById:id=>id.includes('motion')?stage:pic},window:{matchMedia:()=>({matches:false})},setInterval:f=>{timer=f;return 1},clearInterval(){}};
+vm.createContext(pub);vm.runInContext(publicCode+'\nadvancePublicMount()',pub);now=3000;timer();assert.equal(stageWrites,1);now=5000;timer();assert.equal(photoMoves,1);now=8000;timer();assert.equal(newsMoves,1);assert.match(app,/seconds:advanceSlideDuration\(d.get\('seconds'\+i\),next.interval\)/);
+assert.match(app,/17 Schools · Live versions/);assert.match(app,/toss-school-'\+r.word.toLowerCase\(\)\+'\.web.app\/release-version.json/);assert.match(app,/Auto refresh every 30s/);assert.match(app,/Individual update blocking is intentionally not active yet/);assert.match(app,/toss-profile-banner/);console.log('PASS independent private/public timers, singleton motion, timing persistence fields, live 17-school versions and settings tabs');
+
+JSTOSSTIMERS
