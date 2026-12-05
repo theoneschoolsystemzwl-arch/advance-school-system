@@ -98,3 +98,110 @@ html body #root .advance-exam .exam-cumulative>section.exam-overall-tile{padding
 html body #root .advance-exam .exam-cumulative>section.exam-overall-tile .exam-summary-row{font-weight:750;color:#ffe6a4!important;padding-block:7px}
 html[data-language="ur"] body #root .advance-exam .exam-cumulative .exam-summary-row{line-height:1.45}
 }
+
+/* Dashboard components share the active school palette rather than their own fixed colors.
+   The appearance tokens take precedence over the school edition's default tokens.
+   Fallbacks also work for Basic, for numbered schools and for public cards. */
+@media screen {
+html{
+ --dashboard-paper:var(--appearance-paper,var(--paper,#f3f6f4));
+ --dashboard-ink:var(--appearance-ink,var(--ink,#18362f));
+ --dashboard-accent:var(--appearance-accent,var(--deep,#174d43));
+ --dashboard-edge:var(--appearance-edge,var(--gold,#d8b468));
+ --dashboard-line:var(--appearance-line,var(--line,#dbe7df));
+ --dashboard-surface:var(--appearance-surface,color-mix(in srgb,var(--dashboard-paper) 96%,var(--dashboard-ink)));
+ --dashboard-raised:var(--appearance-raised,color-mix(in srgb,var(--dashboard-paper) 86%,var(--dashboard-accent)));
+ --dashboard-muted:var(--appearance-muted,color-mix(in srgb,var(--dashboard-ink) 82%,var(--dashboard-paper)));
+ --dashboard-shadow:inset 0 1px 0 color-mix(in srgb,var(--dashboard-edge) 34%,transparent),0 3px 0 color-mix(in srgb,var(--dashboard-edge) 75%,var(--dashboard-ink)),0 5px 12px color-mix(in srgb,var(--dashboard-accent) 19%,transparent);
+ --dashboard-track:color-mix(in srgb,var(--dashboard-raised) 70%,var(--dashboard-line));
+ --dashboard-good:color-mix(in srgb,var(--dashboard-ink) 76%,#16876c);
+ --dashboard-bad:color-mix(in srgb,var(--dashboard-ink) 76%,#be2545);
+ --dashboard-blue:color-mix(in srgb,var(--dashboard-ink) 76%,#2178d1);
+ --dashboard-pink:color-mix(in srgb,var(--dashboard-ink) 76%,#bd3880);
+ --dashboard-series-b:color-mix(in srgb,var(--dashboard-accent) 45%,#d65192);
+ --dashboard-series-c:color-mix(in srgb,var(--dashboard-ink) 50%,var(--dashboard-line));
+}
+/* Keep the existing dimensions, grid, animation, visibility and data untouched. */
+html body #root#root .royal-dashboard{
+ background:linear-gradient(145deg,var(--dashboard-paper),var(--dashboard-raised))!important;
+ color:var(--dashboard-ink)!important;border:1px solid var(--dashboard-edge)!important;
+ box-shadow:var(--dashboard-shadow)!important;
+}
+html body #root#root .royal-dashboard :is(.royal-gallery,.royal-intro){
+ background:linear-gradient(145deg,var(--dashboard-raised),var(--dashboard-surface))!important;
+ color:var(--dashboard-accent)!important;border:1px solid var(--dashboard-edge)!important;
+ box-shadow:var(--dashboard-shadow)!important;
+}
+html body #root#root .royal-dashboard :is(.royal-gallery-head,.royal-gallery-head span,.royal-intro span):not([data-advance-text-contrast]){
+ color:var(--dashboard-accent)!important;
+}
+html body #root#root .royal-dashboard .royal-panel{
+ background:linear-gradient(150deg,var(--dashboard-surface),var(--dashboard-paper))!important;
+ border:1px solid var(--dashboard-edge)!important;box-shadow:var(--dashboard-shadow)!important;
+ color:var(--dashboard-ink)!important;
+}
+html body #root#root .royal-dashboard .royal-panel h3:not([data-advance-text-contrast]){
+ color:var(--dashboard-accent)!important;background:transparent!important;
+}
+html body #root#root :is(.royal-dashboard .royal-motion,.advance-public-card){
+ background:linear-gradient(125deg,var(--dashboard-raised),var(--dashboard-surface),var(--dashboard-raised))!important;
+ color:var(--dashboard-ink)!important;border-color:var(--dashboard-edge)!important;
+ box-shadow:var(--dashboard-shadow)!important;
+}
+html body #root#root :is(.royal-dashboard .royal-motion,.advance-public-card) .royal-ribbon{
+ background:linear-gradient(140deg,var(--dashboard-raised),var(--dashboard-surface))!important;
+ color:var(--dashboard-accent)!important;border-bottom:1px solid var(--dashboard-edge)!important;
+}
+html body #root#root :is(.royal-dashboard .royal-motion,.advance-public-card) .royal-portrait{
+ background:linear-gradient(145deg,var(--dashboard-surface),var(--dashboard-raised))!important;
+ color:var(--dashboard-accent)!important;border-color:var(--dashboard-edge)!important;
+ box-shadow:0 3px 0 color-mix(in srgb,var(--dashboard-edge) 75%,var(--dashboard-ink))!important;
+}
+html body #root#root :is(.royal-dashboard .royal-motion,.advance-public-card) .royal-text :is(strong,b):not([data-advance-text-contrast]){
+ color:var(--dashboard-ink)!important;text-shadow:none!important;
+}
+html body #root#root :is(.royal-dashboard .royal-motion,.advance-public-card) .royal-text :is(span,small):not([data-advance-text-contrast]){
+ color:var(--dashboard-muted)!important;
+}
+html body #root#root :is(.royal-dashboard .royal-motion,.advance-public-card) .royal-result{
+ background:var(--dashboard-raised)!important;border-color:var(--dashboard-edge)!important;
+ color:var(--dashboard-accent)!important;
+}
+html body #root#root .royal-dashboard .royal-motion[data-tone="red"] .royal-result:not([data-advance-text-contrast]){color:var(--dashboard-bad)!important}
+html body #root#root .royal-dashboard .royal-motion[data-tone="green"] .royal-result:not([data-advance-text-contrast]){color:var(--dashboard-good)!important}
+html body #root#root :is(.royal-dashboard .royal-motion,.advance-public-card) .royal-progress{
+ background:linear-gradient(90deg,var(--dashboard-edge),var(--dashboard-accent))!important;
+}
+/* Numeric panels and chart surfaces use the same palette as the slides. */
+html body #root#root .royal-dashboard :is(.royal-ring,.royal-kpi,.royal-table>div,.royal-event,.five-detail-row):not([data-advance-text-contrast]){
+ color:var(--dashboard-ink)!important;
+}
+html body #root#root .royal-dashboard .royal-ring{
+ background:radial-gradient(circle,var(--dashboard-surface) 51%,transparent 52%),conic-gradient(var(--dashboard-accent) var(--present),var(--dashboard-track) 0)!important;
+ box-shadow:0 3px 0 var(--dashboard-edge),0 5px 9px color-mix(in srgb,var(--dashboard-accent) 16%,transparent)!important;
+}
+html body #root#root .royal-dashboard .royal-ring strong:not([data-advance-text-contrast]){color:var(--dashboard-ink)!important}
+html body #root#root .royal-dashboard :is(.royal-panel small,.royal-ring small,.five-detail-row small):not([data-advance-text-contrast]){color:var(--dashboard-muted)!important}
+html body #root#root .royal-dashboard .royal-kpi :is(strong,small):not([data-advance-text-contrast]){color:inherit!important}
+html body #root#root .royal-dashboard .royal-green:not([data-advance-text-contrast]){color:var(--dashboard-good)!important}
+html body #root#root .royal-dashboard .royal-red:not([data-advance-text-contrast]){color:var(--dashboard-bad)!important}
+html body #root#root .royal-dashboard .royal-blue:not([data-advance-text-contrast]){color:var(--dashboard-blue)!important}
+html body #root#root .royal-dashboard .royal-pink:not([data-advance-text-contrast]){color:var(--dashboard-pink)!important}
+html body #root#root .royal-dashboard :is(.royal-table>div,.royal-event,.five-detail-row){border-color:var(--dashboard-line)!important}
+html body #root#root .royal-dashboard .royal-table>div:first-child>*:not([data-advance-text-contrast]){color:var(--dashboard-accent)!important}
+html body #root#root .royal-dashboard .five-detail-photo{
+ background:var(--dashboard-raised)!important;color:var(--dashboard-accent)!important;
+ border:1px solid var(--dashboard-edge)!important;
+}
+html body #root#root .royal-dashboard .royal-panel .unified-track{background:var(--dashboard-track)!important}
+html body #root#root .royal-dashboard .royal-panel .unified-track i{background:var(--dashboard-accent)!important}
+html body #root#root .royal-dashboard .royal-panel .unified-track.gender i:nth-child(2){background:var(--dashboard-series-b)!important}
+html body #root#root .royal-dashboard .royal-panel .unified-track.gender i:nth-child(3){background:var(--dashboard-series-c)!important}
+html body #dialog#dialog [data-five-settings] .five-config{
+ background:linear-gradient(145deg,var(--dashboard-surface),var(--dashboard-paper))!important;
+ color:var(--dashboard-ink)!important;border-color:var(--dashboard-edge)!important;
+ box-shadow:var(--dashboard-shadow)!important;
+}
+html body #dialog#dialog [data-five-settings] .five-config :is(legend,summary):not([data-advance-text-contrast]){color:var(--dashboard-accent)!important}
+html body #dialog#dialog [data-five-settings] input[type="checkbox"]{accent-color:var(--dashboard-accent)}
+}

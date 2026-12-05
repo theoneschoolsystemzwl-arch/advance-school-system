@@ -33,6 +33,35 @@ const themes=['basic','dark-navy','dark-emerald','dark-ruby','dark-purple','dark
   assert.equal((await colors()).inline,'rgb(17, 17, 17)');
   assert.deepEqual(errors,[]);
   console.log('All 11 themes, nested dark/light, gradients, inline important, live background changes and original readable colors verified.');
+
+  // Both private and public dashboard cards inherit the same active palette in all themes.
+  const dashboardMarkup="<section class=\"royal-dashboard\"><div class=\"royal-gallery\"><div class=\"royal-gallery-head\"><b>LIVE SCHOOL GALLERY</b><span>AUTO PLAY</span></div><div id=\"royal-motion-stage\"><article class=\"royal-motion five-royal-card\" data-tone=\"green\"><div class=\"royal-ribbon\">STUDENTS</div><div class=\"royal-face\"><div class=\"royal-portrait\">S</div><div class=\"royal-text\"><strong>Student count</strong><small>Recorded today</small></div></div><div class=\"royal-result\">SCHOOL RECORD</div><div class=\"royal-progress\"></div></article></div></div><div class=\"royal-intro\">LIVE SCHOOL INTELLIGENCE</div><div class=\"unified-dashboard-grid\"><section class=\"royal-panel five-detail unified-panel\"><h3>Attendance</h3><div class=\"royal-ring\" style=\"--present:75%\"><strong>75%</strong><small>Present</small></div><div class=\"royal-kpi royal-red\"><strong>4</strong><small>Absent</small></div><div class=\"royal-table\"><div><b>Class</b><b>Count</b></div><div><span>Nursery</span><span>10</span></div></div><div class=\"unified-track gender\"><i style=\"width:40%\"></i><i style=\"width:30%\"></i><i style=\"width:10%\"></i></div><div class=\"five-detail-row\"><div class=\"five-detail-photo\">A</div><b>Sample</b><strong>10</strong></div></section></div></section><section class=\"royal-dashboard advance-public-news\"><article class=\"royal-motion advance-public-card\"><div class=\"royal-ribbon\">NEWS</div><div class=\"royal-face\"><div class=\"royal-text\"><strong>School news</strong><small>Public update</small></div></div><div class=\"royal-result\">SCHOOL UPDATE</div></article></section><div id=\"palette\" style=\"border:1px solid var(--dashboard-edge);background-color:var(--dashboard-accent);color:var(--dashboard-ink);box-shadow:var(--dashboard-shadow)\"></div>";
+  await page.setViewportSize({width:390,height:900});
+  await page.setContent('<!DOCTYPE html><html data-language="en"><head><style>'+css+'</style></head><body><div id="root">'+dashboardMarkup+'</div><dialog id="dialog" open><form data-five-settings><fieldset class="five-config"><legend>Slide settings</legend><label><input type="checkbox" checked> Attendance</label></fieldset></form></dialog></body></html>');
+  const dashboardColors=()=>page.evaluate(()=>{
+    const style=q=>getComputedStyle(document.querySelector(q));
+    const palette=style('#palette');
+    const panels=['.royal-dashboard','.royal-gallery','.five-royal-card','.unified-panel','.advance-public-card','.five-config'];
+    return {edge:palette.borderTopColor,accent:palette.backgroundColor,shadow:palette.boxShadow,edges:panels.map(q=>style(q).borderTopColor),shadows:panels.map(q=>style(q).boxShadow),privateBg:style('.five-royal-card').backgroundImage,publicBg:style('.advance-public-card').backgroundImage,panelBg:style('.unified-panel').backgroundImage,fill:style('.unified-track i').backgroundColor,ink:palette.color,privateInk:style('.five-royal-card .royal-text strong').color,publicInk:style('.advance-public-card .royal-text strong').color,ringInk:style('.royal-ring strong').color};
+  });
+  const palettes=new Set();
+  for(const theme of themes){
+    await page.evaluate(t=>{if(t==='basic')delete document.documentElement.dataset.advanceTheme;else document.documentElement.dataset.advanceTheme=t;},theme);
+    const v=await dashboardColors(),label=theme+' '+JSON.stringify(v);
+    assert.ok(v.edges.every(e=>e===v.edge),label);
+    assert.ok(v.shadows.every(e=>e===v.shadow),label);
+    assert.equal(v.privateBg,v.publicBg,label);
+    assert.equal(v.fill,v.accent,label);
+    assert.equal(v.privateInk,v.ink,label);assert.equal(v.publicInk,v.ink,label);assert.equal(v.ringInk,v.ink,label);
+    palettes.add(v.privateBg);
+  }
+  assert.equal(palettes.size,11,'Every selected theme generates its own dashboard palette');
+  // Numbered-school Basic colors are inherited rather than falling back to Master green.
+  await page.evaluate(()=>{const h=document.documentElement;delete h.dataset.advanceTheme;h.dataset.tossSchoolTheme='S17';h.style.setProperty('--paper','#071521');h.style.setProperty('--ink','#f4f4f3');h.style.setProperty('--deep','#f5cb63');h.style.setProperty('--gold','#f3c45d');});
+  const child=await dashboardColors();
+  assert.equal(child.edge,'rgb(243, 196, 93)');assert.equal(child.ink,'rgb(244, 244, 243)');assert.ok(child.edges.every(e=>e===child.edge));assert.equal(child.privateBg,child.publicBg);
+  console.log('Dashboard themes: 11 live palettes, matching public/private cards, charts, settings, borders, shadows, and numbered-school Basic verified.');
+
   // Test the actual staged Class Result renderer and CSS at mobile/desktop widths.
   const academic=fs.readFileSync(path.join(root,'academic.js'),'utf8');
   const start=academic.indexOf('let advanceExamMode='),end=academic.indexOf('function examReportSelect(',start);
