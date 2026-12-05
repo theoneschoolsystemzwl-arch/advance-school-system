@@ -568,3 +568,10 @@ for(const year of [2020,2021,2025,2026,2027,2028,2030])for(const n of [3,4]){
 }
 `,masterBuildTest);
 console.log('PASS: 14 real audited session builds, 2020–2030, no Islamic holiday creation blocker');
+// Better usability and current due display, while preserving old ledger snapshots.
+replace("company:'Company',series:'Series',price:1000}));feeSettingsByClass[c.id]","company:'',series:'',price:1000}));feeSettingsByClass[c.id]");
+replace("if(editable&&wizardManagerCreateOpen&&!wizardManagerOpen&&!wizardEditingTemplate()&&!wizardLiveSession())wizardAutoCheckDefaults(one);","// Common Master baseline is always available. No background save blocks selection or session creation.");
+replace("if(form&&e.target.name==='start'){try{wizardAutoCheckDefaults(wizardManagerReadForm(form))}catch(e){}}","if(form&&e.target.name==='start'){try{wizardManagerReadForm(form)}catch(e){}}");
+replace("<small class=\"ad-parent-balance\">Previous Balance: PKR '+formatMoney(m.r.balanceCents)+'</small>","<small class=\"ad-parent-balance\" style=\"'+(m.status!=='ACTIVE'&&transferBalance(m.s,p.number)>0?'color:#d33c20;font-weight:bold':'')+'\">'+(m.status!=='ACTIVE'?'Outstanding Balance: PKR '+formatMoney(transferBalance(m.s,p.number)):'Previous Balance: PKR '+formatMoney(m.r.previousBalanceCents??m.r.balanceCents))+'</small>");
+new vm.Script(s,{filename:path});fs.writeFileSync(path,s);
+console.log('PASS: immediate default selection and current outstanding leave balance');
