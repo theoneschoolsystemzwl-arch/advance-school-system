@@ -1130,3 +1130,150 @@ except ValueError:pass
 else:raise AssertionError('Invalid policy accepted')
 print('PASS owner policy — pause, resume, invalid input fail closed')
 PYGATE
+
+# Unified private school dashboard: single category registry for lanes, details and settings.
+python3 - <<'PYUNIFIEDDASH'
+from pathlib import Path
+p=Path('hosting-public/academic.js')
+s=p.read_text()
+def change(a,b):
+ global s
+ assert s.count(a)==1,(a[:130],s.count(a))
+ s=s.replace(a,b,1)
+change("upcoming:'Upcoming exams'}","upcoming:'Upcoming exams',classstrength:'Class strength',staffsummary:'Staff overview',termperformance:'Term & class performance',subjects:'Subject performance',grades:'Grade distribution',analysis:'Result analysis',recent:'Recent activity',alerts:'Live alerts',services:'School services'}")
+change("['exam','friday','talent','tests','upcoming']","['exam','friday','talent','tests','upcoming','termperformance','subjects','grades','analysis']")
+change("['teachersummary','teacher','teacherlate','teachertop','staff']","['staffsummary','teachersummary','teacher','teacherlate','teachertop','staff']")
+change("['students','attendance','achievement','late','birthday','activities','visitors']","['students','attendance','classstrength','achievement','late','birthday','activities','visitors','recent','alerts','services']")
+change("const canConfigure=()=>owner()||advanceFullAdmin();","""const canConfigure=()=>owner()||advanceFullAdmin();
+const detailConfig=()=>Array.isArray(S.dashboardLaneConfig?.[0]?.details)?[...new Set(S.dashboardLaneConfig[0].details.filter(k=>Object.hasOwn(laneOptions,k)))]:Object.keys(laneOptions);
+const panelSettings=()=>'<details open class="five-config"><summary>Functions below the five slides</summary><p>Choose which panels are visible. A slide can still open its related hidden panel when clicked.</p>'+Object.entries(laneOptions).map(([k,label])=>'<label class="five-check"><input type="checkbox" name="detail" value="'+k+'" '+(detailConfig().includes(k)?'checked':'')+'> '+E(label)+'</label>').join('')+'</details>';""")
+change("+'</details></fieldset>').join('')+'<button type=\"submit\"","+'</details></fieldset>').join('')+panelSettings()+'<button type=\"submit\"")
+change("seconds:fiveDuration(Number(d.get('mins'+i))*60+Number(d.get('secs'+i)))}));S.birthdayDashboardEnabled=d.has('birthday');if(!save())","seconds:fiveDuration(Number(d.get('mins'+i))*60+Number(d.get('secs'+i))),...(i===0?{details:[...new Set(d.getAll('detail').filter(k=>Object.hasOwn(laneOptions,k)))]}:{})}));S.birthdayDashboardEnabled=d.has('birthday');if(!save())")
+change("document.getElementById('five-detail-'+b.dataset.fiveJump)?.scrollIntoView(","const dest=document.getElementById('five-detail-'+b.dataset.fiveJump);if(!dest)return;dest.hidden=false;dest.scrollIntoView(")
+# Retain the existing live record and ranking pipeline. Add analytics from the same complete result rows.
+change(",'Present '+totalAtt[1]+' · Absent '+totalAtt[2],'','TODAY','green')",",'','','STUDENTS','green')")
+change(",'Outstanding '+money(fee.due),'FEES','green')",",'Outstanding '+money(fee.due),'Collected '+pct(fee.received,fee.total),'green')")
+change("const terms=x?.terms||[],examStats=[];","const terms=x?.terms||[],examStats=[],recent=[];")
+change("if(day>d)continue;if(day===d)","if(day>d)continue;if(a>0)recent.push({day,at:tf.format(time),label:'Fee received',detail:money(a)});if(day===d)")
+# All term analytics, including class and subject breakdown, use validated complete stored marks.
+change(" const grouped={};for(const slide of slides)",r""" const summary={},total=ar=>ar.reduce((n,v)=>n+v,0),avg=rows=>pct(total(rows.map(v=>v.obtained)),total(rows.map(v=>v.total)));
+ const none='<small>No recorded data available.</small>';
+ const rowList=(ar,cols)=>ar.length?table(cols,ar):none;
+ const bars=(rows)=>rows.length?'<div class="unified-bars">'+rows.map(r=>'<div><b>'+E(r[0])+'</b><div class="unified-track"><i style="width:'+Math.max(0,Math.min(100,Number(r[1])||0))+'%"></i></div><strong>'+E(r[2]??(r[1]+'%'))+'</strong></div>').join('')+'</div>':none;
+ const metric=(k,cat,title,name,sub,detail,result,tone='green')=>{addCategory(k,cat,title,name,sub,detail,result,tone);slides.at(-1).summaryOnly=['attendance','staff'].includes(k)};
+ const attendanceRows=(arr)=>{const a=att(arr);return [...a,working&&canAttend?Math.max(0,a[0]-a[1]-a[2]-a[3]):'—',working&&canAttend?pct(a[1],a[0]):'—']};
+ const attendanceCard=(arr)=>{const a=attendanceRows(arr);return '<div class="royal-hero"><div class="royal-ring" style="--present:'+(working&&canAttend&&a[0]?100*a[1]/a[0]:0)+'%"><strong>'+E(a[5])+'</strong><small>Present today</small></div><div class="royal-grid2">'+kpi('Present',a[1])+kpi('Absent',a[2],'royal-red')+kpi('Leave',a[3])+kpi('Unmarked',a[4])+'</div></div>'};
+ if(canStudent){
+  summary.students='<div class="royal-grid3">'+kpi('Total students',people.length)+kpi('Boys',groups[0].length,'royal-blue')+kpi('Girls',groups[1].length,'royal-pink')+'</div>'+(people.length!==groups[0].length+groups[1].length?kpi('Gender not recorded',people.length-groups[0].length-groups[1].length):'');
+  const cs=classes.map(c=>{const ar=people.filter(p=>p.c.id===c.id),b=ar.filter(p=>groups[0].includes(p)).length,g=ar.filter(p=>groups[1].includes(p)).length;return [c.name,b,g,ar.length]});
+  const max=Math.max(1,...cs.map(r=>r[3]));
+  summary.classstrength=cs.length?'<div class="unified-bars">'+cs.map(r=>'<div><b>'+E(r[0])+'</b><div class="unified-track gender"><i style="width:'+100*r[1]/max+'%"></i><i style="width:'+100*r[2]/max+'%"></i><i style="width:'+100*(r[3]-r[1]-r[2])/max+'%"></i></div><strong>'+r[3]+'</strong></div>').join('')+'</div>'+rowList(cs,[ 'Class','Boys','Girls','Total']):none;
+  for(const r of cs)metric('classstrength','CLASS STRENGTH',r[0],r[3]+' students',r[1]+' boys',r[2]+' girls',r[3]+' TOTAL');
+  if(canAttend)summary.attendance=attendanceCard(people)+table(['Group','Total','Present','Absent','Leave','Unmarked','Present %'],[['Boys',...attendanceRows(groups[0])],['Girls',...attendanceRows(groups[1])]])+(!working?'<small>No working school day</small>':'');
+  if(canAttend)metric('attendance','STUDENT ATTENDANCE',working?'Today present '+attendanceRows(people)[1]:'No working school day',attendanceRows(people)[5],'Absent '+attendanceRows(people)[2],'Leave '+attendanceRows(people)[3],'TODAY');
+  if(canParents)summary.parents='<div class="royal-grid3">'+kpi('Active families',Object.values(x?.familyAccounts||{}).filter(valid).length)+kpi('New families today',Object.values(x?.familyAccounts||{}).filter(p=>valid(p)&&p.admissionDate===d).length)+kpi('Students left',Object.values(x?.familyEnrollments||{}).filter(p=>String(p?.status).toLowerCase()==='leave').length)+'</div>';
+  summary.services=kpi('Transport users',people.filter(p=>num(p.r.feeReferences?.transport)>0).length);
+  metric('services','SCHOOL SERVICES','Transport users',people.filter(p=>num(p.r.feeReferences?.transport)>0).length,'Active session','','TRANSPORT');
+ }
+ if(canAttend){
+  const roleAllowed=role=>role==='Teacher'||allowed(role==='Admin'?17:19),roles=['Teacher','Admin','Employee'].filter(roleAllowed),teachers=staff.filter(p=>p.r.role==='Teacher');
+  summary.staffsummary='<div class="royal-grid3">'+roles.map(role=>kpi(role+'s',staff.filter(p=>p.r.role===role).length)).join('')+'</div>';
+  metric('staffsummary','STAFF OVERVIEW','Total staff '+staff.filter(p=>roles.includes(p.r.role)).length,roles.map(role=>role+'s '+staff.filter(p=>p.r.role===role).length).join(' · '),'','','STAFF');
+  summary.teachersummary=attendanceCard(teachers);
+  summary.staff=table(['Role','Total','Present','Absent','Leave','Unmarked','Present %'],roles.filter(r=>r!=='Teacher').map(role=>[role,...attendanceRows(staff.filter(p=>p.r.role===role))]));
+  if(roles.some(r=>r!=='Teacher'))metric('staff','STAFF ATTENDANCE','Other staff',roles.filter(r=>r!=='Teacher').map(role=>role+' '+attendanceRows(staff.filter(p=>p.r.role===role))[5]).join(' · '),'Recorded today','','ATTENDANCE');
+ }
+ if(feeOk){
+  const rate=fee.total>0?100*fee.received/fee.total:null;
+  summary.fees='<div class="royal-grid2">'+kpi('Today collected',money(fee.today))+kpi('This month collected',money(fee.month))+kpi('Outstanding to date',money(fee.due),'royal-red')+kpi('Monthly ledger total',money(fee.total))+'</div><p><b>Monthly ledger collection progress · '+E(rate===null?'—':pct(fee.received,fee.total))+'</b></p>'+bars(rate===null?[]:[['Collected',rate,money(fee.received)]]);
+ }
+ if(canExam&&canStudent&&x){
+  const termData=terms.map((term,i)=>{
+   const rows=[];
+   for(const p of people){
+    const raw=x.yearResults?.[p.id]?.[i],subjects=(p.c.subjects||[]).filter(q=>q.name&&Number(q.marks)>0);
+    if(!Array.isArray(raw)||!subjects.length)continue;
+    const by=new Map(raw.map(q=>[String(q.subject),q])),marks=subjects.map(q=>({q,v:by.get(String(q.id||q.name))}));
+    if(marks.some(({v})=>!v||v.obtained==null||v.obtained===''||!Number.isFinite(Number(v.obtained))||!Number.isFinite(Number(v.maximum))||Number(v.maximum)<=0||Number(v.obtained)<0||Number(v.obtained)>Number(v.maximum)))continue;
+    const obtained=total(marks.map(({v})=>Number(v.obtained))),maximum=total(marks.map(({v})=>Number(v.maximum)));
+    rows.push({p,obtained,total:maximum,percent:100*obtained/maximum,marks});
+   }
+   return {i,name:term.label||term.name||'Term '+(i+1),rows};
+  });
+  const last=termData.filter(t=>t.rows.length).at(-1),label=last?.name||'No completed results',rows=last?.rows||[];
+  summary.termperformance=bars(termData.filter(t=>t.rows.length).map(t=>[t.name,parseFloat(avg(t.rows)),avg(t.rows)]))+rowList(termData.map(t=>[t.name,t.rows.length,avg(t.rows)]),['Term','Complete results','Average'])+rowList(classes.map(c=>[c.name,...termData.map(t=>avg(t.rows.filter(r=>r.p.c.id===c.id)))]),['Class',...termData.map(t=>t.name)]);
+  for(const t of termData)if(t.rows.length)metric('termperformance','TERM PERFORMANCE',t.name,avg(t.rows),t.rows.length+' complete results','','AVERAGE');
+  const subjects=new Map();
+  for(const r of rows)for(const {q,v} of r.marks){const key=String(q.name).trim(),a=subjects.get(key)||{obtained:0,total:0};a.obtained+=Number(v.obtained);a.total+=Number(v.maximum);subjects.set(key,a)}
+  const subjectRows=[...subjects].map(([n,a])=>[n,100*a.obtained/a.total,pct(a.obtained,a.total)]);
+  summary.subjects='<small>'+E(label)+'</small>'+bars(subjectRows);
+  for(const r of subjectRows)metric('subjects','SUBJECT PERFORMANCE',r[0],r[2],label,'','AVERAGE');
+  const gradeRows=['A+','A','B','C','D','E','F'].map(g=>{const n=rows.filter(r=>advanceExamGrade(r.percent)===g).length;return [g,n,pct(n,rows.length)]});
+  summary.grades='<small>'+E(label)+'</small>'+bars(rows.length?gradeRows.map(r=>[r[0],100*r[1]/rows.length,r[1]+' · '+r[2]]):[]);
+  if(rows.length)metric('grades','GRADE DISTRIBUTION',label,gradeRows.filter(r=>r[1]).map(r=>r[0]+': '+r[1]).join(' · '),rows.length+' complete results','','GRADES');
+  const hi=rows.length?Math.max(...rows.map(r=>r.percent)).toFixed(1)+'%':'—',lo=rows.length?Math.min(...rows.map(r=>r.percent)).toFixed(1)+'%':'—',pass=pct(rows.filter(r=>advanceExamGrade(r.percent)!=='F').length,rows.length);
+  summary.analysis='<small>'+E(label)+' · Pass = grade E or above (40%)</small><div class="royal-grid2">'+kpi('Highest',hi)+kpi('Lowest',lo)+kpi('Overall marks average',avg(rows))+kpi('Pass rate',pass)+'</div>';
+  if(rows.length)metric('analysis','RESULT ANALYSIS',label,'Average '+avg(rows),'Highest '+hi+' · Lowest '+lo,'Pass '+pass,'RESULTS');
+ }
+ if(canStudent)for(const p of people)if(p.r.admissionDate&&p.r.admissionDate<=d)recent.push({day:p.r.admissionDate,at:'',label:'New student admission',detail:p.c.name});
+ if(canAttend&&working){
+  if(canStudent&&people.some(p=>['P','A','L'].includes(p.mark)))recent.push({day:d,at:'',label:'Student attendance recorded',detail:attendanceRows(people)[1]+' present'});
+  for(const role of ['Teacher','Admin','Employee'].filter(r=>r==='Teacher'||allowed(r==='Admin'?17:19))){const arr=staff.filter(p=>p.r.role===role);if(arr.some(p=>['P','A','L'].includes(p.mark)))recent.push({day:d,at:'',label:role+' attendance recorded',detail:attendanceRows(arr)[1]+' present'})}
+ }
+ if(canStudent||canAttend||feeOk||canCalendar){
+  recent.sort((a,b)=>(b.day+' '+b.at).localeCompare(a.day+' '+a.at));
+  for(const r of recent.slice(0,10))metric('recent','RECENT ACTIVITY',r.label,r.detail,r.day,r.at,'RECORDED');
+  if(feeOk&&fee.due>0)metric('alerts','LIVE ALERT','Outstanding school fees',money(fee.due),'Ledger balance to date','','FEE DUE','red');
+  if(canAttend&&canStudent&&working&&attendanceRows(people)[4]>0)metric('alerts','LIVE ALERT','Student attendance not marked',attendanceRows(people)[4]+' students',d,'','ATTENDANCE','red');
+  if(canCalendar&&events.length){const next=events.slice().sort((a,b)=>a.start.localeCompare(b.start))[0];metric('alerts','LIVE ALERT',next.name,next.start,'Upcoming school event','','CALENDAR','gold')}
+ }
+ const permitted={session:canCalendar,parents:canParents,admissions:canStudent||canParents,leavers:canStudent||canParents,exam:canExam&&canStudent,friday:canExam&&canStudent||canCalendar,talent:canCalendar,tests:canCalendar,teacher:canAttend,teachersummary:canAttend,teacherlate:canAttend,teachertop:canAttend,staff:canAttend,fees:canFee,paid:canFee,pending:canFee,overdue:canFee,students:canStudent,attendance:canStudent&&canAttend,achievement:canStudent&&canAttend,late:canStudent&&canAttend,birthday:S.birthdayDashboardEnabled!==false&&advanceBirthdayAccess(),activities:canCalendar,visitors:allowed(20),upcoming:canCalendar,classstrength:canStudent,staffsummary:canAttend,termperformance:canExam&&canStudent,subjects:canExam&&canStudent,grades:canExam&&canStudent,analysis:canExam&&canStudent,recent:canStudent||canAttend||canFee,alerts:canStudent||canAttend||canFee||canCalendar,services:canStudent};
+ const grouped={};for(const slide of slides)""")
+change("const k=category(slide);(grouped[k]??=[]).push(slide)","const k=category(slide);if(permitted[k])(grouped[k]??=[]).push(slide)")
+# Create exactly one panel per permitted category; detailed records share the same data and IDs as slides.
+start=s.index(' const detailGroups=Object.keys(laneOptions)')
+end=s.index("\n const families=",start)
+s=s[:start]+r""" const panelMembership=new Set(detailConfig());
+ const detailGroups=Object.keys(laneOptions).filter(k=>permitted[k]).map(k=>{
+  const rows=grouped[k]||[],hasSummary=Object.hasOwn(summary,k);
+  const onlySummary=['students','classstrength','staffsummary','teachersummary','fees','termperformance','subjects','grades','analysis','services'].includes(k);
+  const records=rows.length&&!onlySummary?rows.filter(v=>!v.summaryOnly).map(v=>'<div class="five-detail-row"><div class="five-detail-photo">'+portrait(v.photo,v.name)+'</div><div><b>'+E(v.title)+' · '+E(v.name)+'</b><small>'+E([v.sub,v.detail].filter(Boolean).join(' · '))+'</small></div><strong>'+E(v.result||'')+'</strong></div>').join(''):'';
+  return '<section class="royal-panel five-detail unified-panel" id="five-detail-'+k+'" '+(panelMembership.has(k)?'':'hidden')+'><h3>'+E(laneOptions[k])+'</h3>'+(hasSummary?summary[k]:'')+(records?(hasSummary?'<details><summary>View individual records · '+rows.length+'</summary>'+records+'</details>':records):(!hasSummary?none:''))+'</section>';
+ }).join('');"""+s[end:]
+# Remove old parallel panels, which previously repeated the same categories.
+start=s.index('\n const families=',s.index(' const detailGroups='))
+end=s.index('\n }catch(e){console.warn',start)
+s=s[:start]+r"""
+ return '<section class="royal-dashboard"><div class="royal-gallery"><div class="royal-gallery-head"><b>✦ LIVE SCHOOL GALLERY</b><span>● AUTO PLAY</span></div><div id="royal-motion-stage">'+lanes.map((l,i)=>'<div class="five-lane" data-five-lane="'+i+'">'+laneCard(i)+'</div>').join('')+'</div></div><div class="royal-intro"><b>LIVE SCHOOL INTELLIGENCE</b><span>'+E(x?.name||'No active session')+' · '+E(d)+'</span></div><div class="unified-dashboard-grid">'+detailGroups+'</div></section>';"""+s[end:]
+# Existing teacher authority and public page are untouched.
+p.write_text(s)
+p=Path('hosting-public/compact.css')
+p.write_text(p.read_text()+r'''
+/* Single configurable private dashboard function grid */
+html body .unified-dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:9px;align-items:start}
+html body .unified-panel{min-width:0;overflow:auto;scroll-margin-top:12px}
+html body .unified-panel[hidden]{display:none!important}
+html body .unified-panel .royal-table{overflow:auto}
+html body .unified-panel .royal-table>div{display:flex!important;min-width:max-content;gap:6px}
+html body .unified-panel .royal-table>div>*{flex:1 0 72px;min-width:72px}
+html body .unified-panel .unified-bars{display:grid;gap:7px;margin:8px 0}
+html body .unified-panel .unified-bars>div{display:grid;grid-template-columns:minmax(65px,1fr) minmax(70px,2fr) auto;align-items:center;gap:6px}
+html body .unified-panel .unified-track{height:12px;background:#d0e3dc;display:flex;border-radius:8px;overflow:hidden}
+html body .unified-panel .unified-track i{display:block;background:#16876c;height:100%}
+html body .unified-panel .unified-track.gender i:first-child{background:#1879cb}
+html body .unified-panel .unified-track.gender i:nth-child(2){background:#cd4c91}
+html body .unified-panel .unified-track.gender i:nth-child(3){background:#83929a}
+html body .unified-panel details summary{cursor:pointer;font-weight:700;padding:7px 0}
+''')
+PYUNIFIEDDASH
+node --check hosting-public/academic.js
+
+node <<'JSUNIFIEDDASH'
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const a=fs.readFileSync('hosting-public/academic.js','utf8');const start=a.indexOf('/* TOSS Royal 3D dashboard'),end=a.indexOf('const prevPage=page;',start);
+const x={id:'2026',name:'2026',start:'2026-01-01',end:'2026-12-31',status:'Active',classes:[{id:'c',name:'Play',subjects:[{id:'m',name:'Math',marks:100}]}],familyEnrollments:{ST1:{ad:'ST1',classId:'c',profile:{name:'Student A',gender:'male'},admissionDate:'2026-12-05'}},familyAccounts:{AC1:{status:'Active',admissionDate:'2026-12-05',profile:{father:{name:'Parent A'}},feeLedgerPayments:[]}},terms:[{label:'Term 1'},{label:'Term 2'},{label:'Term 3'}],yearResults:{ST1:[null,null,[{subject:'m',maximum:100,obtained:90}]]},tossAttendance:{teacher:{T1:{'2026-12-05':{status:'P',checkIn:'08:00'}}}}};
+let permitted=true,allowedAll=true,callback,settings='';
+const ctx={window:{},document:{addEventListener(){},getElementById(){return null}},S:{employeeDirectory:{records:{T1:{role:'Teacher',name:'Teacher A'}}}},A:{sessions:[x,{name:'2027',status:'Upcoming',start:'2027-01-01'}]},advanceDashboardOverviewAllowed:()=>permitted,owner:()=>true,advanceFullAdmin:()=>false,esc:v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),active:()=>x,taToday:()=> '2026-12-05',taAuto:()=>false,allowed:()=>allowedAll,registry:{students:{},parents:{}},taStatus:()=> 'P',advanceExamGrade:()=> 'A',ledgerMoney:v=>v,advanceLedgerPreview:()=>({months:[]}),advanceBirthdayAccess:()=>false,advanceCalendarEvents:()=>[],taTiming:()=>({schoolOpen:'07:45'}),taMinutes:v=>/^\d\d:\d\d$/.test(v||'')?Number(v.slice(0,2))*60+Number(v.slice(3)):null,setInterval:fn=>{callback=fn;return 1},clearInterval(){},console,showDialog:(t,h)=>settings=h};
+vm.createContext(ctx);vm.runInContext(a.slice(start,end),ctx);
+let html=ctx.window.AdvanceRoyalDashboard();assert.match(html,/five-detail-classstrength/);assert.match(html,/five-detail-subjects/);assert.match(html,/90%/);assert.match(html,/90\.0%/);const ids=[...html.matchAll(/id="five-detail-([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);ctx.window.AdvanceFiveSettings();assert.match(settings,/name="detail" value="classstrength" checked/);ctx.S.dashboardLaneConfig=[{style:'zoom',categories:['classstrength'],details:['fees']}];let hidden=ctx.window.AdvanceRoyalDashboard();assert.match(hidden,/id="five-detail-classstrength" hidden/);assert.match(hidden,/id="five-detail-fees" >/);assert.match(hidden,/data-five-jump="classstrength"/);ctx.S.dashboardLaneConfig=undefined;html=ctx.window.AdvanceRoyalDashboard();assert.equal((html.match(/data-five-lane=/g)||[]).length,5);assert.match(html,/THIRD TERM/);assert.match(html,/26 DAYS LEFT/);assert.match(html,/2027 starts 2027-01-01/);assert.match(html,/Teacher A/);assert.match(html,/Parent A/);assert.match(html,/five-detail-exam/);assert.match(html,/five-detail-teachertop/);ctx.window.AdvanceFiveSettings();assert.equal((settings.match(/<fieldset/g)||[]).length,5);assert.match(settings,/FLIP/);ctx.S.dashboardLaneConfig=[{style:'zoom',categories:['exam']}];html=ctx.window.AdvanceRoyalDashboard();assert.match(html,/five-zoom/);allowedAll=false;html=ctx.window.AdvanceRoyalDashboard();assert.doesNotMatch(html,/Parent A|Student A|Teacher A/);permitted=false;assert.equal(ctx.window.AdvanceRoyalDashboard(),'');callback();console.log('PASS five lanes, real records, term, upcoming session, click destinations, settings, permissions');
+JSUNIFIEDDASH
