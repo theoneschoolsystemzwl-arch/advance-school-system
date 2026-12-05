@@ -117,16 +117,19 @@ s=s.replace(a,a+"advancePublicMount();",1)
 p.write_text(s)
 patch('bootstrap.js','function advanceCachedBranding(){',r'''async function advanceReadPublicPage(){
  try{
- const url='https://firestore.googleapis.com/v1/projects/'+config.projectId+'/databases/(default)/documents/advancePublicSchool/page?key='+encodeURIComponent(config.apiKey);
- const r=await fetch(url,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(3000)});
- if(!r.ok)return r.status===404?null:false;
+ const base='https://firestore.googleapis.com/v1/projects/'+config.projectId+'/databases/(default)/documents/advancePublicSchool/';
  const decode=v=>v?.stringValue??v?.booleanValue??(v?.integerValue!==undefined?Number(v.integerValue):v?.arrayValue?(v.arrayValue.values||[]).map(decode):v?.mapValue?Object.fromEntries(Object.entries(v.mapValue.fields||{}).map(([k,x])=>[k,decode(x)])):null);
- return Object.fromEntries(Object.entries((await r.json()).fields||{}).map(([k,v])=>[k,decode(v)]));
+ const read=async name=>{const r=await fetch(base+name+'?key='+encodeURIComponent(config.apiKey),{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(3000)});if(!r.ok)return r.status===404?null:false;return Object.fromEntries(Object.entries((await r.json()).fields||{}).map(([k,v])=>[k,decode(v)]));};
+ const [header,first,second]=await Promise.all(['page','page-slides-1','page-slides-2'].map(read));
+ if(header===null)return null;
+ if(!header||!first||!second||first.slides?.length!==5||second.slides?.length!==5)return false;
+ return {...header,slides:[...first.slides,...second.slides]};
  }catch{return false;}
 }
 window.AdvancePublishPublicPage=async page=>{
  if(mode!=='owner'||!cloud||cloud.authentication.currentUser?.uid!==OWNER_UID)throw Error('Verified Owner required');
- await cloud.db.setDoc(cloud.db.doc(database(cloud),'advancePublicSchool','page'),page);
+ const db=database(cloud),ref=name=>cloud.db.doc(db,'advancePublicSchool',name),{slides,...header}=page,batch=cloud.db.writeBatch(db);
+ batch.set(ref('page'),header);batch.set(ref('page-slides-1'),{slides:slides.slice(0,5)});batch.set(ref('page-slides-2'),{slides:slides.slice(5,10)});await batch.commit();
 };
 function advanceCachedBranding(){''')
 patch('bootstrap.js','const publicRead=advanceReadPublicSchool();','const publicRead=advanceReadPublicSchool(),publicPageRead=advanceReadPublicPage();')

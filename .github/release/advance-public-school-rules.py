@@ -36,30 +36,41 @@ PAGE_BLOCK="""    // BEGIN TOSS PUBLIC PAGE SLIDES
         return p.keys().hasOnly(['active','image']) && p.active is bool &&
           validImage(p.image) && (p.active || p.image == '');
       }
+      function validPage(d) {
+        return d.keys().hasOnly(['title','subtitle','gallery','interval','jobs','admission','photos']) &&
+          bounded(d.title,150) && bounded(d.subtitle,300) && bounded(d.jobs,500) && bounded(d.admission,500) &&
+          d.gallery is bool && d.interval in [3,5,8,10,15] &&
+          d.photos is list && d.photos.size() == 3 &&
+          validPhoto(d.photos[0]) && validPhoto(d.photos[1]) && validPhoto(d.photos[2]);
+      }
+      allow get: if true;
+      allow list, delete: if false;
+      allow create, update: if owner() && validPage(request.resource.data);
+    }
+    match /advancePublicSchool/{slot} {
+      function validSlideSlot() { return slot in ['page-slides-1','page-slides-2']; }
+      function validImage(v) {
+        return v is string && v.size() <= 60000 && (v == '' ||
+          v.matches('/school-gallery/(main-trio|banner-(0[1-9]|10))[.]jpg') ||
+          v.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+'));
+      }
       function validSlide(s) {
         return s.keys().hasOnly(['active','mode','category','title','text','image']) &&
           s.active is bool && s.mode in ['auto','static'] &&
           s.category is string && s.category.size() <= 100 &&
           s.title is string && s.title.size() <= 120 &&
           s.text is string && s.text.size() <= 500 &&
-          s.image is string && s.image.size() <= 60000 &&
+          validImage(s.image) &&
           (s.active || (s.category == '' && s.title == '' && s.text == '' && s.image == ''));
       }
-      function validPage(d) {
-        return d.keys().hasOnly(['title','subtitle','gallery','interval','jobs','admission','photos','slides']) &&
-          bounded(d.title,150) && bounded(d.subtitle,300) && bounded(d.jobs,500) && bounded(d.admission,500) &&
-          d.gallery is bool && d.interval in [3,5,8,10,15] &&
-          d.photos is list && d.photos.size() == 3 &&
-          validPhoto(d.photos[0]) && validPhoto(d.photos[1]) && validPhoto(d.photos[2]) &&
-          d.slides is list && d.slides.size() == 10 &&
+      function validSlides(d) {
+        return d.keys().hasOnly(['slides']) && d.slides is list && d.slides.size() == 5 &&
           validSlide(d.slides[0]) && validSlide(d.slides[1]) && validSlide(d.slides[2]) &&
-          validSlide(d.slides[3]) && validSlide(d.slides[4]) && validSlide(d.slides[5]) &&
-          validSlide(d.slides[6]) && validSlide(d.slides[7]) && validSlide(d.slides[8]) &&
-          validSlide(d.slides[9]);
+          validSlide(d.slides[3]) && validSlide(d.slides[4]);
       }
-      allow get: if true;
+      allow get: if validSlideSlot();
+      allow create, update: if validSlideSlot() && owner() && validSlides(request.resource.data);
       allow list, delete: if false;
-      allow create, update: if owner() && validPage(request.resource.data);
     }
     // END TOSS PUBLIC PAGE SLIDES
 """
