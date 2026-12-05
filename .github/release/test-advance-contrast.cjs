@@ -124,7 +124,7 @@ const themeFamilies=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(here
   vm.runInContext(academic.slice(start,academic.indexOf('function advanceExamLive(',start)),nav);
   const navState=()=>nav.window.AdvanceExamPage();
   const navPick=(kind,value)=>nav.advanceExamPick(kind,value,navFixture);
-  assert.ok(!navState().includes('exam-term-grid'));assert.equal((navState().match(/advance-compact-subtab/g)||[]).length,4);
+  assert.ok(!navState().includes('exam-term-grid'));assert.equal((navState().match(/advance-compact-subtab/g)||[]).length,5);assert.match(navState(),/Friday Test Class Result/);
   assert.ok(navPick('mode','class-result'));assert.ok(!navState().includes('exam-class-grid'));
   assert.ok(navPick('term','0'));assert.ok(!navState().includes('data-class-result-row'));
   assert.ok(navPick('class','nursery'));assert.ok(navState().includes('data-class-result-row'));
@@ -138,5 +138,22 @@ const themeFamilies=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(here
    }
   }
   console.log('Exam navigation: mode, term, class gating and three distinct tab sizes verified on all viewport/theme combinations.');
+
+  // The new Friday-specific class result must use the same production navigation and compact table.
+  navFixture.events=['2026-01-02','2026-01-09','2026-01-16'].map(start=>({name:'Friday Test',start}));
+  assert.ok(navPick('mode','friday-class-result'));assert.ok(!navState().includes('exam-class-grid'));
+  assert.ok(navPick('term','0'));assert.ok(!navState().includes('data-afr-class-result-row'));
+  assert.ok(navPick('class','nursery'));assert.ok(navState().includes('data-afr-class-result-row'));assert.doesNotMatch(navState(),/data-afr-mark/);
+  for(const width of [320,400,768]){
+   await page.setViewportSize({width,height:900});
+   await page.setContent('<!DOCTYPE html><html data-language="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style></head><body><div id="root">'+navState()+'</div></body></html>');
+   for(const theme of themes){
+    await page.evaluate(({id,family})=>{const d=document.documentElement.dataset;if(id==='basic'){delete d.advanceTheme;delete d.advanceFamily;}else{d.advanceTheme=id;d.advanceFamily=family;}},{id:theme,family:themeFamilies[theme]});
+    const info=await page.evaluate(()=>{const nav=document.querySelector('.advance-exam-modes'),frame=document.querySelector('.exam-class-result-frame');return {tabs:nav.children.length,navWidth:nav.clientWidth,navScroll:nav.scrollWidth,frame:frame.clientWidth,scroll:frame.scrollWidth,cells:frame.querySelector('tbody tr').children.length};});
+    assert.equal(info.tabs,5);assert.equal(info.cells,9);assert.ok(info.navScroll<=info.navWidth+1,JSON.stringify({theme,width,info}));assert.ok(info.scroll<=info.frame+1,JSON.stringify({theme,width,info}));
+   }
+  }
+  console.log('Friday Test Class Result: fifth navigation tab, selected term, and compact table verified on all viewport/theme combinations.');
+
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
