@@ -33,21 +33,20 @@ PAGE_BLOCK="""    // BEGIN TOSS PUBLIC PAGE SLIDES
           v.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+'));
       }
       function validPhoto(p) {
-        return p is map && p.keys().hasAll(['active','image']) &&
-          p.keys().hasOnly(['active','image']) && p.active is bool &&
+        return p.keys().hasOnly(['active','image']) && p.active is bool &&
           validImage(p.image) && (p.active || p.image == '');
       }
       function validSlide(s) {
-        return s is map && s.keys().hasAll(['active','mode','category','title','text','image']) &&
-          s.keys().hasOnly(['active','mode','category','title','text','image']) &&
+        return s.keys().hasOnly(['active','mode','category','title','text','image']) &&
           s.active is bool && s.mode in ['auto','static'] &&
-          bounded(s.category,100) && bounded(s.title,120) && bounded(s.text,500) &&
-          validImage(s.image) &&
+          s.category is string && s.category.size() <= 100 &&
+          s.title is string && s.title.size() <= 120 &&
+          s.text is string && s.text.size() <= 500 &&
+          s.image is string && s.image.size() <= 60000 &&
           (s.active || (s.category == '' && s.title == '' && s.text == '' && s.image == ''));
       }
       function validPage(d) {
-        return d.keys().hasAll(['title','subtitle','gallery','interval','jobs','admission','photos','slides']) &&
-          d.keys().hasOnly(['title','subtitle','gallery','interval','jobs','admission','photos','slides']) &&
+        return d.keys().hasOnly(['title','subtitle','gallery','interval','jobs','admission','photos','slides']) &&
           bounded(d.title,150) && bounded(d.subtitle,300) && bounded(d.jobs,500) && bounded(d.admission,500) &&
           d.gallery is bool && d.interval in [3,5,8,10,15] &&
           d.photos is list && d.photos.size() == 3 &&
