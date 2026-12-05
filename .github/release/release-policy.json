@@ -1,6 +1,6 @@
 {
  "kind": "bugfix",
- "title": "Slide Size first in every dashboard and public slide settings",
- "notesUr": "تمام اندرونی اور پبلک سلائیڈوں کی سیٹنگ میں سب سے پہلے Slide Size (Height)؛ سابقہ سائز، تھیم اور ہر سکول کی علیحدہ سیٹنگ برقرار۔",
+ "title": "Allow compact slide sizes starting at 80 pixels",
+ "notesUr": "اندرونی اور پبلک سلائیڈوں کی اونچائی اب 80 سے 600 پکسل یا Auto؛ پہلے سے محفوظ سیٹنگ اور تھیم برقرار۔",
  "requiredFeatures": []
 }

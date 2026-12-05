@@ -91,6 +91,12 @@ PAGE_BLOCK=PAGE_BLOCK.replace("'seconds','summary']", "'seconds','summary','moti
 # Public slide height is an optional bounded presentation-only field.
 PRE_HEIGHT_PAGE_BLOCK=PAGE_BLOCK
 PAGE_BLOCK=PAGE_BLOCK.replace("'summary','motion']", "'summary','motion','height']").replace("(!('motion' in s) ||", "(!('height' in s) || (s.height is int && s.height >= 140 && s.height <= 600)) && (!('motion' in s) ||")
+# Accept the exact previous 140px rules for a safe, narrow migration.
+PRE_80_HEIGHT_PAGE_BLOCK=PAGE_BLOCK
+PAGE_BLOCK=PAGE_BLOCK.replace('s.height >= 140','s.height >= 80')
+def height_140_baseline(source):
+    assert source.count(PAGE_BLOCK)==1
+    return source.replace(PAGE_BLOCK,PRE_80_HEIGHT_PAGE_BLOCK,1)
 def height_baseline(source):
     assert source.count(PAGE_BLOCK)==1
     return source.replace(PAGE_BLOCK,PRE_HEIGHT_PAGE_BLOCK,1)

@@ -6,9 +6,9 @@ def rep(s,a,b):
     assert s.count(a)==1,(a[:180],s.count(a))
     return s.replace(a,b,1)
 # Both contexts are intentionally independent and use their existing school-local save paths.
-helper="""const HEIGHT=v=>{const n=Number(v);return Number.isInteger(n)&&n>=140&&n<=600?n:0};
-const HEIGHTInput=(i,v)=>'<label>Slide Size (Height in px) · blank = Auto<input type="number" name="height'+i+'" min="140" max="600" step="1" placeholder="Auto" value="'+(HEIGHT(v)||'')+'"></label>';
-const HEIGHTAttr=v=>HEIGHT(v)?' data-custom-slide-height="true"':'', HEIGHTStyle=v=>HEIGHT(v)?';--slide-height:'+HEIGHT(v)+'px':'';
+helper="""const HEIGHT=v=>{const n=Number(v);return Number.isInteger(n)&&n>=80&&n<=600?n:0};
+const HEIGHTInput=(i,v)=>'<label>Slide Size (Height in px) · blank = Auto<input type="number" name="height'+i+'" min="80" max="600" step="1" placeholder="Auto" value="'+(HEIGHT(v)||'')+'"></label>';
+const HEIGHTAttr=v=>HEIGHT(v)?' data-custom-slide-height="true"'+(HEIGHT(v)<140?' data-compact-slide-height="true"':''):'', HEIGHTStyle=v=>HEIGHT(v)?';--slide-height:'+HEIGHT(v)+'px':'';
 """
 p=root/'academic.js';s=p.read_text()
 s=rep(s,'const laneConfig=()=>',helper.replace('HEIGHT','fiveHeight')+'const laneConfig=()=>')
@@ -46,5 +46,13 @@ html body #root#root :is(.five-royal-card,.advance-public-card)[data-custom-slid
 }
 html body #root#root :is(.five-royal-card,.advance-public-card)[data-custom-slide-height] .royal-ribbon,
 html body #root#root :is(.five-royal-card,.advance-public-card)[data-custom-slide-height] .royal-result{overflow-wrap:anywhere}
+/* A compact 80–139 px card retains its caption, body, result and progress bar. */
+html body #root#root#root :is(.five-royal-card,.advance-public-card)[data-compact-slide-height] :is(.royal-ribbon,.royal-result){
+ font-size:9px!important;line-height:1.1!important;padding:2px 5px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+html body #root#root#root :is(.five-royal-card,.advance-public-card)[data-compact-slide-height] .royal-face{padding:2px 5px!important;gap:6px!important}
+html body #root#root#root :is(.five-royal-card,.advance-public-card)[data-compact-slide-height] .royal-portrait{width:34px!important;flex-basis:34px!important;font-size:20px!important;border-width:1px!important}
+html body #root#root#root :is(.five-royal-card,.advance-public-card)[data-compact-slide-height] .royal-text{gap:1px!important;line-height:1.1!important}
+html body #root#root#root :is(.five-royal-card,.advance-public-card)[data-compact-slide-height] .royal-text :is(span,strong,b,small){font-size:11px!important;line-height:1.1!important}
 }
 ''')
