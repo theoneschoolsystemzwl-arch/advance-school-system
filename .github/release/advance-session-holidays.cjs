@@ -575,3 +575,85 @@ replace("if(form&&e.target.name==='start'){try{wizardAutoCheckDefaults(wizardMan
 replace("<small class=\"ad-parent-balance\">Previous Balance: PKR '+formatMoney(m.r.balanceCents)+'</small>","<small class=\"ad-parent-balance\" style=\"'+(m.status!=='ACTIVE'&&transferBalance(m.s,p.number)>0?'color:#d33c20;font-weight:bold':'')+'\">'+(m.status!=='ACTIVE'?'Outstanding Balance: PKR '+formatMoney(transferBalance(m.s,p.number)):'Previous Balance: PKR '+formatMoney(m.r.previousBalanceCents??m.r.balanceCents))+'</small>");
 new vm.Script(s,{filename:path});fs.writeFileSync(path,s);
 console.log('PASS: immediate default selection and current outstanding leave balance');
+
+// Automatically reconcile older historical sessions from permanent admission records.
+fn('transferHistorical',String.raw`function transferHistorical(s,sessions){
+ if(!s||!validISO(s.end)||s.end>=today())return {session:s,added:0};
+ const newer=sessions.filter(q=>q.start>s.end).sort((a,b)=>a.start.localeCompare(b.start));
+ if(!newer.length)return {session:s,added:0};
+ // Never use a generated historical copy as the original source of class or fees.
+ const source=(key,id)=>newer.find(q=>q[key]?.[id]&&!q[key][id].historicalBackfill);
+ let t=s,added=0;
+ const edit=()=>{if(t===s)t={...s,familyAccounts:{...s.familyAccounts},familyEnrollments:{...s.familyEnrollments},rollSequences:{...s.rollSequences}};return t};
+ const status=d=>d>=s.start?'New Admission':'Promoted';
+ for(const p of Object.values(registry.parents)){
+  const d=p.admissionDate;
+  if(!validISO(d)||d>s.end||s.familyAccounts?.[p.number]||s.transferLeaves?.parents?.[p.number])continue;
+  const src=source('familyAccounts',p.number);if(!src)continue;
+  const original=src.familyAccounts[p.number];
+  if(original.status==='Leave'&&validISO(original.leavingDate)&&original.leavingDate<s.start)continue;
+  edit().familyAccounts[p.number]={number:p.number,profile:clone({...p,admissionDate:d}),admissionDate:d,status:'Active',promotionStatus:status(d),previousBalanceCents:0,balanceCents:0,historicalBackfill:true};added++;
+ }
+ for(const p of Object.values(registry.students)){
+  const d=p.admissionDate;
+  if(t.familyEnrollments?.[p.ad]||!t.familyAccounts?.[p.account]||!validISO(d)||d>s.end||s.transferLeaves?.students?.[p.ad]||s.transferLeaves?.parents?.[p.account])continue;
+  if(t.familyAccounts[p.account].status==='Leave'&&validISO(t.familyAccounts[p.account].leavingDate)&&t.familyAccounts[p.account].leavingDate<s.start)continue;
+  const src=source('familyEnrollments',p.ad);if(!src)continue;
+  const e=src.familyEnrollments[p.ad];
+  if(e.status==='Leave'&&validISO(e.leavingDate)&&e.leavingDate<s.start)continue;
+  const old=src.classes.find(c=>c.id===e.classId),list=(t.classes||[]).filter(c=>c.active!==false),name=wizardMasterName(old?.name||''),index=list.findIndex(c=>wizardMasterName(c.name)===name);
+  const gap=Math.max(0,Number(src.start.slice(0,4))-Number(t.start.slice(0,4))),c=list[Math.max(0,index<0?0:index-gap)];
+  const classId=c?.id||'';
+  edit();t.familyEnrollments[p.ad]={ad:p.ad,account:p.account,profile:clone({...p,admissionDate:d}),classId,sectionId:'',roll:classId?nextRoll(t,classId):0,admissionDate:d,status:'Active',promotionStatus:status(d),feeReferences:clone(e.feeReferences||{}),historicalBackfill:true};added++;
+ }
+ return {session:t,added};
+}`);
+replace("if(linked.status==='Historical'&&wizardManagerBusy)Object.assign(linked,transferHistorical(linked,sessions).session);","if(linked.status==='Historical')Object.assign(linked,transferHistorical(linked,sessions).session);");
+replace("const sync=()=>{const x=active();","const sync=()=>{const historicalPrevious=A.sessions;reconcileHistoricalAdmissions();const x=active();");
+replace("S.holidays=x?clone(x.holidays):[];return save()};","S.holidays=x?clone(x.holidays):[];const ok=save();if(!ok)A.sessions=historicalPrevious;return ok};");
+replace("async function transferSaveSessions(next,journal){",String.raw`function historicalSessionEligible(s,sessions){
+ if(s.end>=today()||!sessions.some(q=>q.start>s.end&&!['Historical','Upcoming'].includes(q.status)))return false;
+ // Earlier releases sometimes labelled newly created empty past sessions Closed.
+ if(s.status==='Historical')return true;
+ return s.status==='Closed'&&!Object.values(s.familyAccounts||{}).some(r=>!r.historicalBackfill)&&!Object.values(s.familyEnrollments||{}).some(r=>!r.historicalBackfill)&&!Object.keys(s.transferLeaves?.parents||{}).length&&!Object.keys(s.transferLeaves?.students||{}).length;
+}
+function reconcileHistoricalAdmissions(){
+ if(WORKSPACE!=='owner'||!BOOT.cloud||!editor(6))return 0;
+ const old=A.sessions;let added=0;
+ const next=old.map(s=>{if(!historicalSessionEligible(s,old))return s;const r=transferHistorical(s,old);added+=r.added;return r.added?{...r.session,status:'Historical'}:s});
+ if(added)A.sessions=next;return added;
+}
+async function transferSaveSessions(next,journal){`);
+replace("if(s.end>=today())return s;const result=transferHistorical(s,old);","if(!historicalSessionEligible(s,old))return s;const result=transferHistorical(s,old);");
+replace("if(!later('familyAccounts',a))registry.parents[a]={...master,...parent};","if(!later('familyAccounts',a))registry.parents[a]={...master,...parent};else if(!m.historicalBackfill)registry.parents[a]={...master,admissionDate:z.admissionDate};");
+replace("if(!later('familyEnrollments',id))registry.students[id]={...r,...profile};","if(!later('familyEnrollments',id))registry.students[id]={...r,...profile};else if(!e?.historicalBackfill)registry.students[id]={...r,admissionDate:child.p.admissionDate};");
+replace("if(!later('familyEnrollments',id))nextR={...oldR,...profile};","if(!later('familyEnrollments',id))nextR={...oldR,...profile};else if(!oldE.historicalBackfill)nextR={...oldR,admissionDate:date};");
+replace("const writable=(n,x=current())=>editor(n)&&!wizardSessionReadOnly(x);","const writable=(n,x=current())=>editor(n)&&(!wizardSessionReadOnly(x)||(owner()&&x?.status==='Historical'&&[6,26].includes(n)));");
+replace("function taCanEdit(x){return advanceDashboardAccess()&&editor(21)&&WORKSPACE==='owner'&&x.status==='Active'}","function taCanEdit(x){return advanceDashboardAccess()&&editor(21)&&WORKSPACE==='owner'&&(x.status==='Active'||(owner()&&x.status==='Historical'))}");
+replace("['Admission Date',m.r.admissionDate||p.admissionDate],['Session',m.s.name]","['Admission Date',m.r.admissionDate||p.admissionDate],['Promotion Status',m.r.promotionStatus||(m.r.admissionDate>=m.s.start?'New Admission':'Promoted')],['Session',m.s.name]");
+replace("esc(m.status)+'</small><small class=\"ad-parent-balance\"","esc(m.status)+(m.status==='ACTIVE'?' · '+esc(m.r.promotionStatus||(m.r.admissionDate>=m.s.start?'New Admission':'Promoted')):'')+'</small><small class=\"ad-parent-balance\"");
+replace("Create '+one.name+' using '+wizardManagerLabel(wizardManagerChoice)+'? No student or fee records will transfer.","Create '+one.name+' using '+wizardManagerLabel(wizardManagerChoice)+'? '+(one.end<today()?'Historical profiles and agreed fees will appear by admission date. No transactions, results or attendance are copied.':'No student or fee records will transfer.')+'");
+replace("Backfill missing parents and students from original admission dates, using later class history as an estimate. Existing records, financial transactions and exam results are not replaced.","Historical parent and student profiles and agreed fees appear automatically by admission date. Earlier class estimates can be corrected. No payments, attendance or results are copied.");
+replace("render();\n})();","// Repair existing past sessions on authenticated startup without touching future sessions.\nif(WORKSPACE==='owner'&&BOOT.cloud&&editor(6)){const prior=A.sessions;try{if(reconcileHistoricalAdmissions()){if(!save())A.sessions=prior;else BOOT.flush().catch(e=>toast('Historical records saved locally; retry cloud save: '+e.message))}}catch(e){A.sessions=prior;console.warn('Historical admission reconciliation:',e)}}\nrender();\n})();");
+new vm.Script(s,{filename:path});fs.writeFileSync(path,s);
+// Exercise the exact staged reconciliation on existing and newly created historical sessions.
+const historyVM=vm.createContext({assert,console});
+const historyExtract=name=>{const m=s.match(new RegExp('^function '+name+'\\([^\\n]*\\)\\{[\\s\\S]*?^\\}','m'));assert.ok(m,name);return m[0]};
+vm.runInContext(`
+const clone=o=>JSON.parse(JSON.stringify(o)),validISO=d=>typeof d==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(d),today=()=> '2026-12-06',wizardMasterName=s=>String(s).toLowerCase();
+const WORKSPACE='owner',BOOT={cloud:true},editor=()=>true;
+const registry={parents:{AC1:{number:'AC1',admissionDate:'2025-01-01',father:{name:'Father',photo:'photo'}},AC2:{number:'AC2',admissionDate:'2026-01-01'}},students:{ST1:{ad:'ST1',account:'AC1',admissionDate:'2025-02-01',name:'Child'},ST2:{ad:'ST2',account:'AC1',admissionDate:'2026-01-01'},ST3:{ad:'ST3',account:'AC2',admissionDate:'2026-01-01'}}};
+const classes=[{id:'p',name:'Play'},{id:'n',name:'Nursery'}];
+const session=(y,status)=>({id:String(y),start:y+'-01-01',end:y+'-12-31',status,classes,familyAccounts:{},familyEnrollments:{},rollSequences:{},yearResults:{},attendance:{},openingLedger:[]});
+const h=session(2025,'Historical'),past=session(2024,'Historical'),future=session(2027,'Upcoming'),active=session(2026,'Active');
+active.familyAccounts={AC1:{number:'AC1',admissionDate:'2025-01-01',status:'Active',feeLedgerMonths:{'2026-01':{paid:200}},balanceCents:20000},AC2:{number:'AC2',admissionDate:'2026-01-01',status:'Active'}};
+for(const id of ['ST1','ST2','ST3'])active.familyEnrollments[id]={...registry.students[id],classId:'n',roll:1,status:'Active',feeReferences:{monthlyFee:150000}};
+active.yearResults={ST1:{score:100}};active.attendance={ST1:{present:3}};
+const A={sessions:[past,h,active,future]};const old=JSON.stringify(active);
+`+s.match(/^function nextRoll[^\n]+/m)[0]+'\n'+['transferHistorical','historicalSessionEligible','reconcileHistoricalAdmissions'].map(historyExtract).join('\n')+`
+assert.equal(reconcileHistoricalAdmissions(),2);
+let back=A.sessions[1];assert.equal(back.familyAccounts.AC1.profile.father.photo,'photo');assert.equal(back.familyAccounts.AC1.promotionStatus,'New Admission');assert.equal(back.familyEnrollments.ST1.feeReferences.monthlyFee,150000);assert.equal(back.familyEnrollments.ST1.promotionStatus,'New Admission');assert.equal(back.familyEnrollments.ST2,undefined);assert.equal(back.familyAccounts.AC2,undefined);assert.equal(back.familyAccounts.AC1.feeLedgerMonths,undefined);assert.equal(back.familyAccounts.AC1.balanceCents,0);assert.deepEqual(back.yearResults,{});assert.deepEqual(back.attendance,{});assert.equal(JSON.stringify(active),old);assert.equal(A.sessions[3],future);assert.equal(reconcileHistoricalAdmissions(),0);
+registry.parents.AC2.admissionDate='2025-03-01';registry.students.ST3.admissionDate='2025-04-01';assert.equal(reconcileHistoricalAdmissions(),2);assert.ok(A.sessions[1].familyEnrollments.ST3);assert.equal(A.sessions[1].familyEnrollments.ST3.roll,2);
+const empty=session(2025,'Closed');A.sessions=[empty,active,future];assert.equal(reconcileHistoricalAdmissions(),4);assert.equal(A.sessions[0].status,'Historical');assert.equal(A.sessions[2],future);
+console.log('PASS: older session startup repair, later admission-date saves, parent/child date filtering, agreed fees only, no attendance/results/payment copying, no future transfer, no duplicates');
+`,historyVM);
