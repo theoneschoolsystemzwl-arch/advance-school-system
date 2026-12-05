@@ -1,6 +1,6 @@
 {
  "kind": "bugfix",
- "title": "Grouped private and public dashboard categories, birthdays and live calendar",
- "notesUr": "پانچ اندرونی اور دس پبلک سلائیڈوں کی گروپ وار کیٹیگریز، فیس، امتحان، فرائیڈے ٹیسٹ، سالگرہ اور اصل کیلنڈر تاریخیں؛ ہر سکول کی الگ سیٹنگ، موجودہ تھیم اور منتخب اپڈیٹ کی اجازت محفوظ۔",
+ "title": "Independent dashboard and public slide card height controls",
+ "notesUr": "ہر اندرونی اور پبلک سلائیڈ کی اونچائی 140 سے 600 پکسل یا خودکار، ہر سکول کی علیحدہ سیٹنگ اور موجودہ تھیم محفوظ۔",
  "requiredFeatures": []
 }

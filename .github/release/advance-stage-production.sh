@@ -1415,4 +1415,9 @@ JSSLIDEMOTION
 python3 .release-input/.github/release/advance-slide-categories.py hosting-public
 node --check hosting-public/academic.js
 node --check hosting-public/app.js
+
+# Individual card height controls for both school-local slide decks.
+python3 .release-input/.github/release/advance-slide-height.py hosting-public
+node --check hosting-public/academic.js
+node --check hosting-public/app.js
 node .release-input/.github/release/test-slide-categories.cjs hosting-public

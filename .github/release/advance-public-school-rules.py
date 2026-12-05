@@ -88,6 +88,12 @@ PAGE_BLOCK += """    // Master update gate contains only public release permissi
 # Optional presentation-only motion; exact previous release remains a migration baseline.
 PRE_MOTION_PAGE_BLOCK=PAGE_BLOCK
 PAGE_BLOCK=PAGE_BLOCK.replace("'seconds','summary']", "'seconds','summary','motion']").replace("(!('seconds' in s) ||", "(!('motion' in s) || s.motion in ['fly','fly-left','run-ltr','run-rtl','run-up','run-down','flip','flip-y','zoom','zoom-out','fade','bounce','still']) && (!('seconds' in s) ||")
+# Public slide height is an optional bounded presentation-only field.
+PRE_HEIGHT_PAGE_BLOCK=PAGE_BLOCK
+PAGE_BLOCK=PAGE_BLOCK.replace("'summary','motion']", "'summary','motion','height']").replace("(!('motion' in s) ||", "(!('height' in s) || (s.height is int && s.height >= 140 && s.height <= 600)) && (!('motion' in s) ||")
+def height_baseline(source):
+    assert source.count(PAGE_BLOCK)==1
+    return source.replace(PAGE_BLOCK,PRE_HEIGHT_PAGE_BLOCK,1)
 def motion_baseline(source):
     assert source.count(PAGE_BLOCK)==1
     return source.replace(PAGE_BLOCK,PRE_MOTION_PAGE_BLOCK,1)

@@ -15,10 +15,11 @@ desired=Path('/tmp/expected-teacher.rules').read_text().strip()
 directory=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['directory_baseline'](desired).strip()
 legacy=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['old_page_baseline'](desired).strip()
 motion_prior=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['motion_baseline'](desired).strip()
+height_prior=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['height_baseline'](desired).strip()
 if live[0]['content'].strip()==desired:
     print('Rules already current')
 else:
-    assert live[0]['content'].strip() in (expected,Path('/tmp/public-school-baseline.rules').read_text().strip(),directory,legacy,motion_prior),'Live rules differ from exact reviewed baseline; no update'
+    assert live[0]['content'].strip() in (expected,Path('/tmp/public-school-baseline.rules').read_text().strip(),directory,legacy,motion_prior,height_prior),'Live rules differ from exact reviewed baseline; no update'
     # The rules API compiles before the release can be changed.
     new=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})
     assert call(release)['rulesetName']==old['rulesetName'],'Concurrent rules change; no update'
