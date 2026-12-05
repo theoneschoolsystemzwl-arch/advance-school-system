@@ -124,7 +124,7 @@ const themeFamilies=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(here
   vm.runInContext(academic.slice(start,academic.indexOf('function advanceExamLive(',start)),nav);
   const navState=()=>nav.window.AdvanceExamPage();
   const navPick=(kind,value)=>nav.advanceExamPick(kind,value,navFixture);
-  assert.ok(!navState().includes('exam-term-grid'));assert.equal((navState().match(/advance-compact-subtab/g)||[]).length,5);assert.match(navState(),/Friday Test Class Result/);
+  assert.ok(!navState().includes('exam-term-grid'));assert.equal((navState().match(/advance-compact-subtab/g)||[]).length,7);assert.match(navState(),/Friday Test Class Result/);
   assert.ok(navPick('mode','class-result'));assert.ok(!navState().includes('exam-class-grid'));
   assert.ok(navPick('term','0'));assert.ok(!navState().includes('data-class-result-row'));
   assert.ok(navPick('class','nursery'));assert.ok(navState().includes('data-class-result-row'));
@@ -150,10 +150,25 @@ const themeFamilies=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(here
    for(const theme of themes){
     await page.evaluate(({id,family})=>{const d=document.documentElement.dataset;if(id==='basic'){delete d.advanceTheme;delete d.advanceFamily;}else{d.advanceTheme=id;d.advanceFamily=family;}},{id:theme,family:themeFamilies[theme]});
     const info=await page.evaluate(()=>{const nav=document.querySelector('.advance-exam-modes'),frame=document.querySelector('.exam-class-result-frame');return {tabs:nav.children.length,navWidth:nav.clientWidth,navScroll:nav.scrollWidth,frame:frame.clientWidth,scroll:frame.scrollWidth,cells:frame.querySelector('tbody tr').children.length};});
-    assert.equal(info.tabs,5);assert.equal(info.cells,9);assert.ok(info.navScroll<=info.navWidth+1,JSON.stringify({theme,width,info}));assert.ok(info.scroll<=info.frame+1,JSON.stringify({theme,width,info}));
+    assert.equal(info.tabs,7);assert.equal(info.cells,9);assert.ok(info.navScroll<=info.navWidth+1,JSON.stringify({theme,width,info}));assert.ok(info.scroll<=info.frame+1,JSON.stringify({theme,width,info}));
    }
   }
-  console.log('Friday Test Class Result: fifth navigation tab, selected term, and compact table verified on all viewport/theme combinations.');
+  console.log('Friday Test Class Result: seven navigation tabs, selected term, and compact table verified on all viewport/theme combinations.');
+  assert.ok(navPick('mode','friday-paper'));assert.ok(navPick('term','0'));assert.ok(navPick('class','nursery'));
+  assert.match(navState(),/Friday Test Paper/);assert.match(navState(),/data-pp-root/);assert.match(navState(),/Test 1 · 2026-01-02/);
+  assert.ok(navPick('mode','exam-paper'));assert.ok(navPick('term','0'));assert.ok(navPick('class','nursery'));
+  assert.match(navState(),/data-pp-root/);assert.match(navState(),/Q10 · Long question/);
+  for(const width of [320,400,768]){
+   await page.setViewportSize({width,height:900});
+   await page.setContent('<!DOCTYPE html><html data-language="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style></head><body><div id="root">'+navState()+'</div></body></html>');
+   for(const theme of themes){
+    await page.evaluate(({id,family})=>{const d=document.documentElement.dataset;if(id==='basic'){delete d.advanceTheme;delete d.advanceFamily;}else{d.advanceTheme=id;d.advanceFamily=family;}},{id:theme,family:themeFamilies[theme]});
+    const dimensions=await page.evaluate(()=>{const nav=document.querySelector('.advance-exam-modes'),builder=document.querySelector('.pp-builder');return [nav.scrollWidth,nav.clientWidth,builder.scrollWidth,builder.clientWidth]});
+    assert.ok(dimensions[0]<=dimensions[1]+1&&dimensions[2]<=dimensions[3]+1,JSON.stringify({theme,width,dimensions}));
+   }
+  }
+  console.log('Paper Builder: both new routes, calendar dates, exam question structure and responsive controls verified.');
+
 
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

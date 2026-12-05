@@ -1497,3 +1497,215 @@ select('other');assert.equal(host.dataset.settingsPane,'general');
 isOwner=false;ctx.auth.role='Admin';assert.doesNotMatch(render(),/Other Schools|data-settings-pane-tab="other"/);
 console.log('PASS grouped settings navigation, independent sub-tabs, version and policy handlers, master-only access');
 JSTOSSSETTINGSGROUPS
+
+# Add session-linked paper builder without altering saved exam marks or results.
+python3 - <<'PYTOSSPAPER'
+from pathlib import Path
+p=Path('hosting-public/academic.js');s=p.read_text()
+def replace(a,b,n=1):
+ global s
+ assert s.count(a)==n,(a[:100],s.count(a))
+ s=s.replace(a,b)
+replace("['term','friday','friday-class-result','report','class-result'].includes(value)","['term','friday','friday-class-result','report','class-result','friday-paper','exam-paper'].includes(value)")
+replace("[['term','Examination'],['friday','Friday Test'],['friday-class-result','Friday Test Class Result'],['report','Result Card'],['class-result','Class Result']]","[['term','Examination'],['friday','Friday Test'],['friday-class-result','Friday Test Class Result'],['report','Result Card'],['class-result','Class Result'],['friday-paper','Friday Test Paper'],['exam-paper','Exam Paper']]")
+replace("advanceNumberedLabel(31+['term','friday','report','class-result'].indexOf(value),label)","advanceNumberedLabel(({term:31,friday:32,'friday-class-result':30,report:33,'class-result':34,'friday-paper':35,'exam-paper':36})[value],label)")
+replace("['friday','friday-class-result'].includes(advanceExamMode)?afrTerms(x)","['friday','friday-class-result','friday-paper'].includes(advanceExamMode)?afrTerms(x)",2)
+replace("if(advanceExamStage<3||!c)return out+'</section>';","if(advanceExamStage<3||!c)return out+'</section>';\n if(ppModes.includes(advanceExamMode))return out+ppRender(x,{classes,c,terms,dates,subjects,students},canEdit)+'</section>';")
+replace('window.AdvanceExamPage=function(){',r'''
+/* BEGIN TOSS PAPER BUILDER: session-local question bank and two-sided A4 papers. */
+const ppModes=['friday-paper','exam-paper'],ppTypes=['MCQs','Fill in the blanks','Tick the correct answer','True / False','Match columns','Short question','Short question','Short question','Long question','Long question'];
+const ppDrafts=new Map(),ppSelections=new Map();let ppBusy=false;
+const ppClone=v=>JSON.parse(JSON.stringify(v)),ppKey=(...v)=>JSON.stringify(v),ppOpt=(v,label,on)=>'<option value="'+esc(v)+'" '+(on?'selected':'')+'>'+esc(label)+'</option>';
+function ppBooks(x,c){
+ const rows=Array.isArray(c?.subjects)?c.subjects:[],saved=x.wizardSettings?.step6?.books?.[c.id];
+ return rows.map(s=>typeof s==='string'?{name:s}:s).filter(s=>String(s?.name||'').trim()).map(s=>{const id=String(s.id||s.name),b=Array.isArray(saved)?saved.find(v=>String(v.subjectKey)===id||String(v.name).trim().toLowerCase()===String(s.name).trim().toLowerCase()):null;return {id,name:String(b?.name||s.name),maximum:Number(s.marks)||100};});
+}
+function ppStore(x){const data=x.tossPaperBuilder;return {bank:Array.isArray(data?.bank)?data.bank:[],papers:data?.papers&&typeof data.papers==='object'?data.papers:{}}}
+function ppState(x,ctx){
+ const friday=advanceExamMode==='friday-paper',books=ppBooks(x,ctx.c),dates=friday?afrDates(x,ctx.terms[advanceExamTerm]):[],scope=ppKey(x.id,ctx.c.id,advanceExamTerm,advanceExamMode);
+ let ui=ppSelections.get(scope);
+ if(!ui){const today=afrToday();ui={book:books[0]?.id||'',date:dates.find(d=>d>=today)||dates[0]||'',chapter:1,slot:0,bank:'',edit:''};ppSelections.set(scope,ui)}
+ if(!books.some(b=>b.id===ui.book)){ui.book=books[0]?.id||'';ui.bank='';ui.edit=''}
+ if(friday&&!dates.includes(ui.date))ui.date=dates[0]||'';
+ const key=ppKey(ctx.c.id,advanceExamTerm,friday?'friday':'exam',friday?ui.date:ui.book),cache=ppKey(x.id,key),store=ppStore(x);
+ let draft=ppDrafts.get(cache);if(!draft){const prior=store.papers[key];draft={rows:Array.isArray(prior?.rows)?ppClone(prior.rows):[],saved:!!prior,dirty:false};ppDrafts.set(cache,draft)}
+ const book=books.find(b=>b.id===ui.book),index=books.indexOf(book),slot=friday?index:ui.slot,maximum=friday?100:book?.maximum||100,count=friday?books.length:10;
+ const type=friday?'Book question':ppTypes[ui.slot],rowKey=friday?ui.book:String(ui.slot),row=draft.rows.find(r=>r.key===rowKey);
+ const bank=store.bank.filter(q=>q.classId===ctx.c.id&&q.term===advanceExamTerm&&q.subject===ui.book&&q.chapter===ui.chapter&&(friday||q.type===type));
+ const selected=bank.find(q=>q.id===ui.bank);
+ return {x,ctx,friday,books,dates,ui,key,cache,draft,store,book,index,slot,maximum,count,type,rowKey,row,bank,selected};
+}
+function ppDefaultMarks(m,n,i){if(!n||i<0)return 0;const cents=Math.round(m*100),base=Math.floor(cents/n);return (base+(i<cents%n?1:0))/100}
+function ppRows(p){return p.draft.rows.slice().sort((a,b)=>p.friday?p.books.findIndex(v=>v.id===a.subject)-p.books.findIndex(v=>v.id===b.subject):Number(a.key)-Number(b.key))}
+function ppCanWrite(x){return allowed(26)&&writable(26,x)&&WORKSPACE==='owner'&&!!BOOT.cloud}
+function ppStatus(p){const rows=ppRows(p),sum=rows.reduce((n,r)=>n+Number(r.marks||0),0),keys=new Set(rows.map(r=>r.key));const expected=p.friday?p.books.map(b=>b.id):ppTypes.map((_,i)=>String(i));return {rows,sum,complete:expected.length>0&&expected.every(v=>keys.has(v))&&keys.size===expected.length&&Math.abs(sum-p.maximum)<.005&&rows.every(r=>r.text&&[1,2].includes(r.page)&&(p.friday||Number(r.key)>=5||r.text.split('\n').filter(v=>v.trim()).length===5))};}
+function ppModel(p,student){
+ const school=typeof S!=='undefined'?(S.school?.name||'The One School System Zafarwal'):'The One School System Zafarwal';
+ const term=advanceExamLabels[advanceExamTerm]||'Term '+(advanceExamTerm+1),date=p.friday?p.ui.date:'',test=p.friday?p.dates.indexOf(date)+1:0;
+ return {school,term,date,test,session:p.x.name||p.x.start?.slice(0,4)||'',className:p.ctx.c.name,subject:p.friday?'All subjects':p.book?.name||'',maximum:p.maximum,title:p.friday?'FRIDAY TEST':'TERM EXAMINATION',student,rows:ppRows(p).map((r,i)=>({...r,number:p.friday?p.books.findIndex(b=>b.id===r.subject)+1:Number(r.key)+1,book:p.books.find(b=>b.id===r.subject)?.name||r.subject}))};
+}
+function ppCanvas(model,page){
+ const W=1240,H=1754,M=55,MAX=1130,FOOT=1691;const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');if(!g)throw Error('Paper image rendering is unavailable.');
+ const text=(v,x,y,size=28,bold=false,align='left',color='#182738',max=MAX)=>{g.font=(bold?'bold ':'')+size+'px Arial, sans-serif';g.fillStyle=color;g.textAlign=align;g.direction='ltr';g.fillText(String(v??''),x,y,max)};
+ g.fillStyle='white';g.fillRect(0,0,W,H);g.strokeStyle='#28496b';g.lineWidth=2;g.strokeRect(M,42,MAX,127);
+ text(model.school,W/2,99,42,true,'center','#123251',MAX-24);text('Nation Building Through Quality Education',W/2,145,27,false,'center','#355775');
+ text(model.title+' — '+model.term,W/2,220,34,true,'center','#172d48');
+ g.strokeStyle='#6e8094';g.strokeRect(M,240,MAX,136);g.beginPath();g.moveTo(M+MAX/2,240);g.lineTo(M+MAX/2,376);g.moveTo(M,286);g.lineTo(M+MAX,286);g.moveTo(M,331);g.lineTo(M+MAX,331);g.stroke();
+ const left=M+12,right=M+MAX/2+12,half=MAX/2-25;
+ text('Class: '+model.className,left,272,27,true,'left','#182738',half);text(model.date?'Test '+model.test+' · '+model.date:'Session: '+model.session,right,272,27,true,'left','#182738',half);
+ text('Name: '+(model.student?.name||'__________________'),left,318,27,false,'left','#182738',half);text('Roll No: '+(model.student?.roll??'________'),right,318,27,false,'left','#182738',half);
+ text('Subject: '+model.subject,left,363,26,false,'left','#182738',half);text('Total Marks: '+model.maximum,right,363,26,true,'left','#182738',half);
+ let y=414,overflow=false;
+ function wrap(raw,max){const out=[];for(const logical of String(raw).split('\n')){let line='';for(const word of logical.split(/\s+/)){const probe=line?line+' '+word:word;if(line&&g.measureText(probe).width>max){out.push(line);line=word}else line=probe;if(g.measureText(line).width>max){let chunk='';for(const ch of Array.from(line)){if(chunk&&g.measureText(chunk+ch).width>max){out.push(chunk);chunk=''}chunk+=ch}line=chunk}}out.push(line)}return out}
+ for(const q of model.rows.filter(r=>r.page===page)){
+  const objective=model.title!=='FRIDAY TEST'&&q.number<=5,step=objective?27:35,answerStep=objective?32:38;
+  let caption='Q'+q.number+'. '+(model.title==='FRIDAY TEST'?q.book:q.type);
+  text(caption,M,y,objective?26:30,true,'left','#102e50',MAX-100);text('['+q.marks+']',W-M,y,26,true,'right');y+=objective?32:37;
+  g.font=(objective?23:27)+'px Arial, sans-serif';const lines=wrap(q.text,MAX);
+  for(const z of lines){if(y>=FOOT-24){overflow=true;break}const rtl=/[\u0600-\u06ff]/.test(z);g.textAlign=rtl?'right':'left';g.direction=rtl?'rtl':'ltr';g.fillStyle='#1c2228';g.fillText(z,rtl?W-M:M,y,MAX);y+=step}
+  for(let i=0;i<q.lines;i++){y+=answerStep;if(y>=FOOT-24){overflow=true;break}g.strokeStyle='#a3aab3';g.lineWidth=1;g.beginPath();g.moveTo(M,y);g.lineTo(W-M,y);g.stroke()}y+=objective?15:25;
+  if(y>=FOOT-18){overflow=true;break}
+ }
+ g.strokeStyle='#a4adbb';g.beginPath();g.moveTo(M,FOOT);g.lineTo(W-M,FOOT);g.stroke();text('Page '+page+' of 2 · '+(page===1?'FRONT':'BACK')+' · TOSS',W/2,1722,22,false,'center','#526273');
+ return {url:c.toDataURL('image/jpeg',.94),overflow};
+}
+function ppPreview(p){
+ if(typeof document.createElement!=='function')return {html:'<div class="pp-preview">Page 1 · Front — Page 2 · Back · A4</div>',overflow:false};
+ const m=ppModel(p),pages=[1,2].map(i=>ppCanvas(m,i));
+ return {overflow:pages.some(v=>v.overflow),html:'<div class="pp-preview">'+pages.map((v,i)=>'<figure><figcaption>A4 · Page '+(i+1)+' — '+(i?'Back':'Front')+'</figcaption><img src="'+v.url+'" alt="A4 paper page '+(i+1)+'"></figure>').join('')+'</div>'};
+}
+function ppRender(x,ctx,canEdit){
+ const p=ppState(x,ctx),{ui,books,dates,friday,book,row,bank,selected}=p,disabled=canEdit?'':' disabled',ro=canEdit?'':' readonly';
+ if(!books.length)return '<p class="empty">Set class books and subjects in Session Settings first.</p>';
+ if(friday&&!dates.length)return '<p class="empty">No Friday Test dates are available in this term. Check the Session Calendar.</p>';
+ const type=p.type,lines=selected?.lines??row?.lines??(friday?6:ui.slot>=8?5:ui.slot>=5?3:0),marks=selected?.marks??row?.marks??ppDefaultMarks(p.maximum,p.count,p.slot),page=row?.page??(friday?(p.index<Math.ceil(books.length/2)?1:2):(ui.slot<5?1:2)),value=selected?.text??row?.text??'';
+ const button=(action,value,label,active=false)=>'<button type="button" data-pp-action="'+action+'" data-pp-value="'+esc(value)+'" aria-pressed="'+active+'" class="'+(active?'primary':'')+'">'+esc(label)+'</button>';
+ const action=(name,label,lock=false)=>'<button type="button" data-pp-action="'+name+'" '+(lock?disabled:'')+'>'+esc(label)+'</button>';
+ const summary=ppStatus(p),preview=ppPreview(p),saved=p.draft.saved&&!p.draft.dirty,term=advanceExamLabels[advanceExamTerm]||'Term '+(advanceExamTerm+1);
+ const dateForm=friday?'<label>Friday Test Date<select data-pp-change="date">'+dates.map((d,i)=>ppOpt(d,'Test '+(i+1)+' · '+d,d===ui.date)).join('')+'</select></label>':'';
+ const bookList='<div class="pp-book-grid">'+books.map(b=>button('book',b.id,b.name,b.id===ui.book)).join('')+'</div>';
+ const slotForm=friday?'<p>One question per book · Q'+(p.index+1)+'</p>':'<label>Question number<select data-pp-change="slot">'+ppTypes.map((t,i)=>ppOpt(i,'Q'+(i+1)+' · '+t,i===ui.slot)).join('')+'</select></label>';
+ const bankSelect='<label>Saved question bank<select data-pp-change="bank">'+ppOpt('','New / custom question',!ui.bank)+bank.map((q,i)=>ppOpt(q.id,'Q'+(i+1)+' · '+q.text.replace(/\s+/g,' ').slice(0,90),q.id===ui.bank)).join('')+'</select></label>';
+ return '<section class="pp-builder" data-pp-root><header class="pp-heading"><h3>'+esc(friday?'Friday Test Paper':'Exam Paper')+'</h3><small>'+esc(term+' · '+ctx.c.name+' · '+ctx.students.length+' students')+'</small></header>'+
+ '<div class="pp-card"><h4>1 · Books &amp; chapters</h4>'+dateForm+bookList+slotForm+'<label>Chapter number<input data-pp-change="chapter" type="number" min="1" max="999" step="1" value="'+ui.chapter+'"></label>'+bankSelect+
+ '<label>Question text<textarea data-pp-text rows="5" maxlength="2400" dir="auto" placeholder="'+esc(friday?'Enter or select a question from this book':ui.slot<5?'Enter five items, one per line':'Enter the question')+'"'+ro+'>'+esc(value)+'</textarea></label>'+
+ '<div class="pp-controls"><label>Answer lines<input data-pp-lines type="number" min="0" max="20" step="1" value="'+lines+'"'+ro+'></label><label>Marks<input data-pp-marks type="number" min="0" max="1000" step="0.01" value="'+marks+'"'+ro+'></label><label>Page<select data-pp-page'+disabled+'>'+ppOpt(1,'1 · Front',page===1)+ppOpt(2,'2 · Back',page===2)+'</select></label></div>'+
+ (canEdit?'<div class="pp-actions">'+action('new','New question')+action('bank-save',selected?'Update question bank':'Save to question bank')+action('add','Add / update paper question')+'</div>':'<p class="muted">View only</p>')+'</div>'+
+ '<div class="pp-card"><h4>2 · Selected paper questions</h4><small>'+summary.rows.length+' / '+p.count+' questions · '+summary.sum+' / '+p.maximum+' marks · '+(saved?'Saved':p.draft.dirty?'Unsaved changes':'Draft')+'</small>'+
+ (summary.rows.length?summary.rows.map(r=>'<div class="pp-row"><div><b>Q'+(friday?books.findIndex(b=>b.id===r.subject)+1:Number(r.key)+1)+'. '+esc(friday?books.find(b=>b.id===r.subject)?.name||r.subject:r.type)+'</b><small>'+esc(r.text.replace(/\s+/g,' ').slice(0,125))+' · P'+r.page+' · '+r.lines+' lines · '+r.marks+' marks</small></div>'+button('edit',r.key,'Edit')+(canEdit?button('remove',r.key,'Remove'):'')+'</div>').join(''):'<p class="empty">Add questions from the selected book and chapter.</p>')+
+ (canEdit?'<div class="pp-actions">'+action('save','Save paper')+'</div>':'')+'<p class="pp-status" data-pp-status role="status">'+(preview.overflow?'Paper exceeds the two-page A4 limit. Reduce lines or move questions.':summary.complete?'Paper questions and total marks are complete.':'Complete all '+p.count+' questions and '+p.maximum+' marks before printing.')+'</p></div>'+
+ '<div class="pp-card"><h4>3 · Two editable A4 pages · JPG view</h4>'+preview.html+'<div class="pp-actions">'+action('jpg1','Download Front JPG')+action('jpg2','Download Back JPG')+action('print','Print class · Front & Back')+'</div><small>Two pages per enrolled student; select A4 and double-sided (long edge) in the printer dialog. Student name and roll number are printed automatically.</small></div></section>';
+}
+function ppReadQuestion(p,host){
+ const text=host.querySelector('[data-pp-text]').value.trim(),lines=Number(host.querySelector('[data-pp-lines]').value),marks=Number(host.querySelector('[data-pp-marks]').value),page=Number(host.querySelector('[data-pp-page]').value);
+ if(!text||text.length>2400)throw Error('Enter a question of up to 2400 characters.');
+ if(!p.friday&&p.ui.slot<5&&text.split('\n').filter(v=>v.trim()).length!==5)throw Error('Enter exactly five items, one per line, for this objective section.');
+ if(!Number.isInteger(lines)||lines<0||lines>20||!Number.isFinite(marks)||marks<0||marks>p.maximum||![1,2].includes(page))throw Error('Check answer lines, marks and page.');
+ return {key:p.rowKey,subject:p.ui.book,chapter:p.ui.chapter,type:p.type,text,lines,marks:Math.round(marks*100)/100,page};
+}
+async function ppPersist(x,next){
+ if(!ppCanWrite(x))throw Error('You do not have permission to save this paper.');
+ if(ppBusy)throw Error('A paper save is already in progress.');
+ ppBusy=true;const before=x.tossPaperBuilder;x.tossPaperBuilder=next;
+ try{if(!save()){if(before===undefined)delete x.tossPaperBuilder;else x.tossPaperBuilder=before;throw Error('Could not queue the paper save.')}await BOOT.flush()}
+ finally{ppBusy=false}
+}
+function ppMessage(host,t){const node=host?.querySelector('[data-pp-status]');if(node)node.textContent=t;else if(typeof toast==='function')toast(t)}
+function ppFile(p,page){const preview=ppCanvas(ppModel(p),page);if(preview.overflow)throw Error('This page exceeds A4. Reduce answer lines or move questions.');const a=document.createElement('a');a.href=preview.url;a.download=('TOSS-'+p.ctx.c.name+'-'+(p.friday?p.ui.date:p.book.name)+'-Page-'+page+'.jpg').replace(/[^\p{L}\p{N}_.-]/gu,'_');document.body.append(a);a.click();a.remove()}
+async function ppPrint(p){
+ const complete=ppStatus(p);if(!p.draft.saved||p.draft.dirty)throw Error('Save this paper before printing class copies.');
+ if(!complete.complete)throw Error('Complete all required questions and total marks first.');
+ if(!p.ctx.students.length)throw Error('No active students in this class.');
+ for(const i of [1,2])if(ppCanvas(ppModel(p),i).overflow)throw Error('Paper exceeds A4. Adjust the questions first.');
+ const w=window.open('','_blank');if(!w)throw Error('Allow pop-ups for the print preview.');w.opener=null;
+ try{
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Class paper printing</title><style>@page{size:A4;margin:0}html,body{margin:0;background:white}img{display:block;width:210mm;height:297mm;object-fit:contain;break-after:page;page-break-after:always}img:last-child{break-after:auto;page-break-after:auto}</style></head><body>');
+  for(const st of p.ctx.students){const m=ppModel(p,st);for(const i of [1,2]){const page=ppCanvas(m,i);if(page.overflow)throw Error('Paper exceeds A4.');w.document.write('<img src="'+page.url+'" alt="Roll '+esc(st.roll)+' page '+i+'">')}if(w.closed)return}
+  w.document.write('</body></html>');w.document.close();await Promise.all([...w.document.images].map(i=>i.decode()));w.focus();w.print();
+ }catch(e){w.close();throw e}
+}
+document.addEventListener('change',e=>{
+ const n=e.target.closest?.('[data-pp-change]');if(!n||!ppModes.includes(advanceExamMode)||!allowed(26)||advanceExamStage!==3||ppBusy)return;
+ const x=current();if(!x)return;const ctx=advanceExamContext(x),p=ppState(x,ctx),k=n.dataset.ppChange,v=n.value;
+ if(k==='date'&&p.dates.includes(v))p.ui.date=v;
+ else if(k==='slot'&&!p.friday&&Number.isInteger(Number(v))&&Number(v)>=0&&Number(v)<10)p.ui.slot=Number(v);
+ else if(k==='chapter')p.ui.chapter=Math.max(1,Math.min(999,Math.trunc(Number(v)||1)));
+ else if(k==='bank'){p.ui.bank=p.bank.some(q=>q.id===v)?v:'';render();return}
+ else return;
+ p.ui.bank='';render();
+},true);
+document.addEventListener('click',async e=>{
+ const b=e.target.closest?.('[data-pp-action]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();
+ if(!ppModes.includes(advanceExamMode)||!allowed(26)||advanceExamStage!==3||ppBusy)return;
+ const x=current(),host=b.closest('[data-pp-root]');if(!x||!host)return;const p=ppState(x,advanceExamContext(x)),k=b.dataset.ppAction,v=b.dataset.ppValue;
+ try{
+  if(k==='book'){if(p.books.some(q=>q.id===v)){p.ui.book=v;p.ui.bank='';p.ui.chapter=1;p.ui.slot=0;render()}return}
+  if(k==='edit'){const q=p.draft.rows.find(r=>r.key===v);if(q){p.ui.book=q.subject;p.ui.chapter=q.chapter;p.ui.slot=p.friday?0:Number(q.key);p.ui.bank='';render()}return}
+  if(k==='jpg1'||k==='jpg2'){ppFile(p,k==='jpg1'?1:2);return}
+  if(k==='print'){await ppPrint(p);return}
+  if(!ppCanWrite(x))throw Error('You do not have permission to edit this paper.');
+  if(k==='new'){p.ui.bank='';host.querySelector('[data-pp-change=bank]').value='';host.querySelector('[data-pp-text]').value='';host.querySelector('[data-pp-text]').focus();return}
+  if(k==='remove'){p.draft.rows=p.draft.rows.filter(r=>r.key!==v);p.draft.dirty=true;p.ui.bank='';render();return}
+  if(k==='add'){const q=ppReadQuestion(p,host);p.draft.rows=p.draft.rows.filter(r=>r.key!==q.key).concat(q);p.draft.dirty=true;p.ui.bank='';render();return}
+  if(k==='bank-save'){const q=ppReadQuestion(p,host),id=p.selected?.id||('q-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10));const record={id,classId:p.ctx.c.id,term:advanceExamTerm,subject:q.subject,chapter:q.chapter,type:q.type,text:q.text,lines:q.lines,marks:q.marks};
+   const bank=p.store.bank.filter(r=>r.id!==id).concat(record);await ppPersist(x,{...p.store,bank});p.ui.bank=id;render();toast('Question bank saved.');return}
+  if(k==='save'){const next={...p.store,papers:{...p.store.papers,[p.key]:{rows:ppClone(p.draft.rows),updatedAt:new Date().toISOString()}}};await ppPersist(x,next);p.draft.saved=true;p.draft.dirty=false;render();toast('Paper saved.');return}
+ }catch(err){ppMessage(host,err.message||String(err))}
+},true);
+/* END TOSS PAPER BUILDER */
+'''+'\nwindow.AdvanceExamPage=function(){')
+p.write_text(s)
+p=Path('hosting-public/compact.css');p.write_text(p.read_text()+r'''
+/* Two new paper tabs use the existing exam navigation, with wrapping on narrow screens. */
+html body #root .advance-exam .advance-exam-modes{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:5px}
+html body #root .advance-exam .advance-exam-modes .advance-compact-subtab{height:auto!important;min-height:56px!important;white-space:normal!important;overflow-wrap:anywhere}
+@media(min-width:680px){html body #root .advance-exam .advance-exam-modes{grid-template-columns:repeat(7,minmax(0,1fr))!important}}
+#root .pp-builder{min-width:0;display:grid;gap:8px;margin-top:8px}
+#root .pp-heading{display:flex;flex-direction:column;gap:4px;padding:9px;border:2px solid var(--appearance-detail,#b99a59);border-radius:10px;background:var(--appearance-raised,#174d5c)}
+#root .pp-heading h3,#root .pp-card h4{margin:0;font-weight:800}
+#root .pp-card{border:1px solid var(--appearance-edge,#b99a59);border-radius:11px;min-width:0;padding:9px;display:grid;gap:8px;background:var(--appearance-surface,#14433d)}
+#root .pp-card label{display:grid;gap:4px;min-width:0;font-size:12px;font-weight:700}
+#root .pp-card input,#root .pp-card select,#root .pp-card textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin:0;white-space:normal}
+#root .pp-card textarea{resize:vertical}
+#root .pp-book-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#root .pp-book-grid button,#root .pp-actions button{min-width:0;white-space:normal;overflow-wrap:anywhere;padding:8px 4px;font-size:12px;font-weight:750}
+#root .pp-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#root .pp-actions{display:flex;gap:5px;flex-wrap:wrap}
+#root .pp-actions button{flex:1 1 105px}
+#root .pp-row{display:flex;align-items:center;gap:6px;border:1px solid var(--appearance-edge,#a58b56);border-radius:7px;padding:6px}
+#root .pp-row>div{flex:1;min-width:0}#root .pp-row small{display:block;overflow-wrap:anywhere;font-size:11px}
+#root .pp-row button{flex:none;min-height:30px;padding:3px 7px;font-size:11px}
+#root .pp-status{margin:0;font-size:12px;font-weight:700;overflow-wrap:anywhere}
+#root .pp-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
+#root .pp-preview figure{margin:0;min-width:0}
+#root .pp-preview figcaption{text-align:center;font-size:11px;font-weight:750;padding:5px}
+html body #root .pp-preview img{display:block!important;width:100%!important;max-width:100%!important;height:auto!important;aspect-ratio:210/297!important;object-fit:contain!important;border:1px solid #b2bdc7!important;border-radius:2px!important;background:white!important}
+@media(max-width:550px){#root .pp-preview{grid-template-columns:1fr}}
+''')
+PYTOSSPAPER
+node --check hosting-public/academic.js
+node <<'JSTOSSPAPER'
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const s=fs.readFileSync('hosting-public/academic.js','utf8'),a=s.indexOf("let advanceExamMode="),b=s.indexOf("const prevPage=page;",a);
+const fixture={id:'session',name:'2026',classes:[{id:'c',name:'One',subjects:[{id:'en',name:'English',marks:50},{id:'ur',name:'Urdu',marks:50}]}],terms:[{start:'2026-01-01',end:'2026-03-31'},{start:'2026-04-01',end:'2026-06-30'}],events:[{name:'Friday Test',start:'2026-01-02'},{name:'Friday Test',start:'2026-01-09'}],familyEnrollments:{A:{classId:'c',roll:2,profile:{name:'Student Two'}},B:{classId:'c',roll:1,profile:{name:'Student One'}}}};
+let canWrite=true,saves=0,flushes=0;
+const c=vm.createContext({window:{},document:{addEventListener(){}},registry:{students:{},parents:{}},WORKSPACE:'owner',current:()=>fixture,allowed:()=>true,writable:()=>canWrite,picker:()=>'',days:()=>[],esc:v=>String(v??''),advanceNumberedLabel:(n,l)=>n+' '+l,BOOT:{cloud:true,flush:async()=>flushes++},save:()=>{saves++;return true}});
+vm.runInContext(s.slice(a,b),c);
+const run=q=>vm.runInContext(q,c);
+assert.match(c.window.AdvanceExamPage(),/35 Friday Test Paper/);assert.match(c.window.AdvanceExamPage(),/36 Exam Paper/);
+assert.equal(run("advanceExamPick('mode','friday-paper',current())"),true);assert.equal(run("advanceExamPick('term','0',current())"),true);assert.equal(run("advanceExamPick('class','c',current())"),true);
+let html=c.window.AdvanceExamPage();assert.match(html,/Friday Test Paper/);assert.match(html,/Test 1 · 2026-01-02/);assert.match(html,/English/);assert.match(html,/Urdu/);assert.match(html,/Page 1 · Front — Page 2 · Back · A4/);
+let p=run('ppState(current(),advanceExamContext(current()))');assert.equal(p.books.length,2);assert.equal(p.maximum,100);assert.equal(p.ctx.students[0].roll,1);
+run("var paper=ppState(current(),advanceExamContext(current()));paper.draft.rows=[{key:'en',subject:'en',type:'Book question',chapter:1,text:'Question English',page:1,lines:6,marks:50},{key:'ur',subject:'ur',type:'Book question',chapter:1,text:'Question Urdu',page:2,lines:7,marks:50}];");
+assert.equal(run('ppStatus(paper).complete'),true);assert.equal(run('ppModel(paper,paper.ctx.students[0]).student.name'),'Student One');
+assert.equal(run('ppModel(paper).rows[1].lines'),7);
+(async()=>{await run('ppPersist(current(),{bank:[{id:"bank-1",classId:"c",term:0,subject:"en",chapter:1,type:"Book question",text:"A saved question",lines:6,marks:50}],papers:{[paper.key]:{rows:ppClone(paper.draft.rows)}}})');assert.equal(saves,1);assert.equal(flushes,1);
+ assert.equal(fixture.tossPaperBuilder.bank.length,1);assert.equal(run('ppState(current(),advanceExamContext(current())).bank.length'),1);
+ run("paper.ui.date='2026-01-09'");assert.equal(run('ppState(current(),advanceExamContext(current())).draft.rows.length'),0);
+ assert.equal(run("advanceExamPick('mode','exam-paper',current())"),true);run("advanceExamPick('term','0',current());advanceExamPick('class','c',current())");
+ html=c.window.AdvanceExamPage();assert.match(html,/MCQs/);assert.match(html,/Q10 · Long question/);assert.equal(run('ppState(current(),advanceExamContext(current())).maximum'),50);
+ assert.equal(run('ppDefaultMarks(100,3,0)'),33.34);
+ canWrite=false;assert.match(c.window.AdvanceExamPage(),/View only/);assert.doesNotMatch(c.window.AdvanceExamPage(),/data-pp-action="save"/);await assert.rejects(run('ppPersist(current(),{bank:[],papers:{}})'),/permission/);assert.equal(fixture.tossPaperBuilder.bank.length,1);
+ console.log('PASS Paper Builder tabs, real term dates/books, class roll order, separate drafts, bank and paper save, exam question slots and permissions');
+})().catch(e=>{console.error(e);process.exitCode=1});
+JSTOSSPAPER
