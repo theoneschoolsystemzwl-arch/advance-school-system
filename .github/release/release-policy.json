@@ -1,7 +1,7 @@
 {
- "kind": "development",
- "title": "Master-only: 12 coordinated themes and 17-school owner setup",
- "notesUr": "بارہ نئی تھیمز، Ocean Blue ڈیفالٹ اور سترہ سکولوں کی اونر سیٹنگز۔ اس ریلیز کو دوسرے سکولوں میں ڈپلائی نہیں کرنا۔",
- "requiredFeatures": [],
- "masterOnly": true
+  "kind": "bugfix",
+  "title": "24 six-color crystal themes for all approved school editions",
+  "notesUr": "بارہ لائٹ اور بارہ ڈارک کرسٹل تھیمز۔ ہر سکول کی منتخب تھیم الگ محفوظ، خودکار اپڈیٹس صرف مجاز سکولوں کے لیے؛ ڈیٹا اور اجازتوں میں کوئی تبدیلی نہیں۔",
+  "requiredFeatures": [],
+  "masterOnly": false
 }

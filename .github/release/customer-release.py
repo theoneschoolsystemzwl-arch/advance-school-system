@@ -95,7 +95,7 @@ THEMES={
 
 def theme_css(school_id):
     name,deep,bright,light,paper,edge=THEMES[school_id]
-    root='html[data-toss-school-theme="'+school_id+'"]'
+    root='html[data-toss-school-theme="'+school_id+'"]:not([data-advance-theme])'
     nav=root+'[data-language] body :is(.navgroups,.subnav,.numbered-tabs,.ac-sub,.ac-subnav,.role-tabs,.auth-tabs,.icon-strip,.module-strip,.bottom,.employee-folder-tabs,.owner-five,.owner-roles,.owner-banner-action,.ad-class-filters)'
     css=f'''/* {name}: exclusive school palette */
 {root} {{ --deep:{deep}; --green:{deep}; --gold:{edge}; --ink:{deep}; --paper:{paper}; --line:{edge}; background:{paper}; }}

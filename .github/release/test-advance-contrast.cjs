@@ -39,7 +39,7 @@ const themes=JSON.parse(fs.readFileSync(path.join(here,'advance-theme-palettes.j
   await page.evaluate(()=>document.getElementById('inline').style.background='#fff');await settle();
   assert.equal((await colors()).inline,'rgb(17, 17, 17)');
   assert.deepEqual(errors,[]);
-  console.log('All 12 themes, nested dark/light, gradients, inline important, live background changes and original readable colors verified.');
+  console.log('All 24 themes, nested dark/light, gradients, inline important, live background changes and original readable colors verified.');
 
   // Both private and public dashboard cards inherit the same active palette in all themes.
   const dashboardMarkup="<section class=\"royal-dashboard\"><div class=\"royal-gallery\"><div class=\"royal-gallery-head\"><b>LIVE SCHOOL GALLERY</b><span>AUTO PLAY</span></div><div id=\"royal-motion-stage\"><article class=\"royal-motion five-royal-card\" data-tone=\"green\"><div class=\"royal-ribbon\">STUDENTS</div><div class=\"royal-face\"><div class=\"royal-portrait\">S</div><div class=\"royal-text\"><strong>Student count</strong><small>Recorded today</small></div></div><div class=\"royal-result\">SCHOOL RECORD</div><div class=\"royal-progress\"></div></article></div></div><div class=\"royal-intro\">LIVE SCHOOL INTELLIGENCE</div><div class=\"unified-dashboard-grid\"><section class=\"royal-panel five-detail unified-panel\"><h3>Attendance</h3><div class=\"royal-ring\" style=\"--present:75%\"><strong>75%</strong><small>Present</small></div><div class=\"royal-kpi royal-red\"><strong>4</strong><small>Absent</small></div><div class=\"royal-table\"><div><b>Class</b><b>Count</b></div><div><span>Nursery</span><span>10</span></div></div><div class=\"unified-track gender\"><i style=\"width:40%\"></i><i style=\"width:30%\"></i><i style=\"width:10%\"></i></div><div class=\"five-detail-row\"><div class=\"five-detail-photo\">A</div><b>Sample</b><strong>10</strong></div></section></div></section><section class=\"royal-dashboard advance-public-news\"><article class=\"royal-motion advance-public-card\"><div class=\"royal-ribbon\">NEWS</div><div class=\"royal-face\"><div class=\"royal-text\"><strong>School news</strong><small>Public update</small></div></div><div class=\"royal-result\">SCHOOL UPDATE</div></article></section><div id=\"palette\" style=\"border:1px solid var(--dashboard-edge);background-color:var(--dashboard-accent);color:var(--dashboard-ink);box-shadow:var(--dashboard-shadow)\"></div>";
@@ -62,12 +62,12 @@ const themes=JSON.parse(fs.readFileSync(path.join(here,'advance-theme-palettes.j
     assert.equal(v.privateInk,v.ink,label);assert.equal(v.publicInk,v.ink,label);assert.equal(v.ringInk,v.ink,label);
     assert.notEqual(v.privateBg,v.raisedBg,label);palettes.add(v.accent);
   }
-  assert.equal(palettes.size,12,'Every selected theme generates its own dashboard palette');
+  assert.equal(palettes.size,24,'Every selected theme generates its own dashboard palette');
   // Numbered-school Basic colors are inherited rather than falling back to Master green.
   await page.evaluate(()=>{const h=document.documentElement;delete h.dataset.advanceTheme;h.dataset.tossSchoolTheme='S17';h.style.setProperty('--paper','#071521');h.style.setProperty('--ink','#f4f4f3');h.style.setProperty('--deep','#f5cb63');h.style.setProperty('--gold','#f3c45d');});
   const child=await dashboardColors();
   assert.equal(child.edge,'rgb(243, 196, 93)');assert.equal(child.ink,'rgb(244, 244, 243)');assert.ok(child.edges.every(e=>e===child.edge));assert.equal(child.privateBg,child.publicBg);
-  console.log('Dashboard themes: 12 live palettes, matching public/private cards, charts, settings, borders, shadows, and numbered-school Basic verified.');
+  console.log('Dashboard themes: 24 live palettes, matching public/private cards, charts, settings, borders, shadows, and numbered-school Basic verified.');
 
   // Validate both animated slide components using actual staged CSS.
   await page.evaluate(()=>{for(const el of document.querySelectorAll('.five-royal-card,.advance-public-card'))el.style.setProperty('--motion-seconds','8s')});
@@ -136,6 +136,6 @@ const themes=JSON.parse(fs.readFileSync(path.join(here,'advance-theme-palettes.j
     assert.ok(sizes[0]>sizes[1]&&sizes[1]>sizes[2],JSON.stringify({theme,width,sizes}));
    }
   }
-  console.log('Exam navigation: mode, term, class gating and three distinct tab sizes verified on 33 viewport/theme combinations.');
+  console.log('Exam navigation: mode, term, class gating and three distinct tab sizes verified on all viewport/theme combinations.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
