@@ -1,0 +1,36 @@
+/* Birthday event: compact, contrasting and independent of school theme. */
+html body #root .advance-birthday{background:#fff7ed!important;color:#291c3d!important;border:1px solid #d7ab57;border-radius:14px;padding:9px;display:grid;gap:9px;min-width:0;box-sizing:border-box}
+.advance-birthday *{box-sizing:border-box;min-width:0}
+html body #root .advance-birthday header{display:flex;align-items:center;gap:10px;padding:10px;background:linear-gradient(120deg,#522552,#293358)!important;color:#fff!important;border-radius:11px}
+.advance-birthday header>span{font-size:32px}
+html body #root .advance-birthday header :is(h2,p){color:#fff!important;margin:0;font-size:17px}
+html body #root .advance-birthday header p{font-size:11px}
+.advance-bday-legend{display:flex;justify-content:center;gap:18px;font-size:12px;font-weight:800}
+.advance-bday-legend span{display:flex;align-items:center;gap:5px}
+.advance-bday-legend i{width:10px;height:10px;border-radius:3px;background:#8754c0}
+.advance-bday-legend span:nth-child(2) i{background:#177d97}
+.advance-bday-graph{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:stretch}
+html body #root .advance-bday-month{display:grid;grid-template-rows:auto 1fr auto;justify-items:center;gap:2px;padding:5px 1px!important;border:1px solid #d7c5df!important;background:#fff!important;color:#2d2145!important;border-radius:7px;font-size:10px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+html body #root .advance-bday-month.selected{border:2px solid #c39527!important;background:#fff0bd!important}
+html body #root .advance-bday-month :is(b,small,span){color:#2d2145!important}
+.advance-bday-month small{font-size:8px}
+.advance-bday-bars{height:78px;display:flex;gap:3px;align-items:end;justify-content:center;width:100%}
+.advance-bday-bars>div{display:flex;flex-direction:column;align-items:center;justify-content:end;width:42%;font-weight:800}
+.advance-bday-bars i{width:100%;max-width:18px;border-radius:4px 4px 0 0;display:block}
+.advance-bday-bars .staff{background:#8754c0}
+.advance-bday-bars .students{background:#177d97}
+.advance-bday-selected{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:7px;background:#f0e5fc;border-radius:8px}
+.advance-bday-selected b,.advance-bday-section h3 span{background:#614180;color:#fff!important;border-radius:20px;padding:2px 7px}
+.advance-bday-selected button{margin-inline-start:auto;font-size:11px}
+.advance-bday-section{padding:5px;background:#fff;border:1px solid #e2cfe8;border-radius:9px}
+html body #root .advance-bday-section :is(h3,p){color:#302047!important;margin:5px;font-size:13px}
+.advance-bday-cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+html body #root .advance-bday-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:6px 3px;border:1px solid #d7ae62;border-radius:9px;background:linear-gradient(145deg,#fff,#f1e5ff)!important;color:#322044!important;overflow:hidden}
+html body #root .advance-bday-card :is(strong,small,b,span){color:#322044!important;overflow-wrap:anywhere}
+.advance-bday-card .advance-bday-date{font-size:11px;font-weight:850}
+.advance-bday-card img,.advance-bday-initial{width:46px;height:46px;max-width:100%;object-fit:cover;border-radius:50%;border:2px solid #c49a53}
+.advance-bday-initial{display:grid;place-items:center;background:#e2cff4;color:#48275f!important;font-weight:900;font-size:20px}
+.advance-bday-card strong{font-size:12px}.advance-bday-card small{font-size:10px}
+html body #root .advance-bday-card.advance-bday-today{border:2px solid #ca8b20;background:#fff0a8!important}
+@media(max-width:850px){.advance-bday-graph{grid-template-columns:repeat(6,minmax(0,1fr))}.advance-bday-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:420px){.advance-bday-graph{gap:3px}.advance-bday-month{font-size:9px!important}.advance-bday-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
