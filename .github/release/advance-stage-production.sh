@@ -1426,3 +1426,74 @@ node .release-input/.github/release/test-slide-categories.cjs hosting-public
 python3 .release-input/.github/release/advance-fee-books-autolink.py hosting-public
 for f in app.js academic.js employee.js role-accounts.js; do node --check "hosting-public/$f"; done
 node .release-input/.github/release/test-fee-books-autolink.cjs hosting-public
+
+# Group master-only school administration behind one Other Schools tab.
+python3 - <<'PYTOSSSETTINGSGROUPS'
+from pathlib import Path
+root=Path('hosting-public')
+p=root/'app.js';s=p.read_text()
+def change(a,b):
+ global s
+ assert s.count(a)==1,(a[:120],s.count(a))
+ s=s.replace(a,b,1)
+change("if(!panes.some(v=>v[0]===advanceSettingsPane))advanceSettingsPane='general';",r"""if(!panes.some(v=>v[0]===advanceSettingsPane))advanceSettingsPane='general';
+ const schoolPanes=panes.filter(v=>['versions','schools','permission'].includes(v[0])),mainPanes=panes.filter(v=>!schoolPanes.includes(v));
+ if(master)mainPanes.splice(1,0,['other','▦','Other Schools']);
+ const otherActive=schoolPanes.some(v=>v[0]===advanceSettingsPane);
+ const navButton=v=>'<button type="button" data-settings-pane-tab="'+v[0]+'" aria-pressed="'+(v[0]==='other'?otherActive:v[0]===advanceSettingsPane)+'"><span>'+v[1]+'</span>'+esc(v[2])+'</button>';
+ const ur=document.documentElement.lang==='ur',mainTitle=ur?'مرکزی ترتیبات':'Main settings',subTitle=ur?'ذیلی ترتیبات':'Sub settings';""")
+change(r"""<nav class="toss-settings-nav">'+panes.map(v=>'<button type="button" data-settings-pane-tab="'+v[0]+'" aria-pressed="'+(v[0]===advanceSettingsPane)+'"><span>'+v[1]+'</span>'+esc(v[2])+'</button>').join('')+'</nav><div class="toss-settings-general">""",r"""<div class="toss-settings-main-card"><div class="toss-settings-group-title">'+mainTitle+'</div><nav class="toss-settings-nav" aria-label="Main settings">'+mainPanes.map(navButton).join('')+'</nav></div>'+(master?'<div class="toss-settings-subcard toss-other-schools-card"><div class="toss-settings-group-title">Other Schools · '+subTitle+'</div><nav class="toss-settings-nav toss-settings-other-nav" aria-label="Other Schools settings">'+schoolPanes.map(navButton).join('')+'</nav></div>':'')+'<div class="toss-settings-general toss-settings-subcard"><div class="toss-settings-group-title">'+subTitle+'</div>""")
+change("advanceSettingsPane=b.dataset.settingsPaneTab;host.dataset.settingsPane=advanceSettingsPane;host.querySelectorAll('[data-settings-pane-tab]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));",r"""const selected=b.dataset.settingsPaneTab,schoolPanes=['versions','schools','permission'];if((selected==='other'||schoolPanes.includes(selected))&&!(owner()&&advanceIsMaster()))return;advanceSettingsPane=selected==='other'?(schoolPanes.includes(advanceSettingsPane)?advanceSettingsPane:'schools'):selected;host.dataset.settingsPane=advanceSettingsPane;host.querySelectorAll('[data-settings-pane-tab]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.settingsPaneTab==='other'?schoolPanes.includes(advanceSettingsPane):x.dataset.settingsPaneTab===advanceSettingsPane)));""")
+# Preserve existing button handlers; place the dynamically mounted personal actions inside the sub-settings card.
+s+=r"""
+;(()=>{const root=document.getElementById('root');if(!root)return;
+ function group(){const host=root.querySelector('#owner-settings'),card=host?.querySelector('.toss-settings-general');if(!card)return;for(const child of [...host.children])if(child.matches('[data-advance-self-password],[data-five-owner-messages]'))card.append(child)}
+ new MutationObserver(group).observe(root,{childList:true,subtree:true});group();
+})();
+"""
+p.write_text(s)
+p=root/'compact.css';p.write_text(p.read_text()+r'''
+/* Distinguish the main navigation from the selected settings group, using the current school palette. */
+html body #owner-settings .toss-settings-main-card,html body #owner-settings .toss-settings-subcard{
+ min-width:0;border-radius:13px;padding:8px;box-sizing:border-box;margin:9px 0;
+}
+html body #owner-settings .toss-settings-main-card{
+ border:2px solid var(--appearance-detail,#bd9e65);background:var(--appearance-raised,var(--dashboard-surface,#173f3c));
+ box-shadow:0 3px 8px color-mix(in srgb,var(--appearance-detail,#bd9e65) 20%,transparent);
+}
+html body #owner-settings .toss-settings-subcard{
+ border:1px solid var(--appearance-edge,var(--appearance-detail,#bd9e65));background:var(--appearance-surface,var(--dashboard-surface,#13312d));
+}
+html body #owner-settings .toss-settings-group-title{grid-column:1/-1;font-size:12px;font-weight:800;padding:2px 3px 6px;letter-spacing:.25px}
+html body #owner-settings .toss-settings-main-card .toss-settings-nav{grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+html body #owner-settings .toss-settings-other-nav{grid-template-columns:repeat(3,minmax(0,1fr));margin:0}
+html body #owner-settings:not([data-settings-pane=versions]):not([data-settings-pane=schools]):not([data-settings-pane=permission]) .toss-other-schools-card{display:none!important}
+html body #owner-settings .toss-settings-general>[data-advance-self-password],html body #owner-settings .toss-settings-general>[data-five-owner-messages]{grid-column:1/-1;margin:0;min-width:0}
+@media(min-width:760px){html body #owner-settings .toss-settings-main-card .toss-settings-nav{grid-template-columns:repeat(4,minmax(0,1fr))}}
+''')
+PYTOSSSETTINGSGROUPS
+node --check hosting-public/app.js
+node <<'JSTOSSSETTINGSGROUPS'
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const app=fs.readFileSync('hosting-public/app.js','utf8');
+const start=app.indexOf("let advanceSettingsPane='general';"),end=app.indexOf('function schoolProfile(){',start);
+assert(start>=0&&end>start);
+let master=true,isOwner=true,click,versions=0,permissions=0;
+const ctx={auth:{role:'Owner'},owner:()=>isOwner,esc:String,document:{documentElement:{lang:'en'},getElementById:()=>({textContent:JSON.stringify({edition:master?'master':'school'})}),addEventListener:(type,fn)=>{if(type==='click')click=fn}},window:{AdvanceSchoolVersionRefresh:()=>versions++,AdvancePolicyMount:()=>permissions++}};
+vm.createContext(ctx);vm.runInContext(app.slice(start,end),ctx);
+const render=()=>vm.runInContext('ownerSettingsDashboard()',ctx);
+let html=render();const main=html.split('aria-label="Main settings">')[1].split('</nav>')[0];
+assert.equal((main.match(/data-settings-pane-tab=/g)||[]).length,4);assert.match(main,/Other Schools/);assert.doesNotMatch(main,/School versions|School management|Update permission/);
+const sub=html.split('aria-label="Other Schools settings">')[1].split('</nav>')[0];for(const tab of ['versions','schools','permission'])assert.match(sub,new RegExp('data-settings-pane-tab="'+tab+'"'));
+assert.match(html,/toss-settings-main-card/);assert.match(html,/toss-settings-general toss-settings-subcard/);
+const buttons=['general','other','appearance','system','versions','schools','permission'].map(key=>({dataset:{settingsPaneTab:key},setAttribute(k,v){this.pressed=v},closest:()=>host}));const host={dataset:{},querySelectorAll:()=>buttons};
+function select(key){click({target:{closest:()=>buttons.find(b=>b.dataset.settingsPaneTab===key)}})}
+select('other');assert.equal(host.dataset.settingsPane,'schools');assert.equal(buttons[1].pressed,'true');assert.equal(buttons[5].pressed,'true');
+select('versions');assert.equal(versions,1);assert.equal(buttons[1].pressed,'true');
+select('permission');assert.equal(permissions,1);assert.equal(buttons[6].pressed,'true');
+assert.match(render(),/data-settings-pane="permission"/);select('general');assert.equal(buttons[1].pressed,'false');
+master=false;assert.doesNotMatch(render(),/data-settings-pane-tab="other"|data-settings-pane-tab="versions"|data-settings-pane-tab="schools"|data-settings-pane-tab="permission"/);
+select('other');assert.equal(host.dataset.settingsPane,'general');
+isOwner=false;ctx.auth.role='Admin';assert.doesNotMatch(render(),/Other Schools|data-settings-pane-tab="other"/);
+console.log('PASS grouped settings navigation, independent sub-tabs, version and policy handlers, master-only access');
+JSTOSSSETTINGSGROUPS
