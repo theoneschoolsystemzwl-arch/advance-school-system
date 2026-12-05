@@ -135,7 +135,7 @@ html body #root#root .royal-dashboard :is(.royal-gallery,.royal-intro){
 html body #root#root .royal-dashboard :is(.royal-gallery-head,.royal-gallery-head span,.royal-intro span):not([data-advance-text-contrast]){
  color:var(--dashboard-accent)!important;
 }
-html body #root#root .royal-dashboard .royal-panel{
+html body #root#root#root .royal-dashboard .royal-panel{
  background:linear-gradient(150deg,var(--dashboard-surface),var(--dashboard-paper))!important;
  border:1px solid var(--dashboard-edge)!important;box-shadow:var(--dashboard-shadow)!important;
  color:var(--dashboard-ink)!important;
@@ -143,7 +143,7 @@ html body #root#root .royal-dashboard .royal-panel{
 html body #root#root .royal-dashboard .royal-panel h3:not([data-advance-text-contrast]){
  color:var(--dashboard-accent)!important;background:transparent!important;
 }
-html body #root#root :is(.royal-dashboard .royal-motion,.advance-public-card){
+html body #root#root#root :is(.royal-dashboard .royal-motion,.advance-public-card){
  background:linear-gradient(125deg,var(--dashboard-raised),var(--dashboard-surface),var(--dashboard-raised))!important;
  color:var(--dashboard-ink)!important;border-color:var(--dashboard-edge)!important;
  box-shadow:var(--dashboard-shadow)!important;
