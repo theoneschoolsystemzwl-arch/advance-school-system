@@ -718,3 +718,131 @@ python3 .release-input/.github/release/advance-birthday-build.py hosting-public
 node --check hosting-public/app.js
 node --check hosting-public/academic.js
 node .release-input/.github/release/test-advance-birthday.cjs hosting-public
+
+# Compact authenticated identity and configurable five-lane dashboard (all school editions).
+python3 - <<'PYFIVE'
+from pathlib import Path
+root=Path('hosting-public')
+p=root/'academic.js';s=p.read_text()
+def once(a,b):
+ global s
+ assert s.count(a)==1,(a[:150],s.count(a))
+ s=s.replace(a,b,1)
+once('let queue=[],cursor=0,timer=null;', '''let lanes=[],positions=[0,0,0,0,0],timer=null;
+const laneOptions={session:'Session dates & countdown',parents:'Parent accounts',admissions:'New admissions',leavers:'Left families / students',exam:'Term results — top 3',friday:'Friday tests',talent:'Talent tests',tests:'Other school tests',teacher:'Teacher attendance',teachersummary:'Teacher totals',teacherlate:'Late teachers',teachertop:'Top attendance teachers',staff:'Other staff attendance',fees:'Fee summary',paid:'Today fees received',pending:'Monthly pending fees',overdue:'Overdue accounts',students:'Student counts',attendance:'Student attendance',achievement:'Attendance achievements',late:'Late students',birthday:'Birthdays',activities:'School activities / notices',visitors:'Visitors',upcoming:'Upcoming exams'};
+const laneDefaults=[['session','parents','admissions','leavers'],['exam','friday','talent','tests','upcoming'],['teachersummary','teacher','teacherlate','teachertop','staff'],['fees','paid','pending','overdue'],['students','attendance','achievement','late','birthday','activities','visitors']];
+const styles=['fly','flip','zoom','fade'];
+const laneConfig=()=>laneDefaults.map((categories,i)=>{const v=S.dashboardLaneConfig?.[i];return {categories:Array.isArray(v?.categories)?[...new Set(v.categories.filter(k=>Object.hasOwn(laneOptions,k)))]:categories,style:styles.includes(v?.style)?v.style:'fly'}});
+function category(s){const c=s.cat;return s.category||(/EXAM RESULT/.test(c)?'exam':/FRIDAY TEST/.test(c)?'friday':/TALENT TEST/.test(c)?'talent':/UPCOMING EXAM/.test(c)?'upcoming':/SCHOOL TEST/.test(c)?'tests':/TODAY FEE/.test(c)?'paid':/MONTHLY PENDING/.test(c)?'pending':/OVERDUE/.test(c)?'overdue':/ADMISSION UPDATE/.test(c)?'admissions':/TEACHER ATTENDANCE/.test(c)?'teacher':/STUDENT ATTENDANCE/.test(c)?'attendance':/ATTENDANCE ACHIEVEMENT/.test(c)?'achievement':/LATE ARRIVAL/.test(c)?'late':/BIRTHDAY/.test(c)?'birthday':/VISITOR/.test(c)?'visitors':/STAFF|ADMIN ATTENDANCE|EMPLOYEE ATTENDANCE/.test(c)?'staff':'activities')}
+const canConfigure=()=>owner()||advanceFullAdmin();
+window.AdvanceFiveSettings=()=>{if(!canConfigure())return;const cfg=laneConfig();showDialog('Dashboard slides · Settings','<form data-five-settings class="form"><p>Choose any categories for each independent slide and its motion. Changes apply to this school only.</p>'+cfg.map((v,i)=>'<fieldset class="five-config"><legend>Slide '+(i+1)+'</legend><label>Animation<select name="style'+i+'">'+styles.map(st=>'<option '+(v.style===st?'selected':'')+' value="'+st+'">'+st.toUpperCase()+'</option>').join('')+'</select></label><details><summary>Categories · '+v.categories.length+' selected</summary>'+Object.entries(laneOptions).map(([k,label])=>'<label class="five-check"><input type="checkbox" name="lane'+i+'" value="'+k+'" '+(v.categories.includes(k)?'checked':'')+'> '+E(label)+'</label>').join('')+'</details></fieldset>').join('')+'<button type="submit" class="primary">Save</button><p role="status"></p></form>',true)};
+document.addEventListener('submit',async e=>{const f=e.target.closest?.('[data-five-settings]');if(!f)return;e.preventDefault();e.stopImmediatePropagation();if(!canConfigure()||!BOOT.cloud||f.dataset.busy)return;const d=new FormData(f),old=S.dashboardLaneConfig,b=f.querySelector('button'),status=f.querySelector('[role=status]');f.dataset.busy='1';b.disabled=true;try{S.dashboardLaneConfig=laneDefaults.map((_,i)=>({categories:d.getAll('lane'+i).filter(k=>Object.hasOwn(laneOptions,k)),style:styles.includes(d.get('style'+i))?d.get('style'+i):'fly'}));if(!save())throw Error('Could not save settings');await BOOT.flush();status.textContent='Saved ✓';render()}catch(err){if(old===undefined)delete S.dashboardLaneConfig;else S.dashboardLaneConfig=old;status.textContent=err.message||'Save failed'}finally{delete f.dataset.busy;b.disabled=false}},true);
+function jump(e){const b=e.target.closest?.('[data-five-jump]');if(!b||!advanceDashboardOverviewAllowed())return;if(e.type==='keydown'&&!['Enter',' '].includes(e.key))return;e.preventDefault();document.getElementById('five-detail-'+b.dataset.fiveJump)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})}
+document.addEventListener('click',jump);document.addEventListener('keydown',jump);''')
+start=s.index('const card=s=>',s.index('/* TOSS Royal 3D dashboard'))
+end=s.index('function table(',start)
+s=s[:start]+'''const card=(s,style,i)=>'<div class="five-slide five-'+E(style)+'" data-tone="'+E(s.tone||'gold')+'" '+(s.category==='empty'?'':'role="button" tabindex="0" data-five-jump="'+E(category(s))+'"')+'><div class="five-portrait">'+portrait(s.photo,s.name||s.cat)+'</div><div class="five-copy"><small>'+E(s.cat)+'</small><strong>'+E(s.title)+'</strong><b>'+E(s.name||'')+'</b><span>'+E([s.sub,s.detail].filter(Boolean).join(' · '))+'</span></div><div class="five-value">'+E(s.result||'')+'</div></div>';
+function laneCard(i){const l=lanes[i];return card(l.items[positions[i]%l.items.length],l.style,i)}
+function tick(){const node=document.getElementById('royal-motion-stage');if(!node||!advanceDashboardOverviewAllowed()){lanes=[];positions=[0,0,0,0,0];clearInterval(timer);timer=null;return}for(let i=0;i<lanes.length;i++){const el=node.querySelector('[data-five-lane="'+i+'"]');if(el&&lanes[i].items.length>1&&!el.contains(document.activeElement)){positions[i]=(positions[i]+1)%lanes[i].items.length;el.innerHTML=laneCard(i)}}}
+'''+s[end:]
+once("term.t.label||'Term '+(term.i+1)","(['FIRST TERM','SECOND TERM','THIRD TERM','FOURTH TERM'][term.i]||term.t.label||'Term '+(term.i+1))")
+once(' queue=slides;cursor%=queue.length;if(!timer)timer=setInterval(tick,5000);', ''' const addCategory=(category,cat,title,name,sub,detail,result,tone,ph)=>{add(cat,title,name,sub,detail,result,tone,ph);slides.at(-1).category=category};
+ const next=A.sessions.filter(q=>q.status==='Upcoming'&&q.start>d).sort((a,b)=>a.start.localeCompare(b.start))[0];
+ if(x){const remaining=Math.max(0,Math.ceil((Date.parse(x.end)-Date.parse(d))/86400000));addCategory('session','SESSION STATUS','Session '+(x.name||x.year), 'Ends '+x.end,next?'Next '+next.name+' starts '+next.start:'No upcoming session recorded','',Number.isFinite(remaining)?remaining+' DAYS LEFT':'—','green')}
+ if(canParents&&x){const accounts=Object.entries(x.familyAccounts||{}),current=accounts.filter(([,p])=>valid(p)),leftAccounts=accounts.filter(([,p])=>String(p?.status).toLowerCase()==='leave'),newAccounts=current.filter(([,p])=>p.admissionDate===d);addCategory('parents','PARENT ACCOUNTS','Active '+current.length,'Total '+accounts.length,'New today '+newAccounts.length,'Left '+leftAccounts.length,'ACCOUNTS','gold');for(const [id,p] of newAccounts){const q=p.profile||registry.parents?.[id]||{};addCategory('admissions','NEW PARENT ACCOUNT','NEW ADMISSION',q.father?.name||q.name||id,id,p.admissionDate,'WELCOME','green',q.father?.photo||q.photo)}for(const [id,p] of leftAccounts){const q=p.profile||registry.parents?.[id]||{};addCategory('leavers','LEFT FAMILY','LEFT ACCOUNT',q.father?.name||q.name||id,id,p.leaveDate||'','LEFT','red',q.father?.photo||q.photo)}}
+ if(canStudent&&x)for(const [id,r] of Object.entries(x.familyEnrollments||{})){if(String(r?.status).toLowerCase()!=='leave')continue;const p=r.profile||registry.students?.[r.ad||id]||{};addCategory('leavers','LEFT STUDENT','LEFT SCHOOL',p.name||r.ad||id,classes.find(c=>c.id===r.classId)?.name||'',r.leaveDate||'','LEFT','red',p.photo)}
+ if(canAttend){const teachers=staff.filter(p=>p.r.role==='Teacher');addCategory('teachersummary','TEACHER SUMMARY','Total teachers '+teachers.length,'Present '+(working?teachers.filter(p=>p.mark==='P').length:'—'),'Absent '+(working?teachers.filter(p=>p.mark==='A').length:'—'),'Leave '+(working?teachers.filter(p=>p.mark==='L').length:'—'),'TODAY','green');const open=x&&taTiming(x,d)?.schoolOpen;for(const p of teachers){if(working&&taMinutes(p.at)!==null&&taMinutes(open)!==null&&taMinutes(p.at)>taMinutes(open))addCategory('teacherlate','TEACHER LATE ARRIVAL','LATE',p.r.name||p.id,p.id,'Check-in '+p.at,(taMinutes(p.at)-taMinutes(open))+' MIN LATE','red',p.r.photo)}
+ const ranked=teachers.map(p=>{const rows=Object.entries(x?.tossAttendance?.teacher?.[p.id]||{}).filter(([k])=>k.startsWith(month)&&k<=d).map(([,r])=>{const m=String(typeof r==='string'?r:r?.status||r?.mark||'').toLowerCase();return ['a','absent','l','leave'].includes(m)?'A':['p','present'].includes(m)||r?.checkIn?'P':''}).filter(Boolean);return {p,total:rows.length,n:rows.filter(v=>v==='P').length}}).filter(v=>v.total).sort((a,b)=>b.n/b.total-a.n/a.total||b.n-a.n||a.p.id.localeCompare(b.p.id));ranked.slice(0,3).forEach((v,i)=>addCategory('teachertop','TOP TEACHERS · ATTENDANCE',['FIRST','SECOND','THIRD'][i]+' POSITION',v.p.r.name||v.p.id,v.p.id,month+' · '+v.n+'/'+v.total+' marked days',pct(v.n,v.total),'gold',v.p.r.photo))}
+ if(feeOk)addCategory('fees','FEE SUMMARY','Monthly total '+money(fee.total),'Month received '+money(fee.month),'Today received '+money(fee.today),'Outstanding '+money(fee.due),'FEES','green');
+ if(canStudent)addCategory('students','STUDENT SUMMARY','Total students '+people.length,'Boys '+groups[0].length+' · Girls '+groups[1].length,'Present '+totalAtt[1]+' · Absent '+totalAtt[2],'','TODAY','green');
+ const grouped={};for(const slide of slides){const k=category(slide);(grouped[k]??=[]).push(slide)}
+ lanes=laneConfig().map((l,i)=>{const items=l.categories.flatMap(k=>grouped[k]||[]);return {style:l.style,items:items.length?items:[{category:'empty',cat:'SLIDE '+(i+1),title:'No recorded updates',name:'',detail:'Selected categories have no available records',tone:'gold'}]}});
+ if(!timer)timer=setInterval(tick,5000);
+ const detailGroups=Object.keys(laneOptions).filter(k=>grouped[k]?.length).map(k=>'<section class="royal-panel five-detail" id="five-detail-'+k+'"><h3>'+E(laneOptions[k])+'</h3>'+grouped[k].map(v=>'<div class="five-detail-row"><div class="five-detail-photo">'+portrait(v.photo,v.name)+'</div><div><b>'+E(v.title)+' · '+E(v.name)+'</b><small>'+E([v.sub,v.detail].filter(Boolean).join(' · '))+'</small></div><strong>'+E(v.result||'')+'</strong></div>').join('')+'</section>').join('');''')
+once("'<div id=\"royal-motion-stage\">'", "'<div id=\"royal-motion-stage\">'") if False else None
+once("'+card(queue[cursor])+'","'+lanes.map((l,i)=>'<div class=\"five-lane\" data-five-lane=\"'+i+'\">'+laneCard(i)+'</div>').join('')+'")
+once("+classPanel+academics+services+activities+'</section>'","+classPanel+academics+services+activities+detailGroups+'</section>'")
+p.write_text(s)
+p=root/'app.js';s=p.read_text()
+once("+button('install-app','Install App')+(auth?", "+(auth?'':button('install-app','Install App'))+(auth?")
+# Place school brand in the owner information, inside the single card.
+for expr in ['S.school','p']:
+ brand='<div class="advance-school-title">'+ "'+advanceSchoolLogo("+expr+")+'<h1 dir=\"auto\">'+esc("+expr+".name)+'</h1></div>"
+ # only the compact banner, not public page
+ if expr=='S.school':
+  once(brand+'<div class="owner">\'+photo+\'<div>', '<div class="owner">\'+photo+\'<div>'+brand)
+ else:
+  once(brand+'<div class="owner"><img', '<div class="owner"><img')
+  once('alt="Owner photo"><div><small class="advance-owner-id">','alt="Owner photo"><div>'+brand+'<small class="advance-owner-id">')
+once("button('admin-visitors','Visitor Folder')+button('banners','Public Page Settings')","button('admin-visitors','Visitor Folder')+button('banners','Public Page Settings')+button('five-dashboard-settings','Dashboard Settings')+button('install-app','Install App')")
+once("button('birthday-dashboard-settings','Dashboard Settings')","button('birthday-dashboard-settings','Birthday Settings')+button('five-dashboard-settings','Dashboard Settings')+button('install-app','Install App')")
+once("case 'birthday-dashboard-settings':","case 'five-dashboard-settings':window.AdvanceFiveSettings?.();break;\ncase 'birthday-dashboard-settings':")
+p.write_text(s)
+p=root/'compact.css'
+p.write_text(p.read_text()+r'''
+/* TOSS five independently rotating private dashboard lanes */
+html body .advance-compact-owner{padding:5px!important;margin-block:4px!important}
+html[data-language] body .advance-compact-owner .owner,html body .advance-compact-owner .owner{padding:3px!important;border:0!important;box-shadow:none!important;align-items:center!important;gap:6px!important}
+html[data-language] body .advance-compact-owner .owner .avatar,html body .advance-compact-owner .owner .avatar{width:clamp(58px,19vw,100px)!important;height:clamp(58px,19vw,100px)!important;max-width:26%!important;object-fit:cover}
+html body .advance-compact-owner .owner .advance-school-title{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:5px!important;margin:0 0 2px!important;padding:0!important;border:0!important}
+html body .advance-compact-owner .owner .advance-school-title :is(.advance-school-logo,.advance-school-logo-placeholder){width:27px!important;height:27px!important;min-width:27px!important;font-size:16px!important;object-fit:contain}
+html[data-language] body .advance-compact-owner .owner .advance-school-title h1,html body .advance-compact-owner .owner .advance-school-title h1{font-size:clamp(13px,4.2vw,22px)!important;line-height:1.1!important;text-align:start!important}
+html body .advance-compact-owner .owner strong{font-size:clamp(13px,3.7vw,20px)!important}
+html body .advance-compact-owner .owner small{font-size:clamp(9px,2.6vw,12px)!important;line-height:1.15!important}
+html body .advance-compact-owner .owner .advance-owner-settings{margin:1px 0!important}
+html body #royal-motion-stage{display:grid;gap:5px;overflow:hidden;padding:2px}
+html body #royal-motion-stage .five-lane{min-width:0;perspective:750px;overflow:hidden;padding:1px 1px 4px}
+html body #royal-motion-stage .five-slide{display:grid;grid-template-columns:38px minmax(0,1fr) minmax(50px,25%);align-items:center;gap:7px;min-height:67px;padding:5px 7px;box-sizing:border-box;border:1px solid #e9ce92;border-radius:10px;box-shadow:0 3px #9c752f,inset 0 1px #ffffff80,0 5px 7px #0005;background:linear-gradient(120deg,#14354c,#235a72 58%,#11293b)!important;color:#fff!important;cursor:pointer;transform-origin:center}
+html body #royal-motion-stage .five-slide[data-tone="green"]{background:linear-gradient(120deg,#0c4b44,#147565,#123b36)!important;box-shadow:0 3px #0d5544,inset 0 1px #ffffff80,0 5px 7px #0004}
+html body #royal-motion-stage .five-slide[data-tone="red"]{background:linear-gradient(120deg,#51223c,#87404d,#411c2e)!important;box-shadow:0 3px #743040,inset 0 1px #ffffff80,0 5px 7px #0004}
+html body #royal-motion-stage .five-portrait{width:38px;height:42px;display:grid;place-items:center;overflow:hidden;border:1px solid #f4d99a;border-radius:7px;background:#102c3b;color:#ffe9a4;font-weight:900;font-size:20px}
+html body #royal-motion-stage .five-portrait img{width:100%;height:100%;object-fit:cover}
+html body #royal-motion-stage .five-copy{display:grid;gap:1px;line-height:1.1;min-width:0}
+html body #royal-motion-stage .five-copy small{color:#ffe4a1!important;font-size:9px!important;font-weight:900;letter-spacing:.35px;line-height:1.1}
+html body #royal-motion-stage .five-copy strong{color:#fff!important;font-size:clamp(12px,3.6vw,17px)!important;line-height:1.12!important;overflow-wrap:anywhere}
+html body #royal-motion-stage .five-copy b{color:#fff!important;font-size:11px!important;overflow-wrap:anywhere}
+html body #royal-motion-stage .five-copy span{color:#d9eaf2!important;font-size:9px!important;overflow-wrap:anywhere}
+html body #royal-motion-stage .five-value{color:#ffe3a3!important;text-align:end;font-size:11px;font-weight:900;overflow-wrap:anywhere}
+html body #royal-motion-stage .five-fly{animation:five-fly .45s cubic-bezier(.18,.8,.2,1)}
+html body #royal-motion-stage .five-flip{animation:five-flip .55s ease-out}
+html body #royal-motion-stage .five-zoom{animation:five-zoom .5s ease-out}
+html body #royal-motion-stage .five-fade{animation:five-fade .5s ease-out}
+@keyframes five-fly{from{transform:translateX(105%);opacity:.4}to{transform:translateX(0);opacity:1}}
+@keyframes five-flip{from{transform:rotateX(-85deg);opacity:0}to{transform:rotateX(0);opacity:1}}
+@keyframes five-zoom{from{transform:scale(.78);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes five-fade{from{opacity:0}to{opacity:1}}
+.five-detail{scroll-margin-top:18px}
+.five-detail-row{display:grid;grid-template-columns:29px minmax(0,1fr) 26%;gap:6px;align-items:center;border-bottom:1px solid #bdcfc5;padding:5px 0}
+.five-detail-row:last-child{border:0}
+.five-detail-photo{width:29px;height:32px;display:grid;place-items:center;overflow:hidden;border-radius:5px;background:#d7e6db;color:#153d34;font-size:15px;font-weight:bold}
+.five-detail-photo img{width:100%;height:100%;object-fit:cover}
+.five-detail-row b,.five-detail-row strong{font-size:11px;overflow-wrap:anywhere}
+.five-detail-row small{display:block;overflow-wrap:anywhere}
+.five-detail-row strong{text-align:right}
+.five-config{border:1px solid #bba368;border-radius:8px;padding:6px;margin:3px 0;min-width:0}
+.five-config summary{cursor:pointer;padding:7px 3px;font-weight:700}
+.five-config .five-check{display:flex!important;align-items:center;gap:8px;text-align:start;padding:3px;min-height:26px}
+.five-config .five-check input{width:16px!important;height:16px!important;min-width:16px!important;margin:0!important}
+@media(prefers-reduced-motion:reduce){html body #royal-motion-stage .five-slide{animation:none!important}}
+''')
+p=root/'app.js';s=p.read_text()
+# External UI modules may mount account actions after render. Keep the original handler,
+# but expose owner messages via settings and not as an extra header button.
+s+="""
+;(()=>{const root=document.getElementById('root');if(!root)return;let queued=false;function mount(){const host=root.querySelector('#owner-settings');const actions=root.querySelector('header.top .actions');if(!actions)return;for(const b of actions.querySelectorAll('button')){const name=(b.textContent||'').trim();if(b.dataset.advanceSelfPassword||/^(Change Password|پاس ورڈ تبدیل کریں|Reset Password|پاس ورڈ ری سیٹ)$/i.test(name)){b.hidden=true;b.style.setProperty('display','none','important');continue}if(!/^(Owner Messages|اونر پیغامات|مالک کے پیغامات)$/i.test(name))continue;b.hidden=true;b.style.setProperty('display','none','important');if(host&&!host.querySelector('[data-five-owner-messages]')){const proxy=document.createElement('button');proxy.type='button';proxy.dataset.fiveOwnerMessages='1';proxy.textContent=name;proxy.addEventListener('click',()=>b.click());host.append(proxy)}}}new MutationObserver(()=>{if(!queued){queued=true;queueMicrotask(()=>{queued=false;mount()})}}).observe(root,{childList:true,subtree:true});mount()})();
+"""
+p.write_text(s)
+
+PYFIVE
+node --check hosting-public/app.js
+node --check hosting-public/academic.js
+node <<'JSFIVE'
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const a=fs.readFileSync('hosting-public/academic.js','utf8');const start=a.indexOf('/* TOSS Royal 3D dashboard'),end=a.indexOf('const prevPage=page;',start);
+const x={id:'2026',name:'2026',start:'2026-01-01',end:'2026-12-31',status:'Active',classes:[{id:'c',name:'Play',subjects:[{id:'m',name:'Math',marks:100}]}],familyEnrollments:{ST1:{ad:'ST1',classId:'c',profile:{name:'Student A',gender:'male'},admissionDate:'2026-12-05'}},familyAccounts:{AC1:{status:'Active',admissionDate:'2026-12-05',profile:{father:{name:'Parent A'}},feeLedgerPayments:[]}},terms:[{label:'Term 1'},{label:'Term 2'},{label:'Term 3'}],yearResults:{ST1:[null,null,[{subject:'m',maximum:100,obtained:90}]]},tossAttendance:{teacher:{T1:{'2026-12-05':{status:'P',checkIn:'08:00'}}}}};
+let permitted=true,allowedAll=true,callback,settings='';
+const ctx={window:{},document:{addEventListener(){},getElementById(){return null}},S:{employeeDirectory:{records:{T1:{role:'Teacher',name:'Teacher A'}}}},A:{sessions:[x,{name:'2027',status:'Upcoming',start:'2027-01-01'}]},advanceDashboardOverviewAllowed:()=>permitted,owner:()=>true,advanceFullAdmin:()=>false,esc:v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),active:()=>x,taToday:()=> '2026-12-05',taAuto:()=>false,allowed:()=>allowedAll,registry:{students:{},parents:{}},taStatus:()=> 'P',advanceExamGrade:()=> 'A',ledgerMoney:v=>v,advanceLedgerPreview:()=>({months:[]}),advanceBirthdayAccess:()=>false,advanceCalendarEvents:()=>[],taTiming:()=>({schoolOpen:'07:45'}),taMinutes:v=>/^\d\d:\d\d$/.test(v||'')?Number(v.slice(0,2))*60+Number(v.slice(3)):null,setInterval:fn=>{callback=fn;return 1},clearInterval(){},console,showDialog:(t,h)=>settings=h};
+vm.createContext(ctx);vm.runInContext(a.slice(start,end),ctx);
+let html=ctx.window.AdvanceRoyalDashboard();assert.equal((html.match(/data-five-lane=/g)||[]).length,5);assert.match(html,/THIRD TERM/);assert.match(html,/26 DAYS LEFT/);assert.match(html,/2027 starts 2027-01-01/);assert.match(html,/Teacher A/);assert.match(html,/Parent A/);assert.match(html,/five-detail-exam/);assert.match(html,/five-detail-teachertop/);ctx.window.AdvanceFiveSettings();assert.equal((settings.match(/<fieldset/g)||[]).length,5);assert.match(settings,/FLIP/);ctx.S.dashboardLaneConfig=[{style:'zoom',categories:['exam']}];html=ctx.window.AdvanceRoyalDashboard();assert.match(html,/five-zoom/);allowedAll=false;html=ctx.window.AdvanceRoyalDashboard();assert.doesNotMatch(html,/Parent A|Student A|Teacher A/);permitted=false;assert.equal(ctx.window.AdvanceRoyalDashboard(),'');callback();console.log('PASS five lanes, real records, term, upcoming session, click destinations, settings, permissions');
+
+JSFIVE
