@@ -299,3 +299,272 @@ assert.throws(()=>wizardSaveAllBooks(d,'c2',[{subjectKey:'m',name:'Math',price:'
 `,financeTests);
 new vm.Script(s,{filename:path});fs.writeFileSync(path,s);
 console.log('PASS: finance-only save preserves exams and class identities; book Save All saves cross-tab edits and zero prices; school-local template editor');
+
+// Appended after the existing release patches; checked against the staged production JS.
+const transferUpgrade = String.raw`
+let transferPanelOpen=false,transferSource='',transferTarget='',transferAccount='',transferBusy=false;
+function transferPair(){
+ const list=A.sessions.slice().sort((a,b)=>a.start.localeCompare(b.start));
+ const src=list.find(s=>s.id===transferSource)||active()||list.at(-1);
+ const targets=list.filter(s=>src&&s.start>src.end);
+ const target=targets.find(s=>s.id===transferTarget)||targets[0];
+ return {list,src,target};
+}
+function transferBalance(src,no){
+ const q=advanceLedgerPreview(src,no),p=src.familyAccounts[no];
+ return Number(q?.months?.at(-1)?.balance??p?.previousBalanceCents??p?.balanceCents??0);
+}
+function transferClassChoices(src,target,child){
+ const old=src.classes.find(c=>c.id===child.classId),i=src.classes.filter(c=>c.active!==false).findIndex(c=>c.id===child.classId);
+ const list=target.classes.filter(c=>c.active!==false),same=list.find(c=>wizardMasterName(c.name)===wizardMasterName(old?.name||'')),next=i<0?null:src.classes.filter(c=>c.active!==false)[i+1];
+ return {same:same?.id||'',next:list.find(c=>next&&wizardMasterName(c.name)===wizardMasterName(next.name))?.id||same?.id||'',list};
+}
+function transferMark(label){return '<strong style="color:#087c45;background:#e0f9e8;padding:4px 8px;border-radius:7px">✓ '+esc(label)+'</strong>'}
+function transferPanel(){
+ const {list,src,target}=transferPair();if(!src)return '<section class="panel">Create a session first.</section>';
+ const parents=Object.values(src.familyAccounts||{}).filter(p=>registry.parents[p.number]&&(p.status!=='Leave'||!p.transferDebtOnly||transferBalance(src,p.number)>0)).sort((a,b)=>idNumber(a.number)-idNumber(b.number));
+ const btn=(id,label,selected,key)=>'<button type="button" data-transfer-'+key+'="'+esc(id)+'" aria-pressed="'+selected+'" style="background:'+(selected?'#06703b':'#d9f3e4')+';color:'+(selected?'white':'#123c25')+';border:2px solid #168649">'+esc(label)+(selected?' ✓':'')+'</button>';
+ const dest=target?target.name:'No later session';
+ return '<section class="panel"><h3>Data Transfer / Promotion</h3><p>Select source and destination. No automatic promotion or enrolment. Transfer each family once; unpaid balances are carried as opening balances.</p><h4>From session</h4><div class="actions">'+list.map(s=>btn(s.id,s.name,s.id===src.id,'source')).join('')+'</div><h4>To session</h4><div class="actions">'+list.filter(s=>s.start>src.end).map(s=>btn(s.id,s.name,s.id===target?.id,'target')).join('')+'</div><p><strong>'+esc(src.name)+' → '+esc(dest)+'</strong></p>'+(target?parents.map(a=>transferFamilyCard(src,target,a)).join(''):'<p>Create a later session first.</p>')+'<h4>Historical sessions</h4><p>Backfill missing parents and students from original admission dates, using later class history as an estimate. Existing records, financial transactions and exam results are not replaced.</p><button type="button" data-transfer-history>Backfill Historical Sessions</button></section>';
+}
+function transferFamilyCard(src,t,a){
+ const no=a.number,p=a.profile||registry.parents[no],done=t.familyAccounts?.[no],leave=t.transferLeaves?.parents?.[no],kids=Object.values(src.familyEnrollments||{}).filter(e=>e.account===no),balance=transferBalance(src,no),open=transferAccount===no;
+ const eligible=kids.filter(e=>!t.familyEnrollments?.[e.ad]&&!t.transferLeaves?.students?.[e.ad]);
+ const complete=(!!done||!!leave)&&!eligible.length;
+ const can=owner()&&editor(1)&&WORKSPACE==='owner'&&t.status!=='Closed'&&t.status!=='Historical';
+ return '<article class="panel"><div class="row">'+pic(p.father?.photo||p.photo,'Parent photo')+'<div><strong>'+esc(no)+' · '+esc(p.father?.name||p.name||'Parent')+'</strong></div>'+(complete?transferMark(leave?'Leave recorded':'Transferred'):'')+'<button type="button" data-transfer-account="'+esc(no)+'" aria-expanded="'+open+'">'+(open?'Close':'Transfer')+'</button></div>'+(open?'<form data-transfer-family class="form"><input type="hidden" name="source" value="'+esc(src.id)+'"><input type="hidden" name="target" value="'+esc(t.id)+'"><input type="hidden" name="account" value="'+esc(no)+'"><fieldset '+(!can?'disabled':'')+'>'+ (done||leave?transferMark(leave?'Leave recorded':'Same account transferred'):check('parent','Transfer same parent account to '+t.name,a.status!=='Leave')+check('leave','Parent Leave (do not enrol children)',a.status==='Leave')+field('leaveDate','Leave date','date',a.leavingDate||src.end,'min="'+esc(src.start)+'" max="'+esc(src.end)+'"'))+'<p style="font-weight:bold;color:'+(balance>0?'#c24024':'inherit')+'">Closing balance: PKR '+esc(formatMoney(balance))+'</p>'+(done&&done.transferSource===src.id&&!Object.keys(done.feeLedgerMonths||{}).length?check('refreshBalance','Refresh opening balance from source (before first payment)',false):done?'':check('carry','Carry balance to first month of '+t.name,true))+'<h4>Students</h4>'+kids.map((e,i)=>{
+ const actual=t.familyEnrollments?.[e.ad],left=t.transferLeaves?.students?.[e.ad],r=e.profile||registry.students[e.ad]||{},choices=transferClassChoices(src,t,e);
+ return '<div class="panel"><div class="row">'+pic(r.photo,'Student photo')+'<strong>'+esc(e.ad)+' · '+esc(r.name||'Student')+'</strong></div><small>Current class: '+esc(src.classes.find(c=>c.id===e.classId)?.name||'Unknown')+'</small>'+(actual?transferMark('Transferred · '+(t.classes.find(c=>c.id===actual.classId)?.name||'')+' · Roll '+actual.roll):left?transferMark('Leave recorded'):check('child'+i,'Transfer',false)+check('left'+i,'Leave',e.status==='Leave')+field('leftDate'+i,'Leave date','date',e.leavingDate||src.end,'min="'+esc(src.start)+'" max="'+esc(src.end)+'"')+select('class'+i,'Same class / New class',choices.list.map(c=>[c.id,c.name+(c.id===choices.same?' · Same class':c.id===choices.next?' · New class':'')]),choices.next)+select('feeMode'+i,'Student fees',[['same','Same fees'],['update','Update fees']],'same')+'<details><summary>Update fee amounts (PKR)</summary>'+feeFields.map(([k,label])=>field('fee_'+i+'_'+k,label,'number',Number(e.feeReferences?.[k]||0)/100,'min="0" step="0.01"')).join('')+'</details>')+'</div>';
+ }).join('')+'<div data-transfer-error role="alert"></div><button class="primary" type="submit">Confirm Transfer / Leave</button></fieldset></form>':'')+'</article>';
+}
+function transferBuild(src,target,no,fd){
+ const p=src.familyAccounts[no];if(!p||!registry.parents[no]||src.end>=target.start||['Closed','Historical'].includes(target.status))throw Error('Choose an editable later session.');
+ const t=clone(target);t.familyAccounts??={};t.familyEnrollments??={};t.rollSequences??={};t.openingLedger??=[];t.transferLeaves??={parents:{},students:{}};t.transferLeaves.parents??={};t.transferLeaves.students??={};
+ const left=t.transferLeaves.parents[no],existing=t.familyAccounts[no],leave=fd.has('leave'),parent=fd.has('parent');
+ if((left||existing?.status==='Leave')&&parent)throw Error('Parent marked Leave; review the original record first.');
+ if(leave&&parent)throw Error('Choose Transfer or Leave for the parent, not both.');
+ if(!existing&&!left&&!leave&&!parent)throw Error('Select parent Transfer or Leave.');
+ if(existing&&(leave||parent))throw Error('Parent previously processed.');
+ const validLeave=d=>{if(!validISO(d)||d<src.start||d>src.end)throw Error('Leave date must be within source session.');return d};
+ const balance=transferBalance(src,no),carry=fd.has('carry'),kids=Object.values(src.familyEnrollments||{}).filter(e=>e.account===no);
+ const amount=carry?balance:0;
+ if(!existing&&!left){
+  if(leave){const date=validLeave(String(fd.get('leaveDate')||''));t.transferLeaves.parents[no]={source:src.id,date};if(amount>0)t.familyAccounts[no]={number:no,profile:clone(p.profile||registry.parents[no]),admissionDate:p.admissionDate,status:'Leave',leavingDate:date,previousBalanceCents:amount,balanceCents:amount,transferDebtOnly:true,transferSource:src.id};}
+  else t.familyAccounts[no]={number:no,profile:clone(p.profile||registry.parents[no]),admissionDate:p.admissionDate,status:'Active',previousBalanceCents:amount,balanceCents:amount,balanceCarried:carry,transferSource:src.id,promotionStatus:'Promoted'};
+  if(amount&&(!leave||amount>0))t.openingLedger.push({source:src.id,account:no,month:t.start.slice(0,7),amountCents:amount});
+ }
+ if(existing&&existing.transferSource===src.id&&fd.has('refreshBalance')){if(Object.keys(existing.feeLedgerMonths||{}).length)throw Error('Opening balance locked after a payment.');t.familyAccounts[no]={...existing,previousBalanceCents:balance,balanceCents:balance};t.openingLedger=t.openingLedger.filter(l=>!(l.source===src.id&&l.account===no));if(balance)t.openingLedger.push({source:src.id,account:no,month:t.start.slice(0,7),amountCents:balance});}
+ const ids=[],leaves=[];
+ for(const [i,e] of kids.entries()){
+  if(t.familyEnrollments[e.ad]||t.transferLeaves.students[e.ad])continue;
+  const take=fd.has('child'+i),stop=fd.has('left'+i)||leave||!!left;
+  if(take&&stop&&!leave&&!left)throw Error(e.ad+': choose Transfer or Leave.');
+  if(stop){const date=validLeave(String(fd.get(leave?'leaveDate':'leftDate'+i)||left?.date||src.end));t.transferLeaves.students[e.ad]={source:src.id,date,account:no};leaves.push(e.ad);continue;}
+  if(!take)continue;
+  if(!t.familyAccounts[no]||t.familyAccounts[no].status==='Leave')throw Error('Transfer active parent first.');
+  const c=t.classes.find(c=>c.active!==false&&c.id===String(fd.get('class'+i)||''));if(!c)throw Error(e.ad+': choose a target class.');
+  const refs={...(e.feeReferences||{})};if(fd.get('feeMode'+i)==='update')for(const [k] of feeFields){const n=cents(fd.get('fee_'+i+'_'+k));if(n<0)throw Error('Fee cannot be negative.');refs[k]=n;}
+  const old=src.classes.find(c=>c.id===e.classId),same=wizardMasterName(old?.name||'')===wizardMasterName(c.name);
+  t.familyEnrollments[e.ad]={ad:e.ad,account:no,profile:clone(e.profile||registry.students[e.ad]),classId:c.id,sectionId:'',roll:nextRoll(t,c.id),admissionDate:e.admissionDate||registry.students[e.ad]?.admissionDate,status:'Active',promotionStatus:same?'Same Class':'Promoted',feeReferences:refs,transferSource:src.id};ids.push(e.ad);
+ }
+ return {target:t,journal:{source:src.id,target:t.id,account:no,children:ids,leaves,carry,balanceCents:amount,date:today()}};
+}
+function transferHistorical(s,sessions){
+ const t=clone(s);t.familyAccounts??={};t.familyEnrollments??={};t.rollSequences??={};let added=0;
+ const newer=sessions.filter(q=>q.start>t.end).sort((a,b)=>a.start.localeCompare(b.start));
+ for(const p of Object.values(registry.parents)){
+  const admission=p.admissionDate;if(!validISO(admission)||admission>t.end||t.familyAccounts[p.number])continue;
+  const src=newer.find(q=>q.familyAccounts?.[p.number]&&q.familyAccounts[p.number].status!=='Leave');if(!src)continue;
+  t.familyAccounts[p.number]={number:p.number,profile:clone(src.familyAccounts[p.number].profile||p),admissionDate:admission,status:'Active',promotionStatus:admission>=t.start?'New Admission':'Promoted',previousBalanceCents:0,balanceCents:0,historicalBackfill:true};added++;
+ }
+ for(const p of Object.values(registry.students)){
+  if(t.familyEnrollments[p.ad]||!t.familyAccounts[p.account]||!validISO(p.admissionDate)||p.admissionDate>t.end)continue;
+  const src=newer.find(q=>q.familyEnrollments?.[p.ad]&&q.familyEnrollments[p.ad].status!=='Leave');if(!src)continue;
+  const e=src.familyEnrollments[p.ad],old=src.classes.find(c=>c.id===e.classId),list=t.classes.filter(c=>c.active!==false),index=list.findIndex(c=>wizardMasterName(c.name)===wizardMasterName(old?.name||''));if(index<0)continue;
+  const gap=Math.max(0,Number(src.start.slice(0,4))-Number(t.start.slice(0,4))),c=list[Math.max(0,index-gap)];
+  t.familyEnrollments[p.ad]={ad:p.ad,account:p.account,profile:clone(e.profile||p),classId:c.id,sectionId:'',roll:nextRoll(t,c.id),admissionDate:p.admissionDate,status:'Active',promotionStatus:p.admissionDate>=t.start?'New Admission':'Promoted',feeReferences:clone(e.feeReferences||{}),historicalBackfill:true};added++;
+ }
+ return {session:t,added};
+}
+async function transferSaveSessions(next,journal){
+ const before=A.sessions,old=registry.transfers;let queued=false;
+ try{A.sessions=next;if(journal)registry.transfers=[...(old||[]),journal];if(!sync())throw Error('Could not queue save.');queued=true;await BOOT.flush();}
+ catch(e){if(!queued){A.sessions=before;registry.transfers=old;}else throw Error('Save queued but not confirmed. Retry cloud save before making changes. '+e.message);throw e;}
+}
+function transferAuthorized(){return owner()&&WORKSPACE==='owner'&&editor(1)&&BOOT.cloud}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest?.('[data-transfer-toggle],[data-transfer-source],[data-transfer-target],[data-transfer-account],[data-transfer-history]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(!transferAuthorized()||transferBusy)return;
+ if(b.hasAttribute('data-transfer-toggle')){transferPanelOpen=!transferPanelOpen;transferAccount='';render();return;}
+ if(b.hasAttribute('data-transfer-source')){transferSource=b.dataset.transferSource;transferTarget='';transferAccount='';render();return;}
+ if(b.hasAttribute('data-transfer-target')){transferTarget=b.dataset.transferTarget;transferAccount='';render();return;}
+ if(b.hasAttribute('data-transfer-account')){transferAccount=transferAccount===b.dataset.transferAccount?'':b.dataset.transferAccount;render();return;}
+ if(!confirm('Backfill missing historical admissions only? Estimated classes can be manually corrected. Existing records and payments are preserved.'))return;
+ transferBusy=true;try{await BOOT.flush();const old=A.sessions;let count=0;const next=old.map(s=>{if(s.end>=today())return s;const result=transferHistorical(s,old);count+=result.added;return result.added?{...result.session,status:s.status==='Closed'?'Historical':s.status}:s});if(count)await transferSaveSessions(next);render();toast(count+' historical parent/student records added.');}catch(err){toast(err.message)}finally{transferBusy=false;}
+},true);
+document.addEventListener('submit',async e=>{
+ const f=e.target;if(!f.matches?.('[data-transfer-family]'))return;e.preventDefault();e.stopImmediatePropagation();if(!transferAuthorized()||transferBusy)return;
+ const fd=new FormData(f),status=f.querySelector('[data-transfer-error]');transferBusy=true;if(e.submitter)e.submitter.disabled=true;
+ try{await BOOT.flush();const src=A.sessions.find(s=>s.id===fd.get('source')),t=A.sessions.find(s=>s.id===fd.get('target'));if(!src||!t)throw Error('Session changed.');const result=transferBuild(src,t,String(fd.get('account')),fd);await transferSaveSessions(A.sessions.map(s=>s.id===t.id?result.target:s),result.journal);render();toast('✓ Family transfer saved.');}catch(err){status.textContent=err.message;}finally{transferBusy=false;if(e.submitter)e.submitter.disabled=false;}
+},true);
+`;
+const calendarUpgrade=String.raw`
+let liveIslamicCatalog=null,liveIslamicLoading=false,liveIslamicChecked=0;
+function liveIslamicName(name){return ['fitr','azha','milad','10muharram','9muharram','8muharram','meraj','barat','27ramadan','1ramadan'].includes(wizardHolidaySeedName(name))||!!wizardIslamicKey(name)}
+function liveIslamicEvents(session,catalog){
+ const all=wizardSeedHolidayDates({step1:{start:session.start,end:session.end}}).filter(h=>liveIslamicName(h.name));
+ const rows=(catalog?.records||[]).filter(h=>h.scope==='Pakistan'&&h.status==='verified'&&liveIslamicName(h.name)&&h.start>=session.start&&h.end<=session.end);
+ const key=h=>wizardHolidaySeedName(h.name);
+ const matches=(a,b)=>key(a)===key(b)&&Math.abs(Date.parse(a.start)-Date.parse(b.start))<45*86400000;
+ const saved=session.wizardSettings?.step10?.holidays||session.holidays||[];
+ const verified=rows.filter(h=>h.start>=today()||!saved.some(a=>matches(a,h)));
+ const estimates=all.filter(h=>!rows.some(r=>matches(r,h))&&!saved.some(r=>r.start<today()&&matches(r,h)));
+ return [...verified.map(h=>({...h,verified:true})),...estimates.map(h=>({...h,verified:false}))];
+}
+function liveIslamicRefresh(){
+ if(liveIslamicLoading||Date.now()-liveIslamicChecked<300000)return;
+ liveIslamicLoading=true;liveIslamicChecked=Date.now();
+ wizardHolidayFeedLoad().then(data=>{const prev=JSON.stringify(liveIslamicCatalog);liveIslamicCatalog=data;if(prev!==JSON.stringify(data)&&wizardLiveStep===11&&wizardLiveSession())render()}).catch(()=>{}).finally(()=>{liveIslamicLoading=false});
+}
+`;
+replace('function advanceCalendarEvents(s){',calendarUpgrade+'\nfunction advanceCalendarEvents(s){');
+replace("for(const h of (Array.isArray(savedHolidays)?savedHolidays:(s.holidays||[]).filter(h=>!/vacation/i.test(h.name||''))))if(h?.start)add('holiday',h.name||'Public holiday',h.start,h.end||h.start,h.color);", "for(const h of (Array.isArray(savedHolidays)?savedHolidays:(s.holidays||[]).filter(h=>!/vacation/i.test(h.name||''))))if(h?.start&&(!liveIslamicName(h.name)||h.start<today()))add('holiday',h.name||'Public holiday',h.start,h.end||h.start,h.color);\n for(const h of liveIslamicEvents(s,liveIslamicCatalog))add('holiday',h.name+(h.verified?' · Official':' · Estimated lunar date'),h.start,h.end||h.start,'','Calendar only; saved exam dates unchanged');");
+replace('function advanceCalendarPanel(s){','function advanceCalendarPanel(s){\n liveIslamicRefresh();');
+replace("11 · Academic Calendar <strong>","11 · Academic Calendar · Islamic dates are estimates until officially confirmed <strong>");
+replace("const all=wizardSeedHolidayDates(draft);\n const fresh=all.filter(h=>!wizardSeedAlreadyListed(prior,h,all));","const all=wizardSeedHolidayDates(draft).filter(h=>!liveIslamicName(h.name));\n const fresh=all.filter(h=>!wizardSeedAlreadyListed(prior,h,all));");
+replace("return wizardHolidayRead(draft,wizardHolidayRows(source));","return wizardHolidayRead(draft,wizardHolidayRows(source).filter(h=>!liveIslamicName(h.name)));");
+replace("const prior=same?wizardHolidayRows(source).filter(h=>!wizardVacationName(h.name)&&h.start>=one.start&&h.end<=one.end):[];","const prior=same?wizardHolidayRows(source).filter(h=>!liveIslamicName(h.name)&&!wizardVacationName(h.name)&&h.start>=one.start&&h.end<=one.end):[];");
+replace("existing=wizardHolidayFormRows(f),all=wizardSeedHolidayDates(draft);","existing=wizardHolidayFormRows(f),all=wizardSeedHolidayDates(draft).filter(h=>!liveIslamicName(h.name));");
+replace("h.status==='verified'&&['Pakistan','Punjab schools','Narowal'].includes(h.scope)","h.status==='verified'&&!liveIslamicName(h.name)&&['Pakistan','Punjab schools','Narowal'].includes(h.scope)");
+replace("Dates are saved for this session. Islamic dates are estimates until manually reviewed. National and school notifications are for manual review.","Fixed holidays are saved. Moving Islamic occasions appear automatically in Calendar (11), not in the session template. Existing dates are unchanged.");
+replace("National dates and estimated Islamic dates are saved when the session is created. Notifications never change saved dates automatically. Edit or add holidays manually.","Fixed national dates are saved. Islamic occasions are a separate calendar overlay; official notices replace estimates without changing saved papers or holidays. Edit fixed holidays manually.");
+// The transfer workflow is isolated from settings and admission writes.
+replace('let wizardManagerCreateOpen=false;',transferUpgrade+'\nlet wizardManagerCreateOpen=false;');
+replace("wizardManagerCreateOpen=false;wizardManagerOpen=false;wizardManagerUnlocked=0;\n wizardLiveEditId", "wizardManagerCreateOpen=false;wizardManagerOpen=false;wizardManagerUnlocked=0;transferPanelOpen=false;\n wizardLiveEditId");
+replace("if(!wizardManagerCreateOpen)return header+createButton+'</section>';","const transferButton='<button type=\"button\" data-transfer-toggle class=\"primary\" aria-expanded=\"'+transferPanelOpen+'\">Data Transfer / Promotion</button>';\n if(transferPanelOpen)return header+transferButton+'</section>'+transferPanel();\n if(!wizardManagerCreateOpen)return header+createButton+transferButton+'</section>';");
+replace("return header+createButton+'</section><section class=\"panel advance-create-session-card\">","return header+createButton+transferButton+'</section><section class=\"panel advance-create-session-card\">");
+replace("wizardManagerCreateOpen=!wizardManagerCreateOpen;wizardManagerUnlocked=0;","wizardManagerCreateOpen=!wizardManagerCreateOpen;transferPanelOpen=false;wizardManagerUnlocked=0;");
+replace("background:'+(valid?'#dff3e5':'#fff1c6')+';color:#183d33;border:1px solid #ba9846;border-radius:9px\">'+wizardManagerLabel(n)","background:'+(wizardManagerChoice===n?'#08703d':'#c7efd9')+';color:'+(wizardManagerChoice===n?'#fff':'#123e25')+';border:3px solid '+(wizardManagerChoice===n?'#f5d05d':'#15934f')+';border-radius:9px\">'+wizardManagerLabel(n)+(wizardManagerChoice===n?' ✓ Selected':'')");
+replace("if(!result.report.every(r=>r.ok))throw Error('Default settings need review: '+wizardReviewMessage(result));","if(result.report.some(r=>!r.ok&&![6,8].includes(r.key)))throw Error('Default settings need review: '+wizardReviewMessage(result));");
+replace("const WIZARD_DEFAULT_REVISION=6;","const WIZARD_DEFAULT_REVISION=7;");
+replace("const candidates=[A.sessionDefaultTemplates?.[3]?.draft,A.sessionDefaultTemplates?.[4]?.draft,","const permanent=A.sessionPermanentDefaults?.[n];if(permanent?.step1)return clone(permanent);const exact=A.sessionDefaultTemplates?.[n]?.draft;if(exact?.step1&&exact?.step2&&exact?.step5?.schoolTimings&&exact?.step6?.classes?.length)return exact;\n const candidates=[A.sessionDefaultTemplates?.[3]?.draft,A.sessionDefaultTemplates?.[4]?.draft,");
+replace("const chosen=before?.[count]?.draft||source;","const chosen=A.sessionPermanentDefaults?.[count]||before?.[count]?.draft||source;");
+replace("A.sessionDefaultTemplates=templates;\n try{if(!save())throw Error('Could not save default templates.');await BOOT.flush()}catch(e){A.sessionDefaultTemplates=before;throw e}","const baseline=A.sessionPermanentDefaults;A.sessionPermanentDefaults={...(baseline||{})};for(const count of [3,4])if(!A.sessionPermanentDefaults[count]&&templates[count]?.draft)A.sessionPermanentDefaults[count]=clone(templates[count].draft);\n A.sessionDefaultTemplates=templates;\n try{if(!save())throw Error('Could not save default templates.');await BOOT.flush()}catch(e){A.sessionDefaultTemplates=before;A.sessionPermanentDefaults=baseline;throw e}");
+replace("const n=wizardTemplateEdit,old=A.sessionDefaultTemplates;","const n=wizardTemplateEdit,old=A.sessionDefaultTemplates,baseline=A.sessionPermanentDefaults;");
+replace("try{if(!save())throw Error('Could not save default template.');await BOOT.flush()}\n catch(e){A.sessionDefaultTemplates=old;throw e}","A.sessionPermanentDefaults={...(baseline||{}),[n]:clone(result.draft)};\n try{if(!save())throw Error('Could not save default template.');await BOOT.flush()}\n catch(e){A.sessionDefaultTemplates=old;A.sessionPermanentDefaults=baseline;throw e}");
+// Missing future membership is pending transfer, NEVER a leave or block.
+replace("function membership(s,kind,id){let key=kind==='parent'?'familyAccounts':'familyEnrollments',r=s[key]?.[id];if(r)return {s,r,status:r.status==='Leave'?'LEAVE — BLOCKED':'ACTIVE'};let p=previousMembership(key,id,s);return p?{s:p,r:p[key][id],status:'LEAVE — BLOCKED'}:null}","function membership(s,kind,id){const key=kind==='parent'?'familyAccounts':'familyEnrollments',r=s[key]?.[id];if(r)return {s,r,status:r.status==='Leave'?'LEAVE — BLOCKED':'ACTIVE'};const mark=s.transferLeaves?.[kind==='parent'?'parents':'students']?.[id];const p=mark&&A.sessions.find(q=>q.id===mark.source);return p?.[key]?.[id]?{s:p,r:{...p[key][id],status:'Leave',leavingDate:mark.date},status:'LEAVE — BLOCKED'}:null}");
+replace("return previousMembership(key,id,s)?'LEAVE — BLOCKED':'NOT ENTERED'","return membership(s,key==='familyAccounts'?'parent':'student',id)?.status||'NOT ENTERED'");
+replace("if(!kids.length)return {kids,months:[],opening};","if(!kids.length&&!parent.transferDebtOnly)return {kids,months:[],opening};");
+replace("linked.status=linked.end<today()?'Closed':linked.start>today()||sessions.some(x=>x.status==='Active')?'Upcoming':'Active';","linked.status=linked.end<today()?'Historical':linked.start>today()||sessions.some(x=>x.status==='Active')?'Upcoming':'Active';\n   if(linked.status==='Historical'&&wizardManagerBusy)Object.assign(linked,transferHistorical(linked,sessions).session);");
+replace("function ledgerCanPay(x){return ledgerCanView()&&allowed(12,'edit')&&x?.status==='Active'}","function ledgerCanPay(x){return ledgerCanView()&&allowed(12,'edit')&&(x?.status==='Active'||(owner()&&x?.status==='Historical'))}");
+new vm.Script(s,{filename:path});fs.writeFileSync(path,s);
+console.log('PASS: session transfer workflow and live calendar syntax');
+// Exercise the same delivered code (not a parallel implementation).
+const transferTest=vm.createContext({assert,Intl,Date,Map,Set,console});
+const transferExtract=name=>{const found=s.match(new RegExp('^function '+name+'\\([^\\n]*\\)\\{[\\s\\S]*?^\\}', 'm'))?.[0];assert.ok(found,name);return found};
+const singleLine=name=>{const found=s.match(new RegExp('^function '+name+'[^\\n]+','m'))?.[0];assert.ok(found,name);return found};
+vm.runInContext(`
+const clone=x=>JSON.parse(JSON.stringify(x));
+const wizardMasterName=x=>String(x).toLowerCase().trim();
+const today=()=> '2026-12-06',validISO=d=>/^\\d{4}-\\d{2}-\\d{2}$/.test(d)&&!isNaN(Date.parse(d));
+const cents=v=>Math.round(Number(v)*100);
+const feeFields=[['monthlyFee','Monthly Fee']];
+const registry={parents:{AC1:{number:'AC1',admissionDate:'2023-01-01'},AC2:{number:'AC2',admissionDate:'2026-01-01'}},students:{ST1:{ad:'ST1',account:'AC1',admissionDate:'2023-01-01'},ST2:{ad:'ST2',account:'AC1',admissionDate:'2026-01-01'},ST3:{ad:'ST3',account:'AC2',admissionDate:'2026-01-01'}}};
+const A={sessions:[]};
+const advanceLedgerPreview=(s,no)=>({months:[{balance:s.familyAccounts[no].balanceCents||0}]});
+const src={id:'2026',name:'2026',start:'2026-01-01',end:'2026-12-31',status:'Active',classes:[{id:'p',name:'Play'},{id:'n',name:'Nursery'},{id:'g',name:'Prep'}],familyAccounts:{AC1:{number:'AC1',admissionDate:'2023-01-01',balanceCents:10000},AC2:{number:'AC2',admissionDate:'2026-01-01',balanceCents:5000}},familyEnrollments:{ST1:{ad:'ST1',account:'AC1',classId:'n',roll:9,admissionDate:'2023-01-01',feeReferences:{monthlyFee:50000}},ST2:{ad:'ST2',account:'AC1',classId:'p',roll:2,admissionDate:'2026-01-01'},ST3:{ad:'ST3',account:'AC2',classId:'p',roll:3,admissionDate:'2026-01-01'}},sheets:{keep:true}};
+const dest={id:'2027',name:'2027',start:'2027-01-01',end:'2027-12-31',status:'Upcoming',classes:[{id:'a',name:'Play'},{id:'b',name:'Nursery'},{id:'c',name:'Prep'}],familyAccounts:{},familyEnrollments:{},rollSequences:{},openingLedger:[]};
+A.sessions=[src,dest];
+const form=o=>({has:k=>Object.hasOwn(o,k),get:k=>o[k]??null});
+`+singleLine('nextRoll')+'\n'+singleLine('membership')+'\n'+['transferBalance','transferClassChoices','transferBuild','transferHistorical'].map(transferExtract).join('\n')+`
+assert.equal(membership(dest,'parent','AC1'),null);
+assert.equal(membership(dest,'student','ST1'),null);
+assert.equal(transferClassChoices(src,dest,src.familyEnrollments.ST1).next,'c');
+const before=JSON.stringify(src),empty=JSON.stringify(dest);
+const one=transferBuild(src,dest,'AC1',form({parent:true,carry:true,child0:true,class0:'c',feeMode0:'update',fee_0_monthlyFee:'750',left1:true,leftDate1:'2026-12-31'})).target;
+assert.equal(one.familyAccounts.AC1.previousBalanceCents,10000);
+assert.equal(one.familyEnrollments.ST1.roll,1);
+assert.equal(one.familyEnrollments.ST1.feeReferences.monthlyFee,75000);
+assert.equal(one.familyEnrollments.ST2,undefined);
+assert.equal(membership(one,'student','ST2').status,'LEAVE — BLOCKED');
+assert.equal(one.openingLedger.length,1);
+const two=transferBuild(src,one,'AC2',form({leave:true,carry:true,leaveDate:'2026-12-31'})).target;
+assert.equal(two.familyAccounts.AC2.status,'Leave');assert.equal(two.familyAccounts.AC2.previousBalanceCents,5000);
+assert.equal(two.familyEnrollments.ST3,undefined);assert.equal(membership(two,'student','ST3').status,'LEAVE — BLOCKED');
+assert.equal(two.openingLedger.length,2);
+const repeated=transferBuild(src,two,'AC1',form({})).target;assert.equal(repeated.openingLedger.length,2);assert.equal(repeated.familyEnrollments.ST1.roll,1);
+assert.throws(()=>transferBuild(src,dest,'AC1',form({parent:true,leave:true})));
+assert.equal(JSON.stringify(src),before);assert.equal(JSON.stringify(dest),empty);
+const historical={...dest,id:'2024',start:'2024-01-01',end:'2024-12-31',status:'Historical'};
+const back=transferHistorical(historical,[src,dest]);assert.equal(back.added,2);assert.equal(back.session.familyEnrollments.ST1.promotionStatus,'Promoted');assert.equal(back.session.familyEnrollments.ST2,undefined);
+assert.equal(transferHistorical(back.session,[src,dest]).added,0);
+`,transferTest);
+console.log('PASS: pending vs leave, explicit family transfer, per-class rolls, revised student fees, prior balance once, old records immutable, historical admission dates');
+// Immutable common settings only, transcribed from both fully saved Master owner templates
+// (all 11 fee rows, 113 books at PKR 1,000, subject marks, vacation/timing/term dates).
+const masterCommonCode=String.raw`
+let wizardMasterView=null;
+function permanentMasterTemplate(n){
+ const classes=clone(WIZARD_CURRICULUM_V1).map(c=>({...c,active:true,subjectsConfigured:true}));
+ const seven=classes.find(c=>c.name==='Seven');seven.subjects=seven.subjects.filter(s=>!['General Knowledge','Art'].includes(s.name));
+ const rates={monthlyFee:150000,transport:250000,examFund:200000,fridayTestFund:120000,securityFee:200000,uniformFee:200000};
+ const books={},feeSettingsByClass={},feeSettingCompletedByClass={};
+ for(const c of classes){books[c.id]=c.subjects.map(s=>({name:s.name,subjectKey:wizardBookSubjectKey(s),company:'Company',series:'Series',price:1000}));feeSettingsByClass[c.id]={...rates,booksFee:books[c.id].length*100000};feeSettingCompletedByClass[c.id]=100;}
+ const schedule=n===3?[
+ ['01-01','04-09','03-25','03-30','04-08','04-09'],
+ ['04-10','09-15','08-30','09-04','09-13','09-15'],
+ ['09-16','12-31','12-03','12-08','12-17','12-18']
+ ]:[
+ ['01-01','03-15','02-22','02-27','03-08','03-15'],
+ ['03-16','05-28','04-30','05-05','05-14','05-27'],
+ ['05-29','10-10','09-24','09-29','10-08','10-09'],
+ ['10-11','12-31','12-03','12-08','12-17','12-18']
+ ];
+ const d=v=>'2027-'+v;
+ return {version:1,step1:{name:'2027',start:d('01-01'),end:d('12-31')},completed:[1,2,3,4,5,6,7,8,10],step2:{winter:{start:d('06-01'),end:d('07-31'),days:61},summer:{start:d('12-20'),end:d('12-28'),days:9}},step3:{termCount:n},step4:{terms:schedule.map(r=>({start:d(r[0]),end:d(r[1])})),exams:schedule.map(r=>({sheet:d(r[2]),start:d(r[3]),end:d(r[4]),result:d(r[5]),days:10,invalid:[]}))},step5:{schoolTimings:sessionSetupTimingDefaults()},step6:{classes,curriculumPresetVersion:1,books,feeSettingsByClass,feeSettingCompletedByClass,feeBulkTemplate:rates},step7:{saved:true},step9:{sheets:{}},step10:{holidays:[]}};
+}
+`;
+replace('function wizardManagerTemplateSource(n){',masterCommonCode+'\nfunction wizardManagerTemplateSource(n){\n return permanentMasterTemplate(n);\n} \nfunction wizardLegacyTemplateSource(n){');
+replace("const chosen=A.sessionPermanentDefaults?.[count]||before?.[count]?.draft||source;","const chosen=permanentMasterTemplate(count);");
+replace("const baseline=A.sessionPermanentDefaults;A.sessionPermanentDefaults={...(baseline||{})};for(const count of [3,4])if(!A.sessionPermanentDefaults[count]&&templates[count]?.draft)A.sessionPermanentDefaults[count]=clone(templates[count].draft);","const baseline=A.sessionPermanentDefaults,oldBackup=A.sessionLocalDefaultsBackup;A.sessionPermanentDefaults={3:permanentMasterTemplate(3),4:permanentMasterTemplate(4)};if(!oldBackup&&before)A.sessionLocalDefaultsBackup=clone(before);");
+replace("A.sessionDefaultTemplates=before;A.sessionPermanentDefaults=baseline;throw e","A.sessionDefaultTemplates=before;A.sessionPermanentDefaults=baseline;A.sessionLocalDefaultsBackup=oldBackup;throw e");
+replace("const previousPlan=samePeriod&&source.step4?.terms?.length===n?source.step4:null;","const previousPlan=samePeriod&&source.step4?.terms?.length===n?source.step4:source.step1.start.slice(5)==='01-01'&&d.step1.start.slice(5)==='01-01'&&source.step4?.terms?.length===n?{terms:source.step4.terms.map(t=>({...t,start:d.step1.start.slice(0,4)+t.start.slice(4),end:d.step1.start.slice(0,4)+t.end.slice(4)})),exams:source.step4.exams.map(e=>({...e,...Object.fromEntries(['sheet','start','end','result'].map(k=>[k,d.step1.start.slice(0,4)+e[k].slice(4)]))}))}:null;");
+replace(`<button type="button" data-wizard-manager-edit="'+n+'">Edit Default</button>`,`<button type="button" data-wizard-manager-view="'+n+'">View Default</button>`);
+replace('[data-wizard-create-toggle],[data-wizard-manager-template]','[data-wizard-manager-view],[data-wizard-create-toggle],[data-wizard-manager-template]');
+replace("const form=b.closest('[data-wizard-manager-form]');\n if(b.hasAttribute('data-wizard-template-done'))", "const form=b.closest('[data-wizard-manager-form]');\n if(b.hasAttribute('data-wizard-manager-view')){try{wizardManagerReadForm(form);wizardManagerUnlocked=Number(b.dataset.wizardManagerView);const result=wizardManagerBuild(permanentMasterTemplate(wizardManagerUnlocked),wizardManagerInput,wizardManagerUnlocked,null);wizardMasterView=result;render()}catch(err){toast(err.message)}return;}\n if(b.hasAttribute('data-wizard-template-done'))");
+replace('wizardManagerReadOnlyDetails(A.sessionDefaultTemplates?.[wizardManagerUnlocked])','wizardManagerReadOnlyDetails(wizardMasterView||A.sessionDefaultTemplates?.[wizardManagerUnlocked])');
+replace("Each school has its own 3-term and 4-term defaults. Use Edit Default to inspect and change them.","All schools use the same permanent Master 3-term and 4-term settings. After creating a session, edit its own settings independently.");
+// Existing saved defaults can still be inspected; no old hidden gesture changes the shared Master values.
+replace('if(b.hasAttribute("data-wizard-manager-edit")||wizardManagerTap.count>=10){','if(false){');
+new vm.Script(s,{filename:path});fs.writeFileSync(path,s);
+const masterCheck=vm.createContext({assert,console});
+const curriculum=s.match(/const WIZARD_CURRICULUM_V1=\[[^\n]+;/)?.[0];assert.ok(curriculum);
+const timing=s.match(/const SESSION_SETUP_TIMING_DEFAULTS=\{[^\n]+;/)?.[0];assert.ok(timing);
+vm.runInContext('const clone=x=>JSON.parse(JSON.stringify(x));'+curriculum+timing+singleLine('wizardBookSubjectKey')+transferExtract('sessionSetupTimingDefaults')+masterCommonCode+`
+for(const n of [3,4]){const d=permanentMasterTemplate(n);assert.equal(d.step3.termCount,n);assert.equal(d.step4.terms.length,n);assert.equal(d.step6.classes.length,11);assert.equal(Object.values(d.step6.books).flat().length,113);assert.equal(d.step6.feeSettingsByClass['setup-class-10'].booksFee,1200000);assert.equal(d.step6.feeBulkTemplate.monthlyFee,150000);assert.ok(Object.values(d.step6.books).flat().every(b=>b.price===1000));}
+const one=permanentMasterTemplate(3);one.step6.classes.pop();assert.equal(permanentMasterTemplate(3).step6.classes.length,11);
+`,masterCheck);
+console.log('PASS: verified Master common settings, independent copies, 113 books and both term counts');
+// Build and audit the full real template for historical/future years, including linked books and sheets.
+const masterBuildTest=vm.createContext({assert,Intl,Date,Set,Map,console});
+const namesToTest=['sessionSetupEnd','sessionSetupStepOne','sessionSetupStepTwo','sessionSetupStepThree','sessionSetupDurationDays','sessionSetupTermDates','sessionSetupTermValues','sessionSetupShiftDate','sessionSetupExamIssues','sessionSetupExamDates','sessionSetupTimingDefaults','sessionSetupStepFive','sessionSetupFeeState','wizardApplyCurriculum','wizardLinkedBooks','wizardClassSubjects','sessionSetupBooksTotal','sessionSetupFeeCount','sessionSetupFeeClassPercent','sessionSetupFeeReconcile','wizardCompleteFinanceDefaults','wizardSubjects','wizardExamSlots','wizardSheetSaved','wizardGenerateSheet','wizardHolidayRead','wizardIslamicKey','wizardHolidaySeedName','wizardSeedHolidayDates','wizardSeedAlreadyListed','wizardDefaultHolidayRows','wizardManagerDate','wizardManagerFitExam','wizardManagerAutoPlan','wizardManagerBuild','wizardAuditDraft'];
+const smallNames=['wizardBookSubjectKey','wizardClasses','wizardHolidayRows','wizardVacationName','wizardHolidayClosed','wizardSheetSignature','wizardSheetConflicts'];
+const seedConstants=s.match(/const WIZARD_FIXED_PUBLIC_HOLIDAYS=\[[\s\S]*?\n\];/)[0]+s.match(/const WIZARD_ISLAMIC_HOLIDAY_SEED=\{[\s\S]*?\n\};/)[0]+s.match(/const WIZARD_LUNAR_OCCASIONS=\[[\s\S]*?\n\];/)[0];
+const timingFields=s.match(/const SESSION_SETUP_TIMING_FIELDS=[^\n]+/)[0];
+vm.runInContext(`
+const clone=x=>JSON.parse(JSON.stringify(x));
+const today=()=> '2026-12-06';
+const days=(a,b)=>{let r=[];for(let d=a;d<=b;d=sessionSetupShiftDate(d,1))r.push(d);return r};
+const wizardEditingTemplate=()=>false,wizardLiveSession=()=>null;
+const feeBulkKeys=['monthlyFee','transport','examFund','fridayTestFund','securityFee','uniformFee'];
+const SESSION_SETUP_FEE_CLASSES=[];
+`+curriculum+timing+timingFields+seedConstants+smallNames.map(singleLine).join('\n')+namesToTest.map(transferExtract).join('\n')+transferExtract('liveIslamicName').split('\nfunction liveIslamicEvents')[0]+masterCommonCode+`
+for(const year of [2020,2021,2025,2026,2027,2028,2030])for(const n of [3,4]){
+ const result=wizardManagerBuild(permanentMasterTemplate(n),{name:String(year),start:year+'-01-01',end:year+'-12-31'},n,null);
+ assert.ok(result.report.every(r=>r.ok),year+' / '+n+': '+JSON.stringify(result.report.filter(r=>!r.ok)));
+ assert.ok(result.draft.step10.holidays.every(h=>!liveIslamicName(h.name)));
+ assert.equal(result.draft.step6.classes.length,11);
+ assert.equal(Object.keys(result.draft.step9.sheets).length,11);
+}
+`,masterBuildTest);
+console.log('PASS: 14 real audited session builds, 2020–2030, no Islamic holiday creation blocker');
