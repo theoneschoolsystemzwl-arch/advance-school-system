@@ -27,7 +27,7 @@ function advanceExamRanks(stats){return stats.map(s=>s.complete&&s.total?1+stats
 function advanceExamContext(x){
  if(advanceExamSession!==x.id){const changed=!!advanceExamSession;advanceExamSession=x.id;advanceExamClass='';advanceExamTerm=0;advanceExamDate='';advanceExamStudent='';if(changed&&!advanceExamEntryPending)advanceExamStage=0;}
  const classes=(x.classes||[]).filter(c=>c.active!==false),chosen=classes.find(c=>c.id===advanceExamClass),c=chosen||classes[0];if(advanceExamStage===3&&!chosen)advanceExamStage=2;advanceExamClass=c?.id||'';
- const terms=(x.terms||[]);if(advanceExamTerm>=terms.length){advanceExamTerm=0;if(advanceExamStage>=2)advanceExamStage=1;}
+ const terms=advanceExamMode==='friday'?afrTerms(x):(x.terms||[]);if(advanceExamTerm>=terms.length){advanceExamTerm=0;if(advanceExamStage>=2)advanceExamStage=1;}
  const t=terms[advanceExamTerm],dates=t?days(t.start,t.end).filter(d=>new Date(d+'T12:00:00Z').getUTCDay()===5&&!(x.holidays||[]).some(h=>h.start<=d&&d<=h.end)):[];
  if(!dates.includes(advanceExamDate))advanceExamDate=dates[0]||'';
  const subjects=(c?.subjects||[]).filter(s=>s.name&&Number.isFinite(Number(s.marks))&&Number(s.marks)>0).map(s=>({id:String(s.id||s.name),name:s.name,maximum:Number(s.marks)}));
@@ -359,7 +359,7 @@ function advanceExamPick(kind,value,x){
   advanceExamMode=value;advanceExamStage=1;advanceExamTerm=0;advanceExamClass='';advanceExamStudent='';advanceExamDate='';return true;
  }
  if(kind==='term'&&advanceExamStage>=1&&x){
-  const i=Number(value);if(!Number.isInteger(i)||i<0||i>=(x.terms||[]).length)return false;
+  const i=Number(value);if(!Number.isInteger(i)||i<0||i>=(advanceExamMode==='friday'?afrTerms(x):(x.terms||[])).length)return false;
   if(advanceExamMode==='friday'&&advanceExamStage===3&&advanceExamClass){advanceExamTerm=i;afrUnlock.clear();return true;}
   advanceExamTerm=i;advanceExamStage=2;advanceExamClass='';advanceExamStudent='';advanceExamDate='';return true;
  }
@@ -383,14 +383,47 @@ function advanceExamModeTabs(){
 const afrKey='__friday_total__';
 let afrUnlock=new Set(),afrScope='';
 function afrToday(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
+// Read the same academic calendar used by Session Settings (Step 11).
+function afrFridayName(v){
+ const n=String(v||'').toLowerCase().replace(/[\s_\-–—]+/g,' ').trim();
+ return /(?:\bfriday\b.*\btests?\b|\btests?\b.*\bfriday\b|fridaytest|(?:فرائیڈے|فرائڈے|فرائيڈے|جمعہ|جمعۃ|جُمعہ).*(?:ٹیسٹ|امتحان)|(?:ٹیسٹ|امتحان).*(?:فرائیڈے|فرائڈے|جمعہ|جمعۃ))/.test(n);
+}
+function afrDay(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return '';const p=new Date(v+'T12:00:00Z');return Number.isFinite(p.getTime())&&p.toISOString().slice(0,10)===v?v:''}
+function afrFridays(start,end){
+ if(!afrDay(start)||!afrDay(end)||start>end)return [];
+ const dates=[];for(let p=new Date(start+'T12:00:00Z'),n=0;p.toISOString().slice(0,10)<=end&&n<1100;p.setUTCDate(p.getUTCDate()+1),n++)if(p.getUTCDay()===5)dates.push(p.toISOString().slice(0,10));
+ return dates;
+}
+function afrTerms(x){
+ const saved=x.wizardSettings?.step4?.terms;
+ return Array.isArray(saved)&&saved.length&&saved.every(t=>afrDay(t.start)&&afrDay(t.end)&&t.start<=t.end)?saved:(x.terms||[]);
+}
 function afrDates(x,t){
- const isFriday=v=>/^friday\s*test$/i.test(String(v||'').trim());
- const chosen=new Set((x.calendarTests||[]).filter(v=>isFriday(v.name)).map(v=>v.id));
- const dates=(x.events||[]).filter(v=>chosen.has(v.testId)||isFriday(v.name)).map(v=>v.start);
- for(const [d,r] of Object.entries(x.calendarRecords||{}))if(String(r?.type||'').toLowerCase()==='fridaytest')dates.push(d);
- // Keep saved legacy dates visible without importing another school's records.
- dates.push(...Object.keys(x.fridayExamResults||{}));
- return [...new Set(dates)].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=t.start&&d<=t.end).sort();
+ if(!t)return [];
+ const termIndex=(x.terms||[]).indexOf(t),calendarTerm=termIndex>=0?afrTerms(x)[termIndex]:null;
+ const start=afrDay(calendarTerm?.start)||afrDay(t.start)||afrDay(t.startDate),end=afrDay(calendarTerm?.end)||afrDay(t.end)||afrDay(t.endDate);
+ if(!start||!end||start>end)return [];
+ const calendar=typeof advanceCalendarEvents==='function'?advanceCalendarEvents(x):[];
+ const isFridayTest=v=>afrFridayName(v)||/^(?:friday|جمعہ|فرائیڈے)$/i.test(String(v||'').trim());
+ const chosen=new Set((x.calendarTests||[]).filter(v=>isFridayTest(v.name||v.label||v.title)).map(v=>String(v.id)));
+ const recorded=new Set(Object.keys(x.fridayExamResults||{})),scheduled=new Set();
+ const add=(from,to=from)=>{const a=afrDay(from),b=afrDay(to)||a;if(!a||!b||a>b)return;if(a===b)scheduled.add(a);else for(const d of afrFridays(a,b))scheduled.add(d);};
+ // Existing test IDs, explicit calendar event labels and legacy typed date records.
+ for(const e of x.events||[])if(chosen.has(String(e.testId))||afrFridayName(e.name||e.title||e.label))add(e.start||e.date,e.end||e.start||e.date);
+ for(const [d,r] of Object.entries(x.calendarRecords||{}))if(afrFridayName(r?.type)||afrFridayName(r?.title||r?.name||r?.label))add(d);
+ // Use all matching entries from the calendar renderer, not just a specific English spelling.
+ // The renderer can also publish a saved result as a calendar event; that alone is not a schedule.
+ for(const e of calendar)if(['test','event'].includes(e.kind)&&(afrFridayName(e.name)||e.kind==='test'&&isFridayTest(e.name))&&!(e.start===e.end&&recorded.has(e.start)&&!scheduled.has(e.start)))add(e.start,e.end||e.start);
+ if(!scheduled.size){
+  // If the calendar has term dates but no separate Friday Test entries yet, display the
+  // normal teaching Fridays of that term without creating or changing any calendar data.
+  const breaks=calendar.filter(e=>['holiday','vacation','exam'].includes(e.kind));
+  const holidays=Array.isArray(x.wizardSettings?.step10?.holidays)?x.wizardSettings.step10.holidays:x.holidays||[];
+  const vacations=Object.values(x.wizardSettings?.step2||{});
+  for(const h of [...holidays,...vacations])if(h?.start)breaks.push(h);
+  for(const d of afrFridays(start,end))if(!breaks.some(h=>h.start<=d&&d<=(h.end||h.start)))scheduled.add(d);
+ }
+ return [...new Set([...scheduled,...recorded])].filter(d=>afrDay(d)&&d>=start&&d<=end).sort();
 }
 function afrGrade(v){return v>=90?'A+':v>=80?'A':v>=75?'B+':v>=70?'B':v>=65?'C+':v>=60?'C':v>=50?'D':'F'}
 function afrSaved(x,id,d){
@@ -443,7 +476,7 @@ function afrRender(x,ctx,canEdit){
  const scope=JSON.stringify([x.id,ctx.c.id]);if(afrScope!==scope){afrScope=scope;afrUnlock.clear()}
  const data=afrData(x,ctx),todayDate=afrToday(),canUnlock=afrCanUnlock(x);
  let out='<form data-afr-form data-session="'+esc(x.id)+'" data-class="'+esc(ctx.c.id)+'" data-term="'+advanceExamTerm+'"><div class="afr-toolbar"><strong>Friday Test — '+ctx.students.length+' Student Cards</strong><small>Every test: 100 marks · Only the selected term is editable · Saved marks are frozen</small><div>'+ (canEdit?'<button type="submit" class="primary">Save '+esc(advanceExamLabels[advanceExamTerm]||'Term')+' Marks</button>':'')+' <button type="button" data-afr-export="csv">Export Excel</button> <button type="button" data-afr-export="print">Print</button></div><p class="error" role="alert"></p></div>';
- if(!data.dates.some(ds=>ds.length))return out+'<p class="empty">No Friday Test dates scheduled. Add Friday Test dates in Session Calendar.</p></form>';
+ if(!data.dates.some(ds=>ds.length))return out+'<p class="empty">No Friday Test dates fall within the configured term dates.</p></form>';
  ctx.students.forEach((st,j)=>{
  out+='<article class="afr-student-card" data-afr-student="'+esc(st.id)+'">'+advanceExamIdentity(x,ctx.c,st)+'<div class="afr-summary-grid">';
  ctx.terms.forEach((_,i)=>{const key=afrUid(st.id,i),unlocked=afrUnlock.has(key);
@@ -1027,4 +1060,21 @@ assert.match(html,/data-student="B" data-term="0" data-date="2026-01-02"[^>]*val
 c.owner=()=>false;assert.doesNotMatch(c.window.AdvanceExamPage(),/data-afr-unlock=/);
 c.writable=()=>false;assert.doesNotMatch(c.window.AdvanceExamPage(),/type="submit" class="primary"/);
 assert.equal(fixture.fridayExamResults['2026-01-02'].B[0].obtained,45,'Legacy result must not be changed by rendering');
+JS
+
+
+node <<'JS'
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync('academic.js','utf8'),a=src.indexOf('function afrFridayName('),b=src.indexOf('function afrGrade(',a);
+const c=vm.createContext({advanceCalendarEvents:x=>x.renderedCalendar||[]});vm.runInContext(src.slice(a,b),c);
+const j=v=>JSON.parse(JSON.stringify(v)),run=(x,i)=>j(c.afrDates(x,c.afrTerms(x)[i]));
+const x={terms:[{start:'2026-01-01',end:'2026-01-31'},{start:'2026-02-01',end:'2026-02-28'},{start:'2026-03-01',end:'2026-03-31'}],wizardSettings:{step4:{terms:[{start:'2026-01-01',end:'2026-01-15'},{start:'2026-01-16',end:'2026-02-28'},{start:'2026-03-01',end:'2026-03-31'}]}},renderedCalendar:[{kind:'test',name:'Friday Test 1',start:'2026-01-09',end:'2026-01-09'},{kind:'test',name:'جمعہ ٹیسٹ',start:'2026-01-23',end:'2026-01-23'},{kind:'test',name:'Friday Tests',start:'2026-02-06',end:'2026-02-06'},{kind:'test',name:'Talent Test',start:'2026-03-06',end:'2026-03-06'},{kind:'test',name:'Friday Test - March',start:'2026-03-13',end:'2026-03-13'}]};
+assert.deepEqual(run(x,0),['2026-01-09']);assert.deepEqual(run(x,1),['2026-01-23','2026-02-06']);assert.deepEqual(run(x,2),['2026-03-13']);
+assert.deepEqual(j(c.afrDates(x,x.terms[0])),['2026-01-09']); // actual displayed wizard boundary wins
+const fallback={terms:[{start:'2026-01-01',end:'2026-01-31'}],renderedCalendar:[{kind:'holiday',start:'2026-01-09',end:'2026-01-09'},{kind:'vacation',start:'2026-01-16',end:'2026-01-23'}]};
+assert.deepEqual(run(fallback,0),['2026-01-02','2026-01-30']);
+const legacy={terms:[{start:'2026-01-01',end:'2026-01-31'}],calendarRecords:{'2026-01-02':{type:'fridaytest'},'2026-01-09':{type:'talent'}},fridayExamResults:{'2026-01-16':{A:[]}}};
+assert.deepEqual(run(legacy,0),['2026-01-02','2026-01-16']);
+assert.equal(c.afrDay('2026-02-31'),'');
+assert.deepEqual(run({terms:[{start:'2026-01-01',end:'2026-01-31'},{start:'2026-02-01',end:'2026-02-28'}],calendarTests:[{id:'f',name:'Friday'}],events:[{testId:'f',start:'2026-01-02'}]},1),[]); // don't invent dates in a manually scheduled session
 JS
