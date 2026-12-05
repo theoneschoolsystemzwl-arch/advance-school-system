@@ -40,3 +40,7 @@ if(initial?.school&&mode==='owner'&&cloud){advancePaintStartup(initial.school);v
 advanceSchoolHeartbeat();
 window.__advanceBoot={mode,initial,adminProfile,persist,flush,cloud:!!cloud,publicBranding:advanceCachedBranding(),logout:window.AdvanceFirebase.logout};""")
 patch('app.js', "if(kind==='profile'||kind==='school-profile')advanceRememberBranding();", """if(kind==='profile'||kind==='school-profile'){advanceRememberBranding();try{await window.AdvancePublishPublicSchool?.(S.school)}catch{toast('Profile saved. Public branding synchronization pending; reopen Owner workspace to retry.')}}""")
+
+# Public page presentation is separate from the internal dashboard build.
+import runpy
+runpy.run_path(str(Path(__file__).with_name('advance-public-page.py')))

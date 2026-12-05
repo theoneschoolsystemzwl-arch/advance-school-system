@@ -24,12 +24,55 @@ BLOCK=MARK+"""    match /advancePublicSchool/branding {
         request.resource.data.seenAt == request.time;
     }
 """+END
+PAGE_BLOCK="""    // BEGIN TOSS PUBLIC PAGE SLIDES
+    match /advancePublicSchool/page {
+      function bounded(v, n) { return v is string && v.size() <= n; }
+      function validImage(v) {
+        return bounded(v, 60000) && (v == '' ||
+          v.matches('/school-gallery/(main-trio|banner-(0[1-9]|10))[.]jpg') ||
+          v.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+'));
+      }
+      function validPhoto(p) {
+        return p is map && p.keys().hasAll(['active','image']) &&
+          p.keys().hasOnly(['active','image']) && p.active is bool &&
+          validImage(p.image) && (p.active || p.image == '');
+      }
+      function validSlide(s) {
+        return s is map && s.keys().hasAll(['active','mode','category','title','text','image']) &&
+          s.keys().hasOnly(['active','mode','category','title','text','image']) &&
+          s.active is bool && s.mode in ['auto','static'] &&
+          bounded(s.category,100) && bounded(s.title,120) && bounded(s.text,500) &&
+          validImage(s.image) &&
+          (s.active || (s.category == '' && s.title == '' && s.text == '' && s.image == ''));
+      }
+      function validPage(d) {
+        return d.keys().hasAll(['title','subtitle','gallery','interval','jobs','admission','photos','slides']) &&
+          d.keys().hasOnly(['title','subtitle','gallery','interval','jobs','admission','photos','slides']) &&
+          bounded(d.title,150) && bounded(d.subtitle,300) && bounded(d.jobs,500) && bounded(d.admission,500) &&
+          d.gallery is bool && d.interval in [3,5,8,10,15] &&
+          d.photos is list && d.photos.size() == 3 &&
+          validPhoto(d.photos[0]) && validPhoto(d.photos[1]) && validPhoto(d.photos[2]) &&
+          d.slides is list && d.slides.size() == 10 &&
+          validSlide(d.slides[0]) && validSlide(d.slides[1]) && validSlide(d.slides[2]) &&
+          validSlide(d.slides[3]) && validSlide(d.slides[4]) && validSlide(d.slides[5]) &&
+          validSlide(d.slides[6]) && validSlide(d.slides[7]) && validSlide(d.slides[8]) &&
+          validSlide(d.slides[9]);
+      }
+      allow get: if true;
+      allow list, delete: if false;
+      allow create, update: if owner() && validPage(request.resource.data);
+    }
+    // END TOSS PUBLIC PAGE SLIDES
+"""
 def add(source):
     anchor='    // Spark account activation:'
     assert source.count(anchor)==1 and MARK not in source
-    return source.replace(anchor,BLOCK+'\n'+anchor,1)
+    return source.replace(anchor,BLOCK+PAGE_BLOCK+'\n'+anchor,1)
 def baseline(source):
-    assert source.count(BLOCK)==1
-    return source.replace(BLOCK+'\n','',1)
+    assert source.count(BLOCK+PAGE_BLOCK)==1
+    return source.replace(BLOCK+PAGE_BLOCK+'\n','',1)
+def directory_baseline(source):
+    assert source.count(PAGE_BLOCK)==1
+    return source.replace(PAGE_BLOCK,'',1)
 if __name__=='__main__':
     p=Path(sys.argv[1]);p.write_text(add(p.read_text()))

@@ -1,6 +1,6 @@
 """Publish reviewed new save-manifest compatibility only; no database data operations."""
 from pathlib import Path
-import json,os,urllib.request
+import json,os,urllib.request,runpy
 base='https://firebaserules.googleapis.com/v1/'
 parent='projects/advance-school-system-zwl-2026'
 release=parent+'/releases/cloud.firestore'
@@ -12,10 +12,11 @@ live=call(old['rulesetName'])['source']['files']
 assert len(live)==1,'Unexpected rules files; no update'
 expected=Path('/tmp/previous-teacher.rules').read_text().strip()
 desired=Path('/tmp/expected-teacher.rules').read_text().strip()
+directory=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['directory_baseline'](desired).strip()
 if live[0]['content'].strip()==desired:
     print('Rules already current')
 else:
-    assert live[0]['content'].strip() in (expected,Path('/tmp/public-school-baseline.rules').read_text().strip()),'Live rules differ from exact reviewed baseline; no update'
+    assert live[0]['content'].strip() in (expected,Path('/tmp/public-school-baseline.rules').read_text().strip(),directory),'Live rules differ from exact reviewed baseline; no update'
     # The rules API compiles before the release can be changed.
     new=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})
     assert call(release)['rulesetName']==old['rulesetName'],'Concurrent rules change; no update'

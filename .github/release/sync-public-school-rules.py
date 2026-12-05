@@ -5,6 +5,7 @@ p=os.environ['PROJECT']
 assert __import__('re').fullmatch(r'toss-school-(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)',p)
 desired=Path(sys.argv[1]).read_text()
 baseline=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['baseline'](desired)
+directory=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['directory_baseline'](desired)
 url='https://firebaserules.googleapis.com/v1/'
 release='projects/'+p+'/releases/cloud.firestore'
 def req(path,method='GET',body=None):
@@ -15,7 +16,7 @@ def current():
     return name,fs[0]['content'].strip()
 old,live=current()
 if live!=desired.strip():
-    assert live==baseline.strip(),'Unexpected school rules; no change'
+    assert live in (baseline.strip(),directory.strip()),'Unexpected school rules; no change'
     new=req('projects/'+p+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})['name']
     assert current()[0]==old,'Concurrent school rules update; no change'
     req(release+'?updateMask=rulesetName','PATCH',{'release':{'name':release,'rulesetName':new}})
