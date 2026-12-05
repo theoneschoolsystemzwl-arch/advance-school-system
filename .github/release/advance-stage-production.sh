@@ -2216,3 +2216,6 @@ cat >> hosting-public/compact.css <<'CSS_EASY_SCAN'
 .pp-easy-saved-card{border:1px solid currentColor;border-radius:8px;margin:6px 0;padding:8px;display:grid;gap:6px;overflow-wrap:anywhere;min-width:0}
 .pp-easy-saved-card small{opacity:.9}.pp-easy-saved-card button{min-height:40px}
 CSS_EASY_SCAN
+
+# Annual school holiday snapshots and conflict-safe session defaults (Master).
+node .release-input/.github/release/advance-session-holidays.cjs hosting-public/academic.js
