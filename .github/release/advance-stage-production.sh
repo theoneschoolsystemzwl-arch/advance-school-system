@@ -1686,7 +1686,7 @@ PYTOSSPAPER
 node --check hosting-public/academic.js
 node <<'JSTOSSPAPER'
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
-const s=fs.readFileSync('hosting-public/academic.js','utf8'),a=s.indexOf("let advanceExamMode="),b=s.indexOf("const prevPage=page;",a);
+const s=fs.readFileSync('hosting-public/academic.js','utf8'),a=s.indexOf("let advanceExamMode="),b=s.indexOf("function advanceExamLive(",a);
 const fixture={id:'session',name:'2026',classes:[{id:'c',name:'One',subjects:[{id:'en',name:'English',marks:50},{id:'ur',name:'Urdu',marks:50}]}],terms:[{start:'2026-01-01',end:'2026-03-31'},{start:'2026-04-01',end:'2026-06-30'}],events:[{name:'Friday Test',start:'2026-01-02'},{name:'Friday Test',start:'2026-01-09'}],familyEnrollments:{A:{classId:'c',roll:2,profile:{name:'Student Two'}},B:{classId:'c',roll:1,profile:{name:'Student One'}}}};
 let canWrite=true,saves=0,flushes=0;
 const c=vm.createContext({window:{},document:{addEventListener(){}},registry:{students:{},parents:{}},WORKSPACE:'owner',current:()=>fixture,allowed:()=>true,writable:()=>canWrite,picker:()=>'',days:()=>[],esc:v=>String(v??''),advanceNumberedLabel:(n,l)=>n+' '+l,BOOT:{cloud:true,flush:async()=>flushes++},save:()=>{saves++;return true}});
