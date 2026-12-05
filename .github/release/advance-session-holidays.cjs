@@ -236,6 +236,11 @@ function wizardCompleteFinanceDefaults(draft,at){
 function wizardReviewMessage(result){
  return (result?.report||[]).filter(r=>!r.ok).map(r=>{
   const label=WIZARD_AUDIT_STEPS.find(x=>x[0]===r.key)?.[1]||'Settings';
+  if(r.key===6&&result.draft?.step6){
+   const state=sessionSetupFeeState(result.draft),missing=[];
+   for(const c of state.classes){const fields=feeBulkKeys.filter(k=>!Number.isSafeInteger(state.feeSettingsByClass[c.id]?.[k])||state.feeSettingsByClass[c.id][k]<0);if(fields.length)missing.push(c.name+': '+fields.map(k=>feeFields.find(f=>f[0]===k)?.[1]||k).join(', '));else if(sessionSetupBooksTotal(state,c)===null)missing.push(c.name+': Book Prices');}
+   if(missing.length)return label+': '+missing.join('; ');
+  }
   return label+': '+r.message;
  }).join(' | ');
 }
@@ -260,8 +265,6 @@ function wizardReviewMessage(result){
  // Every default is school-local; fill only missing values from already-saved local defaults.
  replace('const adjusted=d;','const adjusted=wizardCompleteFinanceDefaults(d,at);');
  replace('const WIZARD_DEFAULT_REVISION=5;','const WIZARD_DEFAULT_REVISION=6;');
- replace("need(state.classes.every(c=>feeBulkKeys.every(k=>settings[c.id]?.[k]!==undefined&&settings[c.id]?.[k]!==null&&Number.isSafeInteger(settings[c.id][k])&&settings[c.id][k]>=0)&&completion[c.id]===100),'Enter missing or invalid fee amounts and book prices. No amounts were guessed.')",
- "for(const c of state.classes){const missing=feeBulkKeys.filter(k=>!Number.isSafeInteger(settings[c.id]?.[k])||settings[c.id][k]<0);need(!missing.length,c.name+': missing fee fields: '+missing.map(k=>feeFields.find(f=>f[0]===k)?.[1]||k).join(', '));need(completion[c.id]===100,c.name+': save book prices to link Books Fee.');}");
  // Explicit owner-only edit button: no ten-tap requirement.
  replace('data-wizard-manager-refresh="\''+'+n+\'"'+'>↻ Refresh</button>', 'data-wizard-manager-refresh="\''+'+n+\'"'+'>↻ Refresh</button><button type="button" data-wizard-manager-edit="\''+'+n+\'"'+'>Edit Default</button>');
  replace('[data-wizard-manager-template],[data-wizard-manager-refresh]', '[data-wizard-manager-template],[data-wizard-manager-edit],[data-wizard-manager-refresh]');
