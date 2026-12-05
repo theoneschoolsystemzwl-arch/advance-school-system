@@ -9,7 +9,7 @@ const holidayCode = `// Pakistan federal holidays: fixed month/day. Islamic date
 // https://weather.gov.pk/storage/uploads/cdpc/lunar_calendar/pdf/probable%202027.pdf
 const WIZARD_ISLAMIC_HOLIDAY_SEED={
  2026:[['Shab-e-Meraj','01-17'],['Shab-e-Barat','02-04'],['1st Ramadan','02-19'],['27th Ramadan / Shab-e-Qadr','03-17'],['Eid-ul-Fitr','03-20','03-21'],['Eid-ul-Azha','05-26','05-28'],['8th Muharram','06-24'],['9th Muharram','06-25'],['10th Muharram / Ashura','06-26'],['Eid Milad-un-Nabi','08-26']],
- 2027:[['Shab-e-Meraj','01-06'],['Shab-e-Barat','01-24'],['1st Ramadan','02-08'],['27th Ramadan / Shab-e-Qadr','03-06'],['Eid-ul-Fitr','03-10','03-12'],['Eid-ul-Azha','05-17','05-19'],['8th Muharram','06-13'],['9th Muharram','06-14'],['10th Muharram / Ashura','06-15'],['Eid Milad-un-Nabi','08-15']]
+ 2027:[['Shab-e-Meraj','01-06'],['Shab-e-Barat','01-24'],['1st Ramadan','02-08'],['27th Ramadan / Shab-e-Qadr','03-06'],['Eid-ul-Fitr','03-10','03-12'],['Eid-ul-Azha','05-17','05-19'],['8th Muharram','06-13'],['9th Muharram','06-14'],['10th Muharram / Ashura','06-15'],['Eid Milad-un-Nabi','08-15'],['Shab-e-Meraj','12-26']]
 };
 const WIZARD_LUNAR_OCCASIONS=[
  [7,27,'Shab-e-Meraj',1],[8,15,'Shab-e-Barat',1],[9,1,'1st Ramadan',1],[9,27,'27th Ramadan / Shab-e-Qadr',1],[10,1,'Eid-ul-Fitr',3],[12,10,'Eid-ul-Azha',3],[1,8,'8th Muharram',1],[1,9,'9th Muharram',1],[1,10,'10th Muharram / Ashura',1],[3,12,'Eid Milad-un-Nabi',1]
@@ -33,7 +33,7 @@ function wizardSeedHolidayDates(draft){
  const add=(name,start,end=start)=>{
   if(start<=one.end&&end>=one.start)rows.push({name,start: start<one.start?one.start:start,end:end>one.end?one.end:end});
  };
- for(let y=Number(one.start.slice(0,4));y<=Number(one.end.slice(0,4));y++){
+ for(let y=Number(one.start.slice(0,4))-1;y<=Number(one.end.slice(0,4));y++){
   for(const [name,md] of WIZARD_FIXED_PUBLIC_HOLIDAYS)add(name,y+'-'+md);
   if(WIZARD_ISLAMIC_HOLIDAY_SEED[y]){
    for(const [name,md,to=md] of WIZARD_ISLAMIC_HOLIDAY_SEED[y])add(name,y+'-'+md,y+'-'+to);
@@ -48,21 +48,27 @@ function wizardSeedHolidayDates(draft){
  }
  return wizardHolidayRead(draft,rows);
 }
+function wizardSeedAlreadyListed(prior,seed,all){
+ const key=wizardHolidaySeedName(seed.name),year=seed.start.slice(0,4);
+ const multiple=all.filter(h=>wizardHolidaySeedName(h.name)===key&&h.start.slice(0,4)===year).length>1;
+ return prior.some(h=>h.name&&h.start&&wizardHolidaySeedName(h.name)===key&&h.start.slice(0,4)===year&&(!multiple||Math.abs(Date.parse(h.start)-Date.parse(seed.start))<45*86400000));
+}
 function wizardDefaultHolidayRows(source,draft,catalog){
  const one=draft.step1,same=source?.step1?.start===one.start&&source?.step1?.end===one.end;
  // A seeded template's manual changes/removals survive every refresh of the same period.
  if(same&&source.step10?.holidaySeedPeriod===one.start+'|'+one.end)return wizardHolidayRead(draft,wizardHolidayRows(source));
  const prior=same?wizardHolidayRows(source).filter(h=>!wizardVacationName(h.name)&&h.start>=one.start&&h.end<=one.end):[];
- const keys=new Set(prior.map(h=>wizardHolidaySeedName(h.name)+'|'+h.start.slice(0,4)));
- const fresh=wizardSeedHolidayDates(draft).filter(h=>!keys.has(wizardHolidaySeedName(h.name)+'|'+h.start.slice(0,4)));
+ const all=wizardSeedHolidayDates(draft);
+ const fresh=all.filter(h=>!wizardSeedAlreadyListed(prior,h,all));
  return wizardHolidayRead(draft,[...prior,...fresh]);
 }
 `;
 fn('wizardDefaultHolidayRows',holidayCode);
 fn('wizardCheckIslamicFeed','async function wizardCheckIslamicFeed(draft,catalog){\n // Notifications cannot mutate a saved holiday snapshot; only the owner may explicitly edit it.\n return draft;\n}');
-replace('let data;try{data=await wizardHolidayFeedLoad()}catch(e){data=null;}','const data=null; // No network dependency for a new holiday snapshot.');
+replace('let data;try{data=await wizardHolidayFeedLoad()}catch(e){data=null;}','const data=null;');
 replace('const WIZARD_DEFAULT_REVISION=4;','const WIZARD_DEFAULT_REVISION=5;');
 replace('d.step10={...d.step10,holidays:wizardDefaultHolidayRows(source,d,catalog)};','d.step10={...d.step10,holidays:wizardDefaultHolidayRows(source,d,catalog),holidaySeedPeriod:d.step1.start+"|"+d.step1.end};');
+replace('Only applicable verified holidays should be saved.','Dates are saved for this session. Islamic dates are estimates until manually reviewed. National and school notifications are for manual review.');
 const partial='Winter and summer vacations stay fixed in Step 02. Fixed national holidays are manual imports; only verified Islamic dates are refreshed.';
 replace(partial,'National dates and estimated Islamic dates are saved when the session is created. Notifications never change saved dates automatically. Edit or add holidays manually.');
 fn('wizardHolidayCatalogCandidates',`function wizardHolidayCatalogCandidates(draft,catalog,existing){
@@ -71,8 +77,8 @@ fn('wizardHolidayCatalogCandidates',`function wizardHolidayCatalogCandidates(dra
 replace('<button type="button" data-wizard-holiday-add>+ Add New Holiday</button>','<button type="button" data-wizard-holiday-seed>Load Default Holidays</button><button type="button" data-wizard-holiday-add>+ Add New Holiday</button>');
 replace('[data-wizard-holiday-add],[data-wizard-holiday-extra],[data-wizard-holiday-remove]','[data-wizard-holiday-seed],[data-wizard-holiday-add],[data-wizard-holiday-extra],[data-wizard-holiday-remove]');
 replace("if(b.hasAttribute('data-wizard-holiday-remove')){if(!confirm('Remove this holiday?'))return;",`if(b.hasAttribute('data-wizard-holiday-seed')){
-  const draft=wizardDraftState.value,existing=wizardHolidayFormRows(f),keys=new Set(existing.filter(h=>h.name&&h.start).map(h=>wizardHolidaySeedName(h.name)+'|'+h.start.slice(0,4)));
-  const rows=wizardSeedHolidayDates(draft).filter(h=>!keys.has(wizardHolidaySeedName(h.name)+'|'+h.start.slice(0,4)));
+  const draft=wizardDraftState.value,existing=wizardHolidayFormRows(f),all=wizardSeedHolidayDates(draft);
+  const rows=all.filter(h=>!wizardSeedAlreadyListed(existing,h,all));
   for(const h of rows)f.querySelector('[data-wizard-holiday-rows]').insertAdjacentHTML('beforeend',wizardHolidayRow(h,true));
   f.querySelector('[data-wizard-holiday-status]').textContent=rows.length?'Default holidays added for review. Press Save / Update Holidays to save to the calendar.':'Default holidays already listed.';
   return;
@@ -150,7 +156,7 @@ for(const y of [2026,2027,2028,2030]){
  const edited=rows.slice(1);d.step10={holidays:edited,holidaySeedPeriod:d.step1.start+'|'+d.step1.end};
  assert.deepEqual(wizardDefaultHolidayRows(d,d,{records:[]}),edited);
  if(y===2026)assert.equal(rows.filter(h=>h.start<=y+'-05-28'&&h.end>=y+'-05-28').length,2);
- if(y===2027)assert.ok(rows.some(h=>h.name==='Eid-ul-Fitr'&&h.start==='2027-03-10'));
+ if(y===2027){assert.ok(rows.some(h=>h.name==='Eid-ul-Fitr'&&h.start==='2027-03-10'));assert.equal(rows.filter(h=>h.name==='Shab-e-Meraj').length,2);}
 }
 `,testContext);
 vm.runInContext(`
