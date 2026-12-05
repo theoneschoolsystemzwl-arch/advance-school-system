@@ -1994,7 +1994,7 @@ assert.equal(run('ppModel(paper).rows[1].lines'),7);
  const oldBank=fixture.tossPaperBuilder.bank;
  const types=['MCQs','Fill in the blanks','Tick the correct answer','True / False','Match columns','Short question','Long question'];
  fixture.tossPaperBuilder.bank=types.flatMap((type,i)=>Array.from({length:i<5?5:i===5?3:2},(_,j)=>({id:'x'+i+'-'+j,classId:'c',term:0,subject:'en',chapter:2,type,text:type+' item '+(j+1),lines:3,marks:5})));
- const generated=run('ppSmartAutoRows(smartP,2,2)');assert.equal(generated.rows.length,10);assert.equal(generated.missing.length,0);assert.equal(generated.rows[0].text.split('\\n').length,5);assert.equal(generated.rows[8].lines,5);assert.equal(generated.rows.reduce((n,r)=>n+r.marks,0),50);
+ const generated=run('ppSmartAutoRows(smartP,2,2)');assert.equal(generated.rows.length,10);assert.equal(generated.missing.length,0);assert.equal(generated.rows[0].text.split('\n').length,5);assert.equal(generated.rows[8].lines,5);assert.equal(generated.rows.reduce((n,r)=>n+r.marks,0),50);
  assert.equal(run('ppSmartAutoRows(smartP,1,1)').added,0);
  fixture.tossPaperBuilder.bank=oldBank.concat([{id:'urdu-1',classId:'c',term:0,subject:'ur',chapter:1,type:'Short question',text:'Urdu question',lines:3,marks:50}]);
  run("advanceExamPick('mode','friday-paper',current());advanceExamPick('term','0',current());advanceExamPick('class','c',current());var fridayP=ppState(current(),advanceExamContext(current()));fridayP.draft.rows=[];");
