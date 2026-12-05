@@ -1026,3 +1026,107 @@ vm.createContext(pub);vm.runInContext(publicCode+'\nadvancePublicMount()',pub);n
 assert.match(app,/17 Schools · Live versions/);assert.match(app,/toss-school-'\+r.word.toLowerCase\(\)\+'\.web.app\/release-version.json/);assert.match(app,/Auto refresh every 30s/);assert.match(app,/Individual update blocking is intentionally not active yet/);assert.match(app,/toss-profile-banner/);console.log('PASS independent private/public timers, singleton motion, timing persistence fields, live 17-school versions and settings tabs');
 
 JSTOSSTIMERS
+
+# Matching Royal cards, custom durations, public aggregate projection and enforced update permission.
+python3 - <<'PYTOSSNEXT'
+from pathlib import Path
+root=Path('hosting-public')
+def rep(s,a,b):
+ assert s.count(a)==1,(a[:100],s.count(a))
+ return s.replace(a,b,1)
+p=root/'academic.js';s=p.read_text()
+s=rep(s,'const fiveTimes=[3,5,8,10,15,20,30,60], fiveDuration=v=>fiveTimes.includes(Number(v))?Number(v):5;','const fiveDuration=v=>Number.isInteger(Number(v))&&Number(v)>=1&&Number(v)<=600?Number(v):5;')
+a=s.index('<label>Slide duration<select name="seconds',s.index('window.AdvanceFiveSettings'));b=s.index('<details><summary>Categories',a)
+s=s[:a]+'''<label>Slide duration (minutes : seconds)<div class="toss-duration"><input type="number" min="0" max="10" required name="mins'+i+'" value="'+Math.floor(v.seconds/60)+'" aria-label="Minutes"><span>:</span><input type="number" min="0" max="59" required name="secs'+i+'" value="'+v.seconds%60+'" aria-label="Seconds"></div></label>'''+s[b:]
+s=rep(s,"seconds:fiveDuration(d.get('seconds'+i))","seconds:fiveDuration(Number(d.get('mins'+i))*60+Number(d.get('secs'+i)))")
+s=rep(s,"Changes apply to this school only.</p>'+cfg.map","Changes apply to this school only.</p><label class=\"five-check\"><input type=\"checkbox\" name=\"birthday\" '+(S.birthdayDashboardEnabled!==false?'checked':'')+'> Show birthday events in dashboard</label>'+cfg.map")
+s=rep(s,"old=S.dashboardLaneConfig,b=f.querySelector('button')","old=S.dashboardLaneConfig,oldBirthday=S.birthdayDashboardEnabled,b=f.querySelector('button')")
+s=rep(s,"if(!save())throw Error('Could not save settings');await BOOT.flush();status.textContent='Saved ✓';render()","S.birthdayDashboardEnabled=d.has('birthday');if(!save())throw Error('Could not save settings');await BOOT.flush();status.textContent='Saved ✓';render()")
+s=rep(s,"else S.dashboardLaneConfig=old;status.textContent=err.message","else S.dashboardLaneConfig=old;if(oldBirthday===undefined)delete S.birthdayDashboardEnabled;else S.birthdayDashboardEnabled=oldBirthday;status.textContent=err.message")
+a=s.index('const card=(s,style,i)=>',s.index('let lanes=[]'));b=s.index('function laneCard',a)
+s=s[:a]+"""const card=(s,style,i)=>'<div class="royal-motion five-royal-card five-'+E(style)+'" data-tone="'+E(s.tone||'gold')+'" '+(s.category==='empty'?'':'role="button" tabindex="0" data-five-jump="'+E(category(s))+'"')+'><div class="royal-ribbon">'+E(s.cat)+'</div><div class="royal-face"><div class="royal-portrait">'+portrait(s.photo,s.name||s.cat)+'</div><div class="royal-text"><span>'+E(s.sub||'')+'</span><strong>'+E(s.title)+'</strong><b>'+E(s.name||'')+'</b><small>'+E(s.detail||'')+'</small></div></div><div class="royal-result">'+E(s.result||'SCHOOL RECORD')+'</div><div class="royal-progress" style="animation-duration:'+fiveDuration(lanes[i]?.seconds)+'s"></div></div>';
+"""+s[b:]
+# Public projection is aggregate only, never copies individual slide data.
+s=rep(s,'const grouped={};for(const slide of slides){const k=category(slide);(grouped[k]??=[]).push(slide)}','''const grouped={};for(const slide of slides){const k=category(slide);(grouped[k]??=[]).push(slide)}
+ if(owner()&&x)try{const cnt=k=>grouped[k]?.length||0,calendar=advanceCalendarEvents(x),tests=calendar.filter(e=>e.kind==='test'),testCount=re=>tests.filter(e=>re.test(e.name)).length,teachers=staff.filter(p=>p.r.role==='Teacher'),staffCount=role=>staff.filter(p=>p.r.role===role).length;
+ const countAttendance=arr=>working?arr.filter(p=>p.mark==='P').length+' present · '+arr.filter(p=>p.mark==='A').length+' absent':'Attendance not scheduled today';
+ const summary={'EXAM RESULT':examStats.length+' completed term results · '+classes.length+' classes','FRIDAY TEST':testCount(/friday/i)+' scheduled Friday tests · '+Object.keys(x.fridayExamResults||{}).length+' recorded test dates','TALENT TEST':testCount(/talent/i)+' scheduled talent tests','SCHOOL TEST':tests.length+' scheduled school tests','TODAY FEE COLLECTION':feeOk?money(fee.today)+' collected today':'Fee records unavailable','MONTHLY PENDING FEES':feeOk?money(Math.max(0,fee.total-fee.received))+' pending this month':'Fee records unavailable','OVERDUE ACCOUNTS':feeOk?cnt('overdue')+' overdue accounts school-wide':'Fee records unavailable','ADMISSION UPDATE':people.filter(p=>p.r.admissionDate===d).length+' new students today','TEACHER ATTENDANCE':teachers.length+' teachers · '+countAttendance(teachers),'ADMIN ATTENDANCE':staffCount('Admin')+' admins · '+countAttendance(staff.filter(p=>p.r.role==='Admin')),'EMPLOYEE ATTENDANCE':staffCount('Employee')+' employees · '+countAttendance(staff.filter(p=>p.r.role==='Employee')),'STUDENT ATTENDANCE':people.length+' students · '+countAttendance(people),'ATTENDANCE ACHIEVEMENT':cnt('achievement')+' students with perfect recorded attendance','STUDENT LATE ARRIVAL':cnt('late')+' late arrivals recorded today','VISITOR RECORD':cnt('visitors')+' visitor check-ins recorded','SCHOOL NOTICE':(Array.isArray(x.notices)?x.notices.length:0)+' school notices','STUDENT BIRTHDAY':cnt('birthday')+' birthdays this month','BIRTHDAY EVENT':cnt('birthday')+' birthdays this month','UPCOMING EXAM':calendar.filter(e=>e.kind==='exam'&&e.end>=d).length+' upcoming exam periods','SCHOOL ACTIVITIES':calendar.filter(e=>['event','test'].includes(e.kind)&&e.end>=d).length+' upcoming activities','SCHOOL OVERVIEW':people.length+' students · '+classes.length+' classes · '+teachers.length+' teachers'};
+ const schedule=calendar.slice(0,180).map(e=>({start:e.start,end:e.end,kind:e.kind,name:({term:'Academic term',exam:'Term exam',sheet:'Date sheet',result:'Exam result',holiday:'Public holiday',vacation:'School vacation',test:/friday/i.test(e.name)?'Friday test':/talent/i.test(e.name)?'Talent test':'School test',event:'School activity'})[e.kind]||'School event'}));
+ window.AdvancePublicProjection={summary,schedule};}catch{window.AdvancePublicProjection=null}
+ else window.AdvancePublicProjection=null;''')
+p.write_text(s)
+p=root/'app.js';s=p.read_text()
+s=rep(s,"const advanceSlideTimes=[3,5,8,10,15,20,30,60];","const advanceSlideTimes=[3,5,8,10,15,20,30,60];")
+s=rep(s,"return advanceSlideTimes.includes(Number(v))?Number(v):advanceSlideTimes.includes(Number(fallback))?Number(fallback):5","return Number.isInteger(Number(v))&&Number(v)>=1&&Number(v)<=600?Number(v):Number.isInteger(Number(fallback))&&Number(fallback)>=1&&Number(fallback)<=600?Number(fallback):5")
+a=s.index('<label>Slide duration<select name="seconds');b=s.index("</label>'+input('title'+i",a)
+s=s[:a]+'''<label>Slide duration (minutes : seconds)<div class="toss-duration"><input type="number" min="0" max="10" required name="mins'+i+'" value="'+Math.floor(advanceSlideDuration(b.seconds,c.interval)/60)+'" aria-label="Minutes"><span>:</span><input type="number" min="0" max="59" required name="secs'+i+'" value="'+advanceSlideDuration(b.seconds,c.interval)%60+'" aria-label="Seconds"></div></label><label><input type="checkbox" name="live'+i+'"'+ck(b.live===true)+'> Publish school-wide data for this category (no individual records)'''+s[b:]
+s=rep(s,"seconds:advanceSlideDuration(d.get('seconds'+i),next.interval),category,title:","seconds:advanceSlideDuration(Number(d.get('mins'+i))*60+Number(d.get('secs'+i)),next.interval),live:d.has('live'+i),category,title:")
+s=rep(s,"'+ck(c.gallery)+'> Run slideshow under main banner</label>","'+ck(c.gallery)+'> Run slideshow under main banner</label><label><input type=\"checkbox\" name=\"calendarOn\"'+ck(c.calendarOn===true)+'> Publish school academic calendar</label>")
+s=rep(s,"gallery:d.has('gallery'),interval:","gallery:d.has('gallery'),calendarOn:d.has('calendarOn'),interval:")
+# Only selected aggregate fields and generic calendar projections leave the private workspace.
+a=s.index('function advancePublicPublishable(c){');b=s.index('document.addEventListener',a)
+s=s[:a]+"""function advancePublicPublishable(c){
+ window.AdvancePublicProjection=null;if(owner())window.AdvanceRoyalDashboard?.();const snapshot=window.AdvancePublicProjection||{}, {calendarOn,...base}=c;
+ return {...base,calendar:calendarOn?JSON.stringify(snapshot.schedule||[]).slice(0,30000):'[]',photos:c.photos.map(p=>p.active?p:{active:false,image:''}),slides:c.slides.map(s=>{if(!s.active)return {active:false,mode:'static',category:'',title:'',text:'',image:''};const {live,...safe}=s;return {...safe,summary:live===true?String(snapshot.summary?.[s.category]||'No recorded school data').slice(0,500):''}})};
+}
+"""+s[b:]
+s=rep(s,"const img=advancePublicImage(s.image);","const img=s.summary&&!String(s.image||'').startsWith('data:')?'':advancePublicImage(s.image);")
+s=rep(s,"esc(s.text||'')+'</small></div></div>","esc(s.text||'')+'</small>'+(s.summary?'<b class=\"toss-public-summary\">'+esc(s.summary)+'</b>':'')+'</div></div>")
+# Calendar uses only explicitly published, sanitized schedule, not demo internal records.
+s=rep(s,"ev=events();let listed","ev=internal?events():advancePublishedCalendar();let listed")
+s=rep(s,"function calendar(internal){","function advancePublishedCalendar(){try{const rows=JSON.parse(advancePublicDisplayConfig().calendar||'[]');return Array.isArray(rows)?rows.filter(e=>e&&typeof e.name==='string'&&/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(e.start)&&/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(e.end)&&e.start<=e.end).slice(0,180):[]}catch{return []}}\nfunction calendar(internal){")
+s=rep(s,"+tile('birthday-dashboard-settings','🎂','Birthday Settings','Events')","")
+# Refresh published data after committed owner saves; no admin/teacher public writes.
+s=rep(s,"const save=()=>{try{if(WORKSPACE==='owner')return BOOT.persist(JSON.stringify(S));","const save=()=>{try{if(WORKSPACE==='owner'){const queued=BOOT.persist(JSON.stringify(S));if(queued&&owner()&&S.publicPageConfig&&(S.publicPageConfig.calendarOn||S.publicPageConfig.slides?.some(s=>s.active&&s.live)))setTimeout(()=>advanceMaybeRefreshPublic(),1000);return queued;}")
+s+="""
+let advancePublicRefreshBusy=false;
+async function advanceMaybeRefreshPublic(){if(advancePublicRefreshBusy||!owner()||!BOOT.cloud||!S.publicPageConfig)return;advancePublicRefreshBusy=true;try{await BOOT.flush();const next=advancePublicPublishable(S.publicPageConfig);if(JSON.stringify(next)!==JSON.stringify(BOOT.publicPage)){await window.AdvancePublishPublicPage(next);BOOT.publicPage=next}}catch(e){console.warn('Public summary sync pending',e)}finally{advancePublicRefreshBusy=false}}
+"""
+# Replace static permissions tab with authenticated real controls.
+s=rep(s,'<div class="toss-update-permission"><h3>Update permission</h3><p>Automatic updates are enabled for all 17 schools. Individual update blocking is intentionally not active yet.</p><p><strong>All schools · Allowed</strong></p><small>Developer-only controls will be enabled when the software is ready.</small></div>','<div class="toss-update-permission"><h3>Update permission · 17 schools</h3><p>Pause or allow future master releases. Existing installed software remains working.</p><div data-policy-controls></div></div>')
+s=rep(s,"if(advanceSettingsPane==='versions')window.AdvanceSchoolVersionRefresh?.();","if(advanceSettingsPane==='versions')window.AdvanceSchoolVersionRefresh?.();if(advanceSettingsPane==='permission')window.AdvancePolicyMount?.();")
+s+="""
+;(()=>{const words=['One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen'];let previous=null;const el=(t,v)=>{const n=document.createElement(t);if(v)n.textContent=v;return n};window.AdvancePolicyMount=async()=>{const h=document.querySelector('[data-policy-controls]');if(!h||previous===h||!owner()||!advanceIsMaster())return;previous=h;h.textContent='Checking saved permissions…';try{let blocked=await window.AdvanceReadUpdatePolicy();h.replaceChildren();const status=el('p','Select schools to pause, then save. Resuming allows the next master release.'),rows=el('div');rows.className='toss-policy-list';h.append(status,rows);const changes=new Set(blocked);words.forEach((word,i)=>{const id='S'+String(i+1).padStart(2,'0'),r=el('label'),box=el('input'),name=el('b',id+' · School '+word),state=el('small',changes.has(id)?'PAUSED':'ALLOWED');box.type='checkbox';box.checked=!changes.has(id);box.onchange=()=>{box.checked?changes.delete(id):changes.add(id);state.textContent=box.checked?'ALLOWED':'PAUSED'};r.append(box,name,state);rows.append(r)});const b=el('button','Save update permissions');b.type='button';b.className='primary';b.onclick=async()=>{b.disabled=true;try{await window.AdvanceWriteUpdatePolicy([...changes]);status.textContent='Saved and verified. '+(17-changes.size)+' allowed · '+changes.size+' paused.'}catch(e){status.textContent='Save not verified: '+(e.message||'Retry')}finally{b.disabled=false}};h.append(b)}catch(e){h.textContent='Permission service unavailable. Reopen the settings to retry.'}};new MutationObserver(()=>{if(document.querySelector('#owner-settings[data-settings-pane=permission]'))window.AdvancePolicyMount()}).observe(document.getElementById('root'),{childList:true,subtree:true})})();
+"""
+p.write_text(s)
+p=root/'bootstrap.js';s=p.read_text()
+s=rep(s,'function advanceCachedBranding(){',"""const advancePolicyIds=Array.from({length:17},(_,i)=>'S'+String(i+1).padStart(2,'0'));
+function advancePolicyOwner(){return config.projectId==='advance-school-system-zwl-2026'&&mode==='owner'&&cloud&&cloud.authentication.currentUser?.uid===OWNER_UID}
+window.AdvanceReadUpdatePolicy=async()=>{if(!advancePolicyOwner())throw Error('Verified master owner required');const ref=cloud.db.doc(database(cloud),'advancePublicSchool','update-policy'),x=await cloud.db.getDocFromServer(ref);if(!x.exists())return [];const v=x.data().blocked;if(!Array.isArray(v)||v.some(k=>!advancePolicyIds.includes(k)))throw Error('Invalid policy');return [...new Set(v)]};
+window.AdvanceWriteUpdatePolicy=async blocked=>{if(!advancePolicyOwner()||!Array.isArray(blocked)||blocked.some(k=>!advancePolicyIds.includes(k)))throw Error('Verified master owner required');const v=[...new Set(blocked)].sort(),ref=cloud.db.doc(database(cloud),'advancePublicSchool','update-policy');await cloud.db.setDoc(ref,{blocked:v});const actual=await window.AdvanceReadUpdatePolicy();if(JSON.stringify(actual)!==JSON.stringify(v))throw Error('Verification failed')};
+function advanceCachedBranding(){""")
+p.write_text(s)
+p=root/'compact.css';p.write_text(p.read_text()+r'''
+/* Match private cards to the full-width public Royal cards. */
+html body #royal-motion-stage .five-royal-card{width:100%;min-width:0;box-sizing:border-box}
+html body #royal-motion-stage .five-royal-card.five-fly{animation:five-fly .45s ease-out}
+html body #royal-motion-stage .five-royal-card.five-flip{animation:five-flip .55s ease-out}
+html body #royal-motion-stage .five-royal-card.five-zoom{animation:five-zoom .5s ease-out}
+html body #royal-motion-stage .five-royal-card.five-fade{animation:five-fade .5s ease-out}
+.toss-duration{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px}
+.toss-duration input{min-width:0;width:100%}
+.toss-public-summary{display:block;font-size:13px;color:#fff!important;white-space:normal;overflow-wrap:anywhere}
+.toss-policy-list{display:grid;gap:5px}.toss-policy-list label{display:grid!important;grid-template-columns:24px 1fr auto;align-items:center;gap:5px;border:1px solid #c3a46b;border-radius:8px;padding:6px}
+.toss-policy-list input{width:18px!important;height:18px!important;margin:0!important}
+.toss-policy-list small{font-size:10px;font-weight:bold}
+''')
+
+p=root/'app.js';s=p.read_text()
+s=rep(s,'advancePublicMount();bindBottomNav();','advancePublicMount();if(auth&&owner()&&S.publicPageConfig&&(S.publicPageConfig.calendarOn||S.publicPageConfig.slides?.some(s=>s.active&&s.live)))setTimeout(()=>advanceMaybeRefreshPublic(),1200);bindBottomNav();')
+p.write_text(s)
+
+PYTOSSNEXT
+node --check hosting-public/app.js
+node --check hosting-public/academic.js
+node --check hosting-public/bootstrap.js
+python3 - <<'PYGATE'
+import runpy
+m=runpy.run_path('.release-input/.github/release/school-update-gate.py')
+assert m['allowed']('S17',lambda:None)
+p={'fields':{'blocked':{'arrayValue':{'values':[{'stringValue':'S17'}]}}}}
+assert not m['allowed']('S17',lambda:p) and m['allowed']('S01',lambda:p)
+try:m['allowed']('S01',lambda:{'fields':{'blocked':{'arrayValue':{'values':[{'stringValue':'S18'}]}}}})
+except ValueError:pass
+else:raise AssertionError('Invalid policy accepted')
+print('PASS owner policy — pause, resume, invalid input fail closed')
+PYGATE

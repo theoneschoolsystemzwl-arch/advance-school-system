@@ -74,6 +74,20 @@ PAGE_BLOCK="""    // BEGIN TOSS PUBLIC PAGE SLIDES
     }
     // END TOSS PUBLIC PAGE SLIDES
 """
+LEGACY_PAGE_BLOCK=PAGE_BLOCK
+PAGE_BLOCK=PAGE_BLOCK.replace("['title','subtitle','gallery','interval','jobs','admission','photos']", "['title','subtitle','gallery','interval','jobs','admission','photos','calendar']").replace("d.gallery is bool &&", "(!('calendar' in d) || bounded(d.calendar,30000)) && d.gallery is bool &&").replace("['active','mode','category','title','text','image']", "['active','mode','category','title','text','image','seconds','summary']").replace("s.active is bool && s.mode", "(!('seconds' in s) || (s.seconds is int && s.seconds >= 1 && s.seconds <= 600)) && (!('summary' in s) || (s.summary is string && s.summary.size() <= 500 && (s.active || s.summary == ''))) && s.active is bool && s.mode")
+PAGE_BLOCK += """    // Master update gate contains only public release permissions, no school records.
+    match /advancePublicSchool/update-policy {
+      allow get: if true;
+      allow list, delete: if false;
+      allow create, update: if owner() && request.resource.data.keys().hasOnly(['blocked']) &&
+        request.resource.data.blocked is list && request.resource.data.blocked.size() <= 17 &&
+        request.resource.data.blocked.hasOnly(['S01','S02','S03','S04','S05','S06','S07','S08','S09','S10','S11','S12','S13','S14','S15','S16','S17']);
+    }
+"""
+def old_page_baseline(source):
+    assert source.count(PAGE_BLOCK)==1
+    return source.replace(PAGE_BLOCK,LEGACY_PAGE_BLOCK,1)
 def add(source):
     anchor='    // Spark account activation:'
     assert source.count(anchor)==1 and MARK not in source

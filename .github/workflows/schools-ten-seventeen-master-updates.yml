@@ -60,7 +60,7 @@ jobs:
       - name: Stage exact reviewed migration scripts
         run: |
           set -euo pipefail
-          for f in advance-public-school-rules.py sync-public-school-rules.py; do
+          for f in advance-public-school-rules.py sync-public-school-rules.py school-update-gate.py; do
             if [ -f ".verified-directory-release/.github/release/$f" ]; then cp ".verified-directory-release/.github/release/$f" ".github/release/$f"; fi
           done
       - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
@@ -108,6 +108,13 @@ jobs:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |
           set -euo pipefail
+          if python3 .github/release/school-update-gate.py "$SCHOOL_ID"; then
+            :
+          else
+            rc=$?
+            if [[ "$rc" == 3 ]]; then exit 0; fi
+            exit "$rc"
+          fi
           export ADVANCE_SCHOOL_REGISTRY="$(cat private-school.json)"
           python3 .github/release/school-paid-approval.py
           python3 .github/release/customer-release.py prepare reviewed "$SCHOOL_ID" school-build
@@ -359,6 +366,13 @@ jobs:
               cmp remote-app.js school-build/app.js
           }
           if cmp -s installed.json school-build/release-version.json && verify_theme; then echo "$PROJECT is current"; exit 0; fi
+          if python3 .github/release/school-update-gate.py "$SCHOOL_ID"; then
+            :
+          else
+            rc=$?
+            if [[ "$rc" == 3 ]]; then exit 0; fi
+            exit "$rc"
+          fi
           npx --yes firebase-tools@14.27.0 deploy --project "$PROJECT" --only hosting --non-interactive
           for n in $(seq 1 12); do
             if curl -fsS "https://$PROJECT.web.app/release-version.json?t=$GITHUB_RUN_ID-$n" -o remote.json && cmp remote.json school-build/release-version.json && verify_theme; then exit 0; fi

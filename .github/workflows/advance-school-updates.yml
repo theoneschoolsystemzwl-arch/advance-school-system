@@ -137,7 +137,19 @@ jobs:
           token_format: access_token
           workload_identity_provider: ${{ matrix.identity }}
           service_account: ${{ matrix.account }}
+      - name: Check master owner update permission
+        id: owner_policy
+        env:
+          SCHOOL_ID: ${{ matrix.id }}
+        run: |
+          if python3 .github/release/school-update-gate.py "$SCHOOL_ID"; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          else
+            rc=$?
+            if [[ "$rc" == 3 ]]; then echo "allowed=false" >> "$GITHUB_OUTPUT"; else exit "$rc"; fi
+          fi
       - name: Stop if this school's security rules are not the reviewed school-specific rules
+        if: steps.owner_policy.outputs.allowed == 'true'
         env:
           PROJECT: ${{ matrix.project }}
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
@@ -155,6 +167,7 @@ jobs:
           assert len(live)==1 and live[0]['content'].strip()==Path('expected-customer.rules').read_text().strip(), 'Rules need explicit school-specific review; no hosting update'
           PY
       - name: Verify school-specific live baseline, then deploy hosting only
+        if: steps.owner_policy.outputs.allowed == 'true'
         env:
           PROJECT: ${{ matrix.project }}
           SITE: ${{ matrix.site }}
@@ -168,6 +181,13 @@ jobs:
           assert old['edition']=='school' and old['schoolId']==os.environ['SCHOOL_ID']
           assert old['releaseNumber']<=new['releaseNumber'], 'Refusing rollback'
           PY
+          if python3 .github/release/school-update-gate.py "$SCHOOL_ID"; then
+            :
+          else
+            rc=$?
+            if [[ "$rc" == 3 ]]; then exit 0; fi
+            exit "$rc"
+          fi
           npx --yes firebase-tools@14.27.0 deploy --only hosting --project "$PROJECT" --non-interactive
           for n in $(seq 1 10); do
             if curl -fsSL "https://$SITE.web.app/release-version.json?t=$GITHUB_RUN_ID-$n" -o verified-school.json && cmp school-build/release-version.json verified-school.json && curl -fsS "https://$SITE.web.app/compact.css?t=$GITHUB_RUN_ID-$n" -o verified-theme.css && cmp school-build/compact.css verified-theme.css; then exit 0; fi
