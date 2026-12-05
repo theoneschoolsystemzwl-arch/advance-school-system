@@ -46,7 +46,7 @@ function ledgerMonthLock(x,p,row,month=ledgerPakistanMonth()){
  if(row.monthKey>month)return 'Future month locked';
  if(ledgerCorrection===ledgerMonthKeyFor(x,p,row)&&owner()&&ledgerSavedMonth(p,row))return '';
  if(ledgerLeaveMonthOpen(x,p,row,month))return '';
- if(row.monthKey<month)return 'Previous month locked';
+ if(row.monthKey<month&&ledgerSavedMonth(p,row))return 'Previous month locked';
  return ledgerSavedMonth(p,row)?'Saved · Locked':'';
 }
 function ledgerLockButton(x,p,row){const reason=ledgerMonthLock(x,p,row);return '<div class="advance-fee-lock"><strong>'+esc(reason)+'</strong>'+(owner()&&ledgerCanPay(x)&&ledgerSavedMonth(p,row)&&row.monthKey<=ledgerPakistanMonth()?'<button type="button" data-ledger-locked-save class="primary">Save · Locked</button>':'')+'</div>';}

@@ -6,19 +6,32 @@ const fees=vm.runInNewContext('let ledgerCorrection=null;'+code+';({lock:ledgerM
 const x={id:'2026',status:'Active',familyEnrollments:{}}, p={number:'AC1'}, row=(monthKey,balance=100)=>({monthKey,balance});
 const now='2026-12',lock=(r)=>fees.lock(x,p,r,now);
 assert.equal(fees.month(new Date('2026-11-30T19:30Z')),now);
-assert.equal(lock(row('2026-11')),'Previous month locked');
+// A month that has never been submitted stays editable after the calendar changes.
+assert.equal(lock(row('2026-11')),'');
+assert.equal(lock(row('2026-01')),'');
+assert.equal(lock(row('2026-11',0)),'');
 assert.equal(lock(row('2027-01')),'Future month locked');
 assert.equal(lock(row(now)),'');
-p.feeLedgerMonths={[now]:{}};
+// A confirmed Save, even a zero-payment save, locks that exact month only.
+p.feeLedgerMonths={[now]:{},'2026-11':{totalPaid:0}};
 assert.equal(lock(row(now)),'Saved · Locked');
+assert.equal(lock(row('2026-11')),'Previous month locked');
+assert.equal(lock(row('2026-10')),'');
+assert.equal(fees.lock(x,{number:'AC2'},row('2026-11'),now),'');
 fees.correct(x,p,row(now));assert.equal(lock(row(now)),'');
 ctx.isOwner=false;assert.equal(lock(row(now)),'Saved · Locked');
+ctx.isOwner=true;fees.correct(x,p,row('2026-11'));assert.equal(lock(row('2026-11')),'');
+ctx.isOwner=false;assert.equal(lock(row('2026-11')),'Previous month locked');
+p.feeLedgerLocks={'2026-10':{at:'saved'}};
+assert.equal(lock(row('2026-10')),'Previous month locked');
+// Preserve the existing last-leave-month outstanding balance exception.
 x.familyEnrollments={ST1:{account:'AC1',leavingDate:'2026-11-19'}};
 assert.equal(lock(row('2026-11')),'');
 assert.equal(lock(row('2026-11',0)),'Previous month locked');
 x.familyEnrollments.ST2={account:'AC1'};
 assert.equal(lock(row('2026-11')),'Previous month locked');
 x.status='Closed';assert.equal(lock(row(now)),'View only');
+assert.equal(lock(row('2026-09')),'View only');
 const app=fs.readFileSync('app.js','utf8'),bootstrap=fs.readFileSync('bootstrap.js','utf8'),html=fs.readFileSync('index.html','utf8');
 const brand=vm.runInNewContext(app.slice(app.indexOf('function advancePublicBranding('),app.indexOf('function advanceRememberBranding('))+';advancePublicBranding');
 assert.equal(JSON.stringify(brand({name:'School',photo:'photo',email:'secret',password:'secret'})),JSON.stringify({name:'School',photo:'photo'}));
@@ -35,4 +48,4 @@ assert.equal(contracts.next(c).start,'2026-02-01');assert.equal(contracts.next(c
 c={start:'2026-01-01',plan:'annual',payments:[{end:'2026-12-31'}]};
 assert.equal(contracts.status(c,'2027-01-15').color,'amber');assert.equal(contracts.status(c,'2027-01-16').color,'red');
 c.plan='lifetime';assert.equal(contracts.status(c,'2099-01-01').color,'green');
-console.log('Verified branding field whitelist, fee date/owner/leave locks and 17-school payment periods.');
+console.log('Verified branding field whitelist, save-only past fee locks, zero payments, future/owner/leave locks and 17-school payment periods.');

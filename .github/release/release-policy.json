@@ -1,6 +1,6 @@
 {
  "kind": "bugfix",
- "title": "Remove duplicate fee structure and automatically link saved book prices",
- "notesUr": "فیس ماڈیول کا زائد Fee Structure ٹیب ختم؛ سیشن سیٹنگز کا Fee Structure برقرار۔ کتابوں کی قیمت محفوظ ہوتے ہی اسی جماعت کی Books فیس خودکار لنک، موجودہ فیس ریکارڈ محفوظ۔",
+ "title": "Keep unsubmitted previous fee months editable until saved",
+ "notesUr": "پچھلے مہینے کی فیس تبھی لاک ہوگی جب اسی اکاؤنٹ اور مہینے کی فیس کم از کم ایک مرتبہ محفوظ ہو۔ بغیر Save پرانا مہینہ کھلا رہے گا۔ مستقبل کے مہینوں اور موجودہ حفاظتی اجازتوں میں تبدیلی نہیں۔",
  "requiredFeatures": []
 }
