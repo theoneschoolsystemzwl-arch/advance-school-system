@@ -1562,7 +1562,7 @@ function ppCanvas(model,page){
  function layout(scale){
   return sideRows.map(q=>{
    const objective=model.title!=='FRIDAY TEST'&&q.number<=5,bodySize=Math.round((objective?23:27)*scale),captionSize=Math.round((objective?26:30)*scale);
-   g.font=bodySize+'px Arial, sans-serif';const lines=wrap(q.text,MAX);
+   g.font=bodySize+'px Arial, sans-serif';const lines=q.imageOnly&&q.image?[]:wrap(q.text,MAX);
    const captionStep=Math.round((objective?32:37)*scale),step=Math.round((objective?27:35)*scale),answerStep=Math.round((objective?32:38)*scale),gap=Math.round((objective?15:25)*scale),image=q.image?ppSmartImageGeometry(q,scale):{height:0,width:0,entry:null};
    return {q,lines,bodySize,captionSize,captionStep,step,answerStep,gap,image,height:captionStep+step*lines.length+answerStep*q.lines+gap+(image.height?image.height+12:0)};
   });
@@ -1602,11 +1602,10 @@ function ppRender(x,ctx,canEdit){
  const slotForm=friday?'<p>One question per book · Q'+(p.index+1)+'</p>':'<label>Question number<select data-pp-change="slot">'+ppTypes.map((t,i)=>ppOpt(i,'Q'+(i+1)+' · '+t,i===ui.slot)).join('')+'</select></label>';
  const bankSelect='<label>Saved question bank<select data-pp-change="bank">'+ppOpt('','New / custom question',!ui.bank)+bank.map((q,i)=>ppOpt(q.id,'Q'+(i+1)+' · '+q.text.replace(/\s+/g,' ').slice(0,90),q.id===ui.bank)).join('')+'</select></label>';
  return '<section class="pp-builder" data-pp-root><header class="pp-heading"><h3>'+esc(friday?'Friday Test Paper':'Exam Paper')+'</h3><small>'+esc(term+' · '+ctx.c.name+' · '+ctx.students.length+' students')+'</small></header>'+
- '<div class="pp-card"><h4>1 · Books &amp; chapters</h4>'+dateForm+bookList+slotForm+'<label>Chapter number<input data-pp-change="chapter" type="number" min="1" max="999" step="1" value="'+ui.chapter+'"></label>'+bankSelect+
+ '<div class="pp-card"><h4>1 · Books &amp; chapters</h4>'+dateForm+bookList+slotForm+'<label>Chapter number<input data-pp-change="chapter" type="number" min="1" max="999" step="1" value="'+ui.chapter+'"></label>'+'</div>'+(canEdit?ppSmartCard(p):'')+'<details class="pp-card pp-manual-editor" '+(!canEdit||p.ui.bank||p.ui.edit?'open':'')+'><summary><b>Manual Paper Editor / دستی سوال</b></summary>'+bankSelect+
  '<label>Question text<textarea data-pp-text rows="5" maxlength="2400" dir="auto" placeholder="'+esc(friday?'Enter or select a question from this book':ui.slot<5?'Enter five items, one per line':'Enter the question')+'"'+ro+'>'+esc(value)+'</textarea></label>'+(diagram?'<div class="pp-smart-diagram"><img data-pp-question-image class="pp-smart-figure" src="'+esc(diagram)+'" alt="Exercise diagram">'+(canEdit?'<button type="button" data-pp-action="smart-clear-picked-image">Remove diagram from question</button>':'')+'</div>':'')+
  '<div class="pp-controls"><label>Answer lines<input data-pp-lines type="number" min="0" max="20" step="1" value="'+lines+'"'+ro+'></label><label>Marks<input data-pp-marks type="number" min="0" max="1000" step="0.01" value="'+marks+'"'+ro+'></label><label>Page<select data-pp-page'+disabled+'>'+ppOpt(1,'1 · Front',page===1)+ppOpt(2,'2 · Back',page===2)+'</select></label></div>'+
- (canEdit?'<div class="pp-actions">'+action('new','New question')+action('bank-save',selected?'Update question bank':'Save to question bank')+action('add','Add / update paper question')+'</div>':'<p class="muted">View only</p>')+'</div>'+
- (canEdit?ppSmartCard(p)+ppSmartAutoPanel(p):'')+
+ (canEdit?'<div class="pp-actions">'+action('new','New question')+action('bank-save',selected?'Update question bank':'Save to question bank')+action('add','Add / update paper question')+'</div>':'<p class="muted">View only</p>')+'</details>'+
  '<div class="pp-card"><h4>2 · Selected paper questions</h4><small>'+summary.rows.length+' / '+p.count+' questions · '+summary.sum+' / '+p.maximum+' marks · '+(saved?'Saved':p.draft.dirty?'Unsaved changes':'Draft')+'</small>'+
  (summary.rows.length?summary.rows.map(r=>'<div class="pp-row"><div><b>Q'+(friday?books.findIndex(b=>b.id===r.subject)+1:Number(r.key)+1)+'. '+esc(friday?books.find(b=>b.id===r.subject)?.name||r.subject:r.type)+'</b><small>'+esc(r.text.replace(/\s+/g,' ').slice(0,125))+' · P'+r.page+' · '+r.lines+' lines · '+r.marks+' marks</small></div>'+button('edit',r.key,'Edit')+(canEdit?button('remove',r.key,'Remove'):'')+'</div>').join(''):'<p class="empty">Add questions from the selected book and chapter.</p>')+
  (canEdit?'<div class="pp-actions">'+action('save','Save paper')+'</div>':'')+'<p class="pp-status" data-pp-status role="status">'+(preview.overflow?'Paper exceeds the two-page A4 limit. Reduce lines or move questions.':summary.complete?'Paper questions and total marks are complete.':'Complete all '+p.count+' questions and '+p.maximum+' marks before printing.')+'</p></div>'+
@@ -1617,7 +1616,7 @@ function ppReadQuestion(p,host){
  if(!text||text.length>2400)throw Error('Enter a question of up to 2400 characters.');
  if(!p.friday&&p.ui.slot<5&&text.split('\n').filter(v=>v.trim()).length!==5)throw Error('Enter exactly five items, one per line, for this objective section.');
  if(!Number.isInteger(lines)||lines<0||lines>20||!Number.isFinite(marks)||marks<0||marks>p.maximum||![1,2].includes(page))throw Error('Check answer lines, marks and page.');
- const image=host.querySelector('[data-pp-question-image]')?.getAttribute('src');if(image&&(!ppSmartValidImage(image)||!p.friday&&p.ui.slot<5))throw Error('Use a valid diagram for a subjective question.');return {key:p.rowKey,subject:p.ui.book,chapter:p.ui.chapter,type:p.type,text,lines,marks:Math.round(marks*100)/100,page,...(image?{image}:{})};
+ const image=host.querySelector('[data-pp-question-image]')?.getAttribute('src');if(image&&(!ppSmartValidImage(image)||!p.friday&&p.ui.slot<5))throw Error('Use a valid diagram for a subjective question.');return {key:p.rowKey,subject:p.ui.book,chapter:p.ui.chapter,type:p.type,text,lines,marks:Math.round(marks*100)/100,page,...(image?{image,...(((p.selected?.image===image&&p.selected.imageOnly)||(p.row?.image===image&&p.row.imageOnly))?{imageOnly:true}:{})}:{})};
 }
 async function ppPersist(x,next){
  if(!ppCanWrite(x))throw Error('You do not have permission to save this paper.');
@@ -1733,8 +1732,8 @@ document.addEventListener('click',async e=>{
  if(!ppModes.includes(advanceExamMode)||!allowed(26)||advanceExamStage!==3||ppBusy)return;
  const x=current(),host=b.closest('[data-pp-root]');if(!x||!host)return;const p=ppState(x,advanceExamContext(x)),k=b.dataset.ppAction,v=b.dataset.ppValue;
  try{
-  if(k==='book'){if(p.books.some(q=>q.id===v)){p.ui.book=v;p.ui.bank='';p.ui.chapter=1;p.ui.slot=0;render()}return}
-  if(k==='edit'){const q=p.draft.rows.find(r=>r.key===v);if(q){p.ui.book=q.subject;p.ui.chapter=q.chapter;p.ui.slot=p.friday?0:Number(q.key);p.ui.bank='';render()}return}
+  if(k==='book'){if(p.books.some(q=>q.id===v)){p.ui.book=v;p.ui.bank='';p.ui.chapter=1;p.ui.slot=0;p.ui.edit='';render()}return}
+  if(k==='edit'){const q=p.draft.rows.find(r=>r.key===v);if(q){p.ui.book=q.subject;p.ui.chapter=q.chapter;p.ui.slot=p.friday?0:Number(q.key);p.ui.bank='';p.ui.edit='1';render()}return}
   if(k==='pdf'){await ppDownloadClassPdf(p,host,b);return}
   if(k==='print'){await ppPrint(p);return}
   if(!ppCanWrite(x))throw Error('You do not have permission to edit this paper.');
@@ -1743,58 +1742,77 @@ document.addEventListener('click',async e=>{
   if(k==='new'){host.querySelector('.pp-smart-diagram')?.remove();p.ui.bank='';host.querySelector('[data-pp-change=bank]').value='';host.querySelector('[data-pp-text]').value='';host.querySelector('[data-pp-text]').focus();return}
   if(k==='remove'){p.draft.rows=p.draft.rows.filter(r=>r.key!==v);p.draft.dirty=true;p.ui.bank='';render();return}
   if(k==='add'){const q=ppReadQuestion(p,host);p.draft.rows=p.draft.rows.filter(r=>r.key!==q.key).concat(q);p.draft.dirty=true;p.ui.bank='';render();return}
-  if(k==='bank-save'){const q=ppReadQuestion(p,host),id=p.selected?.id||('q-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10));const record={id,classId:p.ctx.c.id,term:advanceExamTerm,subject:q.subject,chapter:q.chapter,type:q.type,text:q.text,lines:q.lines,marks:q.marks,...(q.image?{image:q.image}:{})};
+  if(k==='bank-save'){const q=ppReadQuestion(p,host),id=p.selected?.id||('q-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10));const record={id,classId:p.ctx.c.id,term:advanceExamTerm,subject:q.subject,chapter:q.chapter,type:q.type,text:q.text,lines:q.lines,marks:q.marks,...(q.image?{image:q.image,...(q.imageOnly?{imageOnly:true}:{})}:{})};
    const bank=p.store.bank.filter(r=>r.id!==id).concat(record);await ppPersist(x,{...p.store,bank});p.ui.bank=id;render();toast('Question bank saved.');return}
   if(k==='save'){const next={...p.store,papers:{...p.store.papers,[p.key]:{rows:ppClone(p.draft.rows),updatedAt:new Date().toISOString()}}};await ppPersist(x,next);p.draft.saved=true;p.draft.dirty=false;render();toast('Paper saved.');return}
- }catch(err){if(k==='print'||k==='pdf')ppOutputMessage(host,err.message||String(err));else ppMessage(host,err.message||String(err))}
+ }catch(err){if(k==='print'||k==='pdf')ppOutputMessage(host,err.message||String(err));else if(k.startsWith('smart-')){ppSmartMessage(p,host,err.message||String(err));toast(err.message||String(err))}else ppMessage(host,err.message||String(err))}
 },true);
 /* Smart question bank: on-device OCR, editable review and scoped auto-fill. */
 const ppSmartTypes=['Book question',...new Set(ppTypes)];
 const ppSmartDrafts=new Map();let ppSmartEnginePromise=null,ppSmartScanBusy=false,ppSmartImageBusy=false;
 const ppSmartNormalize=s=>String(s||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
 function ppSmartScope(p){return p.smartScope||ppKey(p.x.id,p.ctx.c.id,advanceExamTerm,p.ui.book,p.ui.chapter)}
-function ppSmartDraft(p){const key=ppSmartScope(p);if(!ppSmartDrafts.has(key))ppSmartDrafts.set(key,{raw:'',rows:[],language:'eng+urd',open:false,status:'',from:1,to:999});return ppSmartDrafts.get(key)}
+function ppSmartLanguage(p){const v=String(p.book?.name||'')+' '+String(p.book?.id||'');return /[\u0600-\u06ff]|urdu|islamiat|islamiyat|islamic|arabic|quran/i.test(v)?'urd':'eng'}
+function ppSmartDraft(p){const key=ppSmartScope(p);if(!ppSmartDrafts.has(key))ppSmartDrafts.set(key,{raw:'',rows:[],language:ppSmartLanguage(p),open:true,status:'',from:1,to:999,sources:[],page:0,crop:[0,100,0,100]});return ppSmartDrafts.get(key)}
 function ppSmartHeading(line){
- const s=line.toLowerCase().replace(/^\s*(?:q(?:uestion)?\s*)?[0-9۰-۹٠-٩]+\s*[.):\-،۔]?\s*/i,'').trim();
+ const s=line.toLowerCase().replace(/^\s*(?:q(?:uestion)?\.?\s*)?[0-9۰-۹٠-٩]+\s*[.):\-،۔]?\s*/i,'').trim();
  if(/^(?:multiple choice|mcq|choose the correct|select the correct|کثیر الانتخابی|درست جواب کا انتخاب)/i.test(s))return 'MCQs';
  if(/^(?:fill in (?:the )?blanks?|complete the sentences|خالی جگہ|خالی مقامات)/i.test(s))return 'Fill in the blanks';
  if(/^(?:tick|check the correct|صحیح(?: جواب)? پر نشان|درست(?: جواب)? پر نشان)/i.test(s))return 'Tick the correct answer';
  if(/^(?:true\s*(?:or|\/|and|&)?\s*false|صحیح\s*(?:یا|اور|\/)\s*غلط|درست\s*(?:یا|اور|\/)\s*غلط)/i.test(s))return 'True / False';
  if(/^(?:match (?:the )?(?:columns|following)|ملائیں|جوڑ ملائیں|کالم ملائیں)/i.test(s))return 'Match columns';
- if(/^(?:short questions?|answer briefly|مختصر سوال|مختصر جواب)/i.test(s))return 'Short question';
+ if(/^(?:short questions?|answer (?:the following questions|briefly)|مختصر سوال|مختصر جواب|مندرجہ ذیل سوالات)/i.test(s))return 'Short question';
  if(/^(?:long questions?|answer in detail|تفصیلی سوال|تفصیلی جواب)/i.test(s))return 'Long question';
  return '';
 }
 function ppSmartSplit(raw,friday=false){
- const lines=String(raw||'').replace(/\r/g,'').split('\n'),result=[];let type='',current=null;
- const finish=()=>{if(!current)return;const text=current.text.trim();if(text)result.push({text,type:current.type|| (friday?'Book question':'Short question'),include:true});current=null};
- for(let line of lines){line=line.trim();if(!line){finish();continue}if(/^(?:page\s*\d+|\d+|صفحہ\s*[0-9۰-۹]+)$/i.test(line))continue;
-  const heading=ppSmartHeading(line);
-  if(heading && !/[?؟]|_{2,}/.test(line)&&line.length<110){finish();type=heading;continue}
-  const number=line.match(/^\s*(?:(?:q(?:uestion)?\.?|سوال(?:\s*نمبر)?)\s*)?[0-9۰-۹٠-٩]+\s*[.)\-:۔،]\s*(.+)$/i);
-  const bullet=line.match(/^[•●▪]\s*(.+)$/);
-  const option=/^\(?[a-dA-Dا-د]\)\s+/.test(line)||/^[a-dA-D]\.\s+/.test(line);
-  const text=(number?.[1]||bullet?.[1]||line).trim();
-  const inferred=type||(/_{2,}|\.{4,}/.test(text)?'Fill in the blanks':/\b(?:true|false)\b.*\b(?:true|false)\b/i.test(text)?'True / False':friday?'Book question':'Short question');
+ const result=[];let type='',current=null,exercise=false;
+ const command=/^(?:what|where|when|why|who|which|how|write|name|draw|define|explain|describe|list|give|solve|calculate|find|complete|circle|colour|color|read|tell|identify|count|choose|answer|compare|make|show|کیا|کیوں|کون|کہاں|کیسے|لکھیں|بتائیں|بنائیں|حل کریں|نام لکھیں|تعریف)/i;
+ const number=/^\s*(?:(?:q(?:uestion)?\.?|سوال(?:\s*نمبر)?)\s*)?(?:\(?[0-9۰-۹٠-٩]{1,3}\s*[.)\-:۔،]|[ivxIVX]{1,5}[.)]|[•●▪])\s*(.+)$/i;
+ const finish=()=>{if(current){const text=current.text.trim();if(text)result.push({text,type:current.type||'Short question',include:true});current=null}};
+ // Recognise more than one numbered item on an OCR line without splitting decimals or options.
+ const lines=String(raw||'').replace(/\r/g,'').split('\n').flatMap(line=>line.split(/\s{2,}(?=(?:Q\s*)?[0-9۰-۹٠-٩]{1,2}[.)۔]\s+\S)/i));
+ const hasExercise=lines.some(v=>/^(?:exercise|activities|questions?|مشق|سوالات)\s*[:.\-0-9۰-۹]*$/i.test(v.trim())||ppSmartHeading(v.trim()));
+ for(let line of lines){line=line.trim();if(!line){continue}
+  if(/^(?:page\s*[0-9۰-۹]+|[0-9۰-۹]+|صفحہ\s*[0-9۰-۹]+|chapter\s+\d+\s*|unit\s+\d+\s*)$/i.test(line))continue;
+  if(/^(?:exercise|activities|questions?|مشق|سوالات)\s*[:.\-0-9۰-۹]*$/i.test(line)){finish();exercise=true;type='';continue}
+  const heading=ppSmartHeading(line),numbered=line.match(number);
+  if(heading&&!/[?؟]|_{2,}/.test(line)&&line.length<150&&!/\([a-d]\)/i.test(line)){finish();type=heading;exercise=true;continue}
+  const option=/^\(?[a-dA-Dا-د][).]\s+/.test(line),body=(numbered?.[1]||line).trim();
+  const question=command.test(body)||/[?؟]|_{2,}|\.{4,}/.test(body);
+  if(!exercise&&hasExercise&&!numbered&&!question){continue}
+  const inferred=type||(/_{2,}|\.{4,}/.test(body)?'Fill in the blanks':/\b(?:true|false)\b.*\b(?:true|false)\b/i.test(body)?'True / False':/\([a-d]\).*\([a-d]\)/i.test(body)?'MCQs':'Short question');
   if(option&&current&&['MCQs','Tick the correct answer'].includes(current.type)){current.text+='   '+line;continue}
-  if(number||bullet||!current||/[?؟]\s*$/.test(current.text)||(['Fill in the blanks','True / False','Match columns'].includes(inferred))){finish();current={text,type:inferred}}
-  else current.text+=' '+line;
+  if(numbered||!current||question&&(/[?؟.]$/.test(current.text)||command.test(body))||(['Fill in the blanks','True / False','Match columns'].includes(inferred)&&question)){finish();current={text:body,type:inferred};continue}
+  if(current)current.text+=' '+line;
  }
- finish();if(result.length>150)throw Error('More than 150 candidate questions. Scan fewer pages or split the text into smaller batches.');
- return result;
+ finish();
+ if(!result.length&&String(raw||'').trim())result.push({text:String(raw).trim().slice(0,2400),type:'Short question',include:true});
+ if(result.length>150)throw Error('150 سے زیادہ سوالات ہیں۔ کم صفحات منتخب کریں۔');return result;
 }
+function ppSmartSaved(p){return ppStore(p.x).bank.filter(q=>q.classId===p.ctx.c.id&&q.term===advanceExamTerm&&q.subject===p.ui.book&&Number(q.chapter)===Number(p.ui.chapter))}
 function ppSmartCard(p){
- const d=ppSmartDraft(p),typeSelect=r=>ppSmartTypes.map(t=>ppOpt(t,t,t===r.type)).join('');
- return '<details class="pp-card pp-smart" data-pp-smart '+(d.open?'open':'')+'><summary><b>✦ Smart Question Bank · Scan book pages</b></summary>'+
- '<p class="muted">Selected: '+esc(p.book?.name||'')+' · Chapter '+p.ui.chapter+' · '+esc(advanceExamLabels[advanceExamTerm]||'Term '+(advanceExamTerm+1))+'<br>Take a clear photo of the exercise, or select multiple photos / PDF. Text is recognised on this device; only reviewed questions are saved.</p>'+
- '<div class="pp-smart-files"><label>OCR language<select data-smart-lang>'+ppOpt('eng+urd','English + Urdu',d.language==='eng+urd')+ppOpt('eng','English',d.language==='eng')+ppOpt('urd','Urdu / اسلامیات',d.language==='urd')+'</select></label>'+
- '<label class="pp-smart-file">Book photos or PDF<input data-smart-files type="file" accept="image/*,application/pdf,.pdf" multiple></label><label class="pp-smart-file">Take photo<input data-smart-camera type="file" accept="image/*" capture="environment"></label></div>'+
- '<div class="pp-actions"><button type="button" data-pp-action="smart-scan" '+(ppSmartScanBusy?'disabled':'')+'>Read pages &amp; extract questions</button></div>'+
- '<p role="status" aria-live="polite" data-smart-status>'+esc(d.status)+'</p>'+
- '<label>Recognised text · editable<textarea rows="5" dir="auto" data-smart-raw placeholder="Scanned text appears here; you may also paste book exercise text.">'+esc(d.raw)+'</textarea></label>'+
- '<div class="pp-actions"><button type="button" data-pp-action="smart-split">Split text into questions</button><button type="button" data-pp-action="smart-row">+ Add question</button></div>'+
- (d.rows.length?'<h5>Review '+d.rows.length+' questions · choose type and correct OCR mistakes</h5>'+d.rows.map((r,i)=>'<div class="pp-smart-review"><label class="pp-smart-check"><input type="checkbox" data-smart-include="'+i+'" '+(r.include?'checked':'')+'> Include Q'+(i+1)+'</label><select aria-label="Question type" data-smart-type="'+i+'">'+typeSelect(r)+'</select><textarea rows="3" dir="auto" maxlength="2400" aria-label="Question text" data-smart-text="'+i+'">'+esc(r.text)+'</textarea>'+(r.image?'<img class="pp-smart-figure" src="'+esc(r.image)+'" alt="Attached exercise diagram"><button type="button" data-pp-action="smart-remove-image" data-pp-value="'+i+'">Remove image</button>':'')+'<label>Optional cropped diagram / picture<input type="file" accept="image/*" data-smart-image="'+i+'"></label><button type="button" data-pp-action="smart-remove" data-pp-value="'+i+'">Remove</button></div>').join('')+'<div class="pp-actions"><button class="primary" type="button" data-pp-action="smart-save">Review &amp; Save All Questions</button></div>':'')+
- '<small>Check handwriting, maths symbols, Urdu spelling and diagrams against the book before saving. Only explicitly attached cropped diagrams and reviewed questions are saved; source scans stay on this device.</small></details>';
+ const d=ppSmartDraft(p),saved=ppSmartSaved(p),n=d.rows.filter(r=>r.include).length,ready=!ppSmartScanBusy&&!ppSmartImageBusy,typeSelect=r=>ppSmartTypes.map(t=>ppOpt(t,t,t===r.type)).join('');
+ const btn=(k,label,extra='')=>'<button type="button" data-pp-action="'+k+'" '+extra+'>'+label+'</button>';
+ const save=btn('smart-save','✓ Save All Questions / سب محفوظ کریں','class="primary pp-easy-save" '+(!n||!ready?'disabled':''));
+ const source=d.sources[d.page];
+ const crop=source?'<details class="pp-easy-photo" '+(d.cropOpen?'open':'')+' data-smart-crop><summary>📷 اصل سوال کی تصویر / Use original photo instead</summary><p>سلائیڈر سے صرف ایک سوال کا حصہ منتخب کریں۔ پھر اسے جوں کا توں محفوظ کریں، یا صرف اسی حصے سے متن پڑھیں۔</p>'+
+ (d.sources.length>1?'<label>Page<select data-smart-source>'+d.sources.map((q,i)=>ppOpt(i,'Page '+(i+1),i===d.page)).join('')+'</select></label>':'')+
+ '<div class="pp-easy-source"><img src="'+esc(source.url)+'" alt="Selected book page"><div data-smart-crop-box style="top:'+d.crop[0]+'%;bottom:'+(100-d.crop[1])+'%;left:'+d.crop[2]+'%;right:'+(100-d.crop[3])+'%"></div></div>'+
+ '<div class="pp-easy-sliders"><label>Top / اوپر<input type="range" min="0" max="99" value="'+d.crop[0]+'" data-smart-range="0"></label><label>Bottom / نیچے<input type="range" min="1" max="100" value="'+d.crop[1]+'" data-smart-range="1"></label><details><summary>Left / Right</summary><label>Left<input type="range" min="0" max="99" value="'+d.crop[2]+'" data-smart-range="2"></label><label>Right<input type="range" min="1" max="100" value="'+d.crop[3]+'" data-smart-range="3"></label></details></div>'+
+ '<div class="pp-actions">'+btn('smart-crop-read','Read selected question',ready?'':'disabled')+btn('smart-crop-save','✓ Save selected photo / اصل تصویر محفوظ کریں','class="primary" '+(ready?'':'disabled'))+'</div><small>تصویر بطور ایک سوال محفوظ ہوگی۔ کتاب کے متن میں کوئی تبدیلی نہیں ہوگی۔</small></details>':'';
+ return '<section class="pp-card pp-smart pp-easy-bank" data-pp-smart><h4>✦ Smart Question Bank</h4><div class="pp-easy-context">'+esc(p.book?.name||'')+' · Chapter '+p.ui.chapter+' · '+esc(advanceExamLabels[advanceExamTerm]||'Term '+(advanceExamTerm+1))+'<b>✓ محفوظ سوالات / Saved: '+saved.length+'</b></div>'+
+ '<h5>1 · کتاب کی تصویر منتخب کریں / Select book page</h5><div class="pp-smart-files">'+
+ '<label class="pp-smart-file pp-easy-file">📁 Photos / PDF<input data-smart-files type="file" accept="image/*,application/pdf,.pdf" multiple '+(ready?'':'disabled')+'></label><label class="pp-smart-file pp-easy-file">📷 Camera<input data-smart-camera type="file" accept="image/*" capture="environment" '+(ready?'':'disabled')+'></label></div>'+
+ '<label class="pp-easy-language">Language / زبان<select data-smart-lang>'+ppOpt('eng','English',d.language==='eng')+ppOpt('urd','Urdu / اردو',d.language==='urd')+ppOpt('eng+urd','English + Urdu',d.language==='eng+urd')+'</select></label>'+
+ '<p class="pp-easy-status" role="status" aria-live="polite" data-smart-status>'+esc(d.status||'تصویر منتخب کرتے ہی اسکین شروع ہوگا۔ Select a clear exercise photo.')+'</p>'+
+ (ppSmartScanBusy?'<progress class="pp-easy-progress"></progress>':'')+crop+
+ '<h5 data-smart-review-title>2 · Questions / سوالات ('+d.rows.length+')</h5>'+
+ (d.rows.length?'<p>'+n+' منتخب · غلط متن کو درست کریں، پھر سب محفوظ کریں۔</p>'+save+d.rows.map((r,i)=>'<article class="pp-smart-review"><div class="pp-easy-row-head"><label class="pp-smart-check"><input type="checkbox" data-smart-include="'+i+'" '+(r.include?'checked':'')+'> Q'+(i+1)+'</label>'+btn('smart-remove','× Remove','data-pp-value="'+i+'"')+'</div><textarea rows="3" dir="auto" maxlength="2400" aria-label="Question text" data-smart-text="'+i+'">'+esc(r.text)+'</textarea><label>Question type<select aria-label="Question type" data-smart-type="'+i+'">'+typeSelect(r)+'</select></label>'+(r.image?'<img class="pp-smart-figure" src="'+esc(r.image)+'" alt="Question image">'+btn('smart-remove-image','Remove image','data-pp-value="'+i+'"'):'')+'<details><summary>Attach diagram (optional)</summary><input type="file" accept="image/*" data-smart-image="'+i+'"></details></article>').join('')+save:'<p class="muted">سوالات یہاں خود ظاہر ہوں گے۔ اسکین غلط ہو تو اصل تصویر استعمال کریں۔</p>')+
+ '<details class="pp-easy-advanced"><summary>Manual text / Advanced options</summary><label>Recognised text<textarea rows="5" dir="auto" data-smart-raw>'+esc(d.raw)+'</textarea></label><div class="pp-actions">'+btn('smart-split','Split text')+btn('smart-row','+ Add typed question')+(d.sources.length?btn('smart-scan','Scan again',ready?'':'disabled'):'')+'</div></details>'+
+ '<h5>3 · محفوظ سوالات / Saved questions ('+saved.length+')</h5>'+
+ (saved.length?'<details class="pp-easy-saved" '+(d.savedOpen?'open':'')+' data-smart-saved><summary>✓ View saved questions</summary>'+saved.map((q,i)=>'<div class="pp-easy-saved-card"><small>'+esc(q.type)+'</small><b dir="auto">'+esc(q.text)+'</b>'+(q.image?'<img class="pp-smart-figure" src="'+esc(q.image)+'" alt="Saved question image">':'')+(p.friday||!ppTypes.slice(0,5).includes(q.type)?btn('smart-use','Use in paper','data-pp-value="'+esc(q.id)+'"'):'<small>Auto Generate combines five saved objective items.</small>')+'</div>').join('')+'</details>':'<p class="muted">ابھی اس چیپٹر میں سوالات محفوظ نہیں ہیں۔</p>')+
+ '<details class="pp-easy-advanced"><summary>Chapter range (optional)</summary><div class="pp-smart-range"><label>From chapter<input type="number" min="1" max="999" data-smart-from value="'+d.from+'"></label><label>To chapter<input type="number" min="1" max="999" data-smart-to value="'+d.to+'"></label></div></details><button type="button" class="primary pp-easy-save" data-pp-action="smart-generate" '+(!saved.length&&!ppStore(p.x).bank.some(q=>q.classId===p.ctx.c.id&&q.term===advanceExamTerm)?'disabled':'')+'>✦ Auto Generate Paper / پیپر بنائیں</button></section>';
 }
 function ppSmartAutoPanel(p){return '<div class="pp-card pp-smart-auto"><h4>✦ Automatic Paper</h4><p>Fill empty questions from the saved bank for this class and term. Existing questions are kept. Friday Test uses all books; Exam Paper uses the selected book.</p><div class="pp-smart-range"><label>From chapter<input type="number" min="1" max="999" data-smart-from value="1"></label><label>To chapter<input type="number" min="1" max="999" data-smart-to value="999"></label></div><button class="primary" type="button" data-pp-action="smart-generate">Auto Generate Paper</button><small>Review the generated questions, marks, pages and answer lines before saving.</small></div>'}
 function ppSmartMessage(p,host,message){const d=ppSmartDraft(p);d.status=message;const n=host?.querySelector('[data-smart-status]');if(n)n.textContent=message}
@@ -1810,7 +1828,7 @@ function ppSmartRecords(p,d){
  for(const r of d.rows.filter(r=>r.include)){
   const text=String(r.text||'').trim();if(!text||text.length>2400||!ppSmartTypes.includes(r.type))throw Error('Check each included question: valid type and 1–2400 characters required.');
   const objective=ppTypes.slice(0,5).includes(r.type);if(r.image&&objective)throw Error('Use a Book, Short or Long question for a diagram. Objective sections contain five text items.');if(r.image&&!ppSmartValidImage(r.image))throw Error('Invalid diagram. Attach it again.');
-  const item={id:'q-'+(typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)),classId:p.ctx.c.id,term:advanceExamTerm,subject:p.ui.book,chapter:p.ui.chapter,type:r.type,text,lines:objective?0:r.type==='Long question'?5:r.type==='Short question'?3:6,marks:ppDefaultMarks(p.maximum,p.count,p.slot),...(r.image?{image:r.image}:{})};
+  const item={id:'q-'+(typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)),classId:p.ctx.c.id,term:advanceExamTerm,subject:p.ui.book,chapter:p.ui.chapter,type:r.type,text,lines:objective?0:r.type==='Long question'?5:r.type==='Short question'?3:6,marks:ppDefaultMarks(p.maximum,p.count,p.slot),...(r.image?{image:r.image,...(r.imageOnly?{imageOnly:true}:{})}:{})};
   const k=key(item);if(seen.has(k)){duplicates++;continue}seen.add(k);bank.push(item);added++;
  }
  return {bank,added,duplicates};
@@ -1818,12 +1836,12 @@ function ppSmartRecords(p,d){
 function ppSmartAutoRows(p,from,to,term=advanceExamTerm){
  if(!Number.isInteger(from)||!Number.isInteger(to)||from<1||to>999||from>to)throw Error('Enter a valid chapter range.');
  const scope=ppStore(p.x).bank.filter(q=>q.classId===p.ctx.c.id&&q.term===term&&Number(q.chapter)>=from&&Number(q.chapter)<=to&&q.text?.trim()&&q.text.length<=2400);
- const existing=p.draft.rows.slice(),keys=new Set(existing.map(r=>r.key)),used=new Set(existing.flatMap(r=>[ppSmartNormalize(r.text),...String(r.text).split('\n').map(ppSmartNormalize)])),missing=[],added=[];
+ const identity=r=>r.imageOnly&&r.image?'photo:'+r.image:ppSmartNormalize(r.text),existing=p.draft.rows.slice(),keys=new Set(existing.map(r=>r.key)),used=new Set(existing.flatMap(r=>r.imageOnly?[identity(r)]:[identity(r),...String(r.text).split('\n').map(ppSmartNormalize)])),missing=[],added=[];
  const slots=p.friday?p.books.map((b,i)=>({key:b.id,subject:b.id,type:'Book question',i,name:b.name})):ppTypes.map((type,i)=>({key:String(i),subject:p.ui.book,type,i,name:'Q'+(i+1)+' · '+type}));
  const remaining=slots.filter(s=>!keys.has(s.key)),sum=existing.reduce((n,r)=>n+Number(r.marks||0),0);
  if(sum>p.maximum+.005)throw Error('Existing questions exceed total marks. Correct marks before auto-generating.');
  const left=Math.max(0,Math.round((p.maximum-sum)*100)/100);
- const unique=list=>{const seen=new Set();return list.filter(r=>{const k=ppSmartNormalize(r.text);if(!k||used.has(k)||seen.has(k))return false;seen.add(k);return true})};
+ const unique=list=>{const seen=new Set();return list.filter(r=>{const k=identity(r);if(!k||used.has(k)||seen.has(k))return false;seen.add(k);return true})};
  for(const [n,s] of remaining.entries()){
   let candidates=unique(scope.filter(q=>q.subject===s.subject&&(p.friday||q.type===s.type)&&((p.friday||s.i>=5)||!q.image)));
   // Prefer ordinary/subjective questions for Friday, and rotate across scheduled tests.
@@ -1835,8 +1853,8 @@ function ppSmartAutoRows(p,from,to,term=advanceExamTerm){
    else{const items=candidates.filter(r=>String(r.text).split('\n').filter(v=>v.trim()).length===1).slice(0,5);if(items.length===5){body=items.map(r=>r.text.trim()).join('\n');chapter=items[0].chapter;q=items[0]}else q=null}
   }
   if(!q||!body||body.length>2400){missing.push(s.name);continue}
-  used.add(ppSmartNormalize(body));for(const line of body.split('\n'))used.add(ppSmartNormalize(line));
-  added.push({key:s.key,subject:s.subject,chapter,type:s.type,text:body,lines:p.friday?Math.max(0,Math.min(20,Number.isInteger(q.lines)&&q.lines>0?q.lines:6)):objective?0:s.i>=8?5:3,marks:ppDefaultMarks(left,remaining.length,n),page:p.friday?(s.i<Math.ceil(p.books.length/2)?1:2):s.i<5?1:2,...(ppSmartValidImage(q.image)?{image:q.image}:{})});
+  if(q.imageOnly&&q.image)used.add(identity(q));else{used.add(ppSmartNormalize(body));for(const line of body.split('\n'))used.add(ppSmartNormalize(line))}
+  added.push({key:s.key,subject:s.subject,chapter,type:s.type,text:body,lines:p.friday?Math.max(0,Math.min(20,Number.isInteger(q.lines)&&q.lines>0?q.lines:6)):objective?0:s.i>=8?5:3,marks:ppDefaultMarks(left,remaining.length,n),page:p.friday?(s.i<Math.ceil(p.books.length/2)?1:2):s.i<5?1:2,...(ppSmartValidImage(q.image)?{image:q.image,...(q.imageOnly?{imageOnly:true}:{})}:{})});
  }
  return {rows:existing.concat(added),added:added.length,missing};
 }
@@ -1845,60 +1863,112 @@ async function ppSmartEngine(){
  if(!ppSmartEnginePromise)ppSmartEnginePromise=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/ocr/tesseract.min.js';script.onload=()=>window.Tesseract?.createWorker?resolve(window.Tesseract):reject(Error('OCR library did not initialise.'));script.onerror=()=>reject(Error('Could not load OCR. Check your internet connection and retry.'));document.head.append(script)}).catch(e=>{ppSmartEnginePromise=null;throw e});
  return ppSmartEnginePromise;
 }
-async function ppSmartRecognize(files,language,progress){
+async function ppSmartRecognize(files,language,progress,onPdfPage){
  if(!files.length)throw Error('Choose book photos or a PDF first.');
  if(files.length>12||files.reduce((n,f)=>n+f.size,0)>30*1024*1024)throw Error('Choose at most 12 files and 30 MB in one batch.');
  const origin=location.origin+'/ocr/',langs=language==='eng+urd'?['eng','urd']:[language];let worker,pdfLib,pageCount=0,outputs=[];
+ const getWorker=async()=>{if(!worker){const engine=await ppSmartEngine();worker=await engine.createWorker(langs,1,{workerPath:origin+'worker.min.js',corePath:origin+'core',langPath:origin+'lang',workerBlobURL:false,cachePath:'toss-easy-ocr-v2',logger:m=>progress((m.status||'Reading')+' '+Math.round((m.progress||0)*100)+'% · page '+Math.max(1,pageCount))})}return worker};
+ const read=async canvas=>{
+  const w=await getWorker();await w.setParameters({tessedit_pageseg_mode:'3',preserve_interword_spaces:'1'});const first=(await w.recognize(canvas)).data;let best=first;
+  // Poorly recognised single exercises often work better as a uniform block.
+  if((first.confidence||0)<62||String(first.text||'').trim().length<12){await w.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});const alt=(await w.recognize(canvas)).data;if(String(alt.text||'').trim().length>=Math.max(8,String(first.text||'').trim().length*.65)&&(alt.confidence||0)>=(first.confidence||0))best=alt}
+  if(best.text?.trim())outputs.push(best.text.trim());
+ };
  try{
-  const engine=await ppSmartEngine();worker=await engine.createWorker(langs,1,{workerPath:origin+'worker.min.js',corePath:origin+'core',langPath:origin+'lang',workerBlobURL:false,logger:m=>progress((m.status||'Reading')+' '+Math.round((m.progress||0)*100)+'% · page '+Math.max(1,pageCount))});
-  const read=async canvas=>{if(++pageCount>12)throw Error('Limit is 12 pages per scan. Split the PDF or use fewer pages.');const {data}=await worker.recognize(canvas);if(data.text?.trim())outputs.push(data.text.trim())};
   for(const file of files){
    if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){
     pdfLib??=await import('/ocr/pdf.min.mjs');pdfLib.GlobalWorkerOptions.workerSrc=origin+'pdf.worker.min.mjs';
     const task=pdfLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,standardFontDataUrl:origin+'standard_fonts/',cMapUrl:origin+'cmaps/',cMapPacked:true});
-    try{const pdf=await task.promise;if(pdf.numPages+pageCount>12)throw Error('PDF would exceed 12 pages. Choose a smaller PDF.');for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i),original=pg.getViewport({scale:1}),view=pg.getViewport({scale:Math.min(3,2400/Math.max(original.width,original.height))});const c=document.createElement('canvas');c.width=Math.ceil(view.width);c.height=Math.ceil(view.height);try{await pg.render({canvasContext:c.getContext('2d'),viewport:view}).promise;await read(c)}finally{c.width=c.height=0;pg.cleanup()}}}finally{await task.destroy()}
+    try{const pdf=await task.promise;if(pdf.numPages+pageCount>12)throw Error('PDF would exceed 12 pages. Choose a smaller PDF.');for(let i=1;i<=pdf.numPages;i++){pageCount++;progress('Reading PDF · page '+pageCount);const pg=await pdf.getPage(i);let native='';
+      try{const data=await pg.getTextContent();native=data.items.map(v=>typeof v.str==='string'?v.str+(v.hasEOL?'\n':' '):'').join('').trim()}catch(_){}
+      const canUseText=native.replace(/[^\p{L}\p{N}]/gu,'').length>=12&&!/[\uFFFD\u0000]/.test(native);
+      const original=pg.getViewport({scale:1}),view=pg.getViewport({scale:Math.min(3,2400/Math.max(original.width,original.height))}),c=document.createElement('canvas');c.width=Math.ceil(view.width);c.height=Math.ceil(view.height);
+      try{if(onPdfPage||!canUseText){await pg.render({canvasContext:c.getContext('2d'),viewport:view}).promise;if(onPdfPage){const blob=await new Promise(resolve=>c.toBlob(resolve,'image/jpeg',.89));if(blob)onPdfPage(blob)}}if(canUseText)outputs.push(native);else await read(c)}finally{c.width=c.height=0;pg.cleanup()}
+     }}finally{await task.destroy()}
    }else if(file.type.startsWith('image/')||/\.(png|jpe?g|webp|bmp|gif)$/i.test(file.name)){
-    const url=URL.createObjectURL(file),img=new Image(),c=document.createElement('canvas');
-    try{img.src=url;await img.decode();const scale=Math.min(1,2600/Math.max(img.naturalWidth,img.naturalHeight));c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);await read(c)}finally{URL.revokeObjectURL(url);c.width=c.height=0}
+    if(++pageCount>12)throw Error('Limit is 12 pages per scan.');const url=URL.createObjectURL(file),img=new Image(),c=document.createElement('canvas');
+    try{img.src=url;await img.decode();const scale=Math.min(1.5,3000/Math.max(img.naturalWidth,img.naturalHeight));c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);
+     // Gentle grayscale/contrast normalization helps shadows and uneven paper while retaining fine strokes.
+     const imgData=g.getImageData(0,0,c.width,c.height),pixels=imgData.data,hist=new Uint32Array(256);for(let i=0;i<pixels.length;i+=4){const value=Math.round(.299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2]);hist[value]++;pixels[i]=pixels[i+1]=pixels[i+2]=value}
+     let lo=0,hi=255,acc=0,count=pixels.length/4;while(lo<254&&(acc+=hist[lo])<count*.015)lo++;acc=0;while(hi>1&&(acc+=hist[hi])<count*.015)hi--;
+     if(hi-lo>45){for(let i=0;i<pixels.length;i+=4){const v=Math.max(0,Math.min(255,Math.round((pixels[i]-lo)*255/(hi-lo))));pixels[i]=pixels[i+1]=pixels[i+2]=v}}g.putImageData(imgData,0,0);await read(c)
+    }finally{URL.revokeObjectURL(url);c.width=c.height=0}
    }else throw Error('Unsupported file. Select JPG, PNG, another common image, or PDF.');
   }
-  const text=outputs.join('\n\n');if(!text.trim())throw Error('No readable text found. Retake a clear, well-lit photo.');
-  if(text.length>60000)throw Error('Too much text for one review. Scan fewer pages.');
-  return text;
+  const text=outputs.join('\n\n');if(!text.trim())throw Error('متن واضح نہیں ملا۔ اصل تصویر والا طریقہ استعمال کریں یا صاف تصویر لیں۔');
+  if(text.length>60000)throw Error('Too much text for one review. Scan fewer pages.');return text;
  }finally{if(worker)await worker.terminate()}
 }
+function ppSmartCurrentHost(p){return ppSmartActive(p)?document.querySelector('[data-pp-root]'):null}
+function ppSmartReviewScroll(p){if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>ppSmartCurrentHost(p)?.querySelector('[data-smart-review-title]')?.scrollIntoView({block:'nearest',behavior:'smooth'}))}
+function ppSmartAppendRows(d,rows){const seen=new Set(d.rows.map(q=>ppSmartNormalize(q.text)+'|'+q.type));let added=0;for(const q of rows){const key=ppSmartNormalize(q.text)+'|'+q.type;if(!seen.has(key)&&d.rows.length<150){d.rows.push(q);seen.add(key);added++}}return added}
+function ppSmartSetSources(d,files){for(const f of d.sources||[])URL.revokeObjectURL(f.url);d.sources=[];d.page=0;d.crop=[0,100,0,100];d.scanFiles=files;for(const file of files)if(file.type.startsWith('image/')||/\.(png|jpe?g|webp|bmp|gif)$/i.test(file.name))d.sources.push({file,url:URL.createObjectURL(file)});}
+async function ppSmartStartScan(p,host,files,keepSources=false){
+ const d=ppSmartReadReview(p,host);
+ if(ppSmartScanBusy||ppSmartImageBusy)throw Error('اسکین مکمل ہونے کا انتظار کریں۔');
+ if(!files.length)throw Error('پہلے تصویر یا PDF منتخب کریں۔');if(files.length>12||files.reduce((s,f)=>s+f.size,0)>30*1024*1024)throw Error('ایک مرتبہ میں 12 صفحات یا 30 MB تک منتخب کریں۔');
+ if(!keepSources)ppSmartSetSources(d,files);ppSmartScanBusy=true;d.status='تصویر پڑھ رہے ہیں… Reading questions…';render();
+ try{const raw=await ppSmartRecognize(files,d.language,m=>{d.status=m;const h=ppSmartCurrentHost(p);if(h)ppSmartMessage(p,h,m)},keepSources?undefined:blob=>{if(d.sources.length<12)d.sources.push({file:blob,url:URL.createObjectURL(blob)})});
+  d.raw=raw;const n=ppSmartAppendRows(d,ppSmartSplit(raw,p.friday));d.status=n+' سوالات تیار ہیں · '+d.rows.length+' review میں۔ درست کرکے Save All Questions دبائیں۔';
+ }catch(e){d.status=(e.message||String(e))+' · اصل تصویر سے سوال محفوظ کر سکتے ہیں۔';d.cropOpen=!!d.sources.length}
+ finally{ppSmartScanBusy=false;if(ppSmartActive(p)){render();ppSmartReviewScroll(p)}}
+}
+async function ppSmartCropFile(d){
+ const source=d.sources[d.page];if(!source)throw Error('Select a photo first.');const [top,bottom,left,right]=d.crop;if(bottom-top<3||right-left<3)throw Error('Select a larger question area.');
+ const image=new Image(),c=document.createElement('canvas');image.src=source.url;await image.decode();const x=Math.round(image.naturalWidth*left/100),y=Math.round(image.naturalHeight*top/100),w=Math.max(1,Math.round(image.naturalWidth*(right-left)/100)),h=Math.max(1,Math.round(image.naturalHeight*(bottom-top)/100)),scale=Math.min(1,3000/Math.max(w,h));c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.drawImage(image,x,y,w,h,0,0,c.width,c.height);try{const blob=await new Promise(resolve=>c.toBlob(resolve,'image/jpeg',.93));if(!blob)throw Error('Could not crop image.');return new File([blob],'selected-question.jpg',{type:'image/jpeg'})}finally{c.width=c.height=0}
+}
+async function ppSmartSaveRows(p,d,rows){
+ if(ppSmartImageBusy||ppSmartScanBusy)throw Error('اسکین مکمل ہونے کا انتظار کریں۔');
+ if(!ppSmartActive(p))throw Error('Selected chapter changed. Reopen it and save again.');if(!rows.some(r=>r.include))throw Error('کم از کم ایک سوال منتخب کریں۔');const next=ppSmartRecords(p,{rows});
+ if(next.added)await ppPersist(p.x,{...ppStore(p.x),bank:next.bank});else if(next.duplicates){await BOOT.flush()}
+ return next;
+}
+function ppSmartUseSaved(p,q){
+ const type=q.type==='Book question'?'Short question':q.type;const key=p.friday?p.ui.book:String(ppTypes.findIndex((t,i)=>t===type&&i>=5&&!p.draft.rows.some(r=>r.key===String(i))));
+ if(!p.friday&&key==='-1')throw Error('اس قسم کی خالی جگہ موجود نہیں۔ پہلے پیپر میں کوئی سوال Remove کریں۔');
+ if(p.draft.rows.some(r=>r.key===key))throw Error('اس مضمون کا سوال پہلے سے پیپر میں ہے۔ بدلنے کے لیے پہلے Remove کریں۔');
+ const index=p.friday?p.index:Number(key),remaining=Math.max(1,p.count-p.draft.rows.length),marks=ppDefaultMarks(Math.max(0,p.maximum-p.draft.rows.reduce((n,r)=>n+Number(r.marks||0),0)),remaining,0);
+ return {key,subject:q.subject,chapter:q.chapter,type:p.friday?'Book question':type,text:q.text,lines:p.friday?(q.lines||6):type==='Long question'?5:3,marks,page:p.friday?(index<Math.ceil(p.count/2)?1:2):2,...(q.image?{image:q.image,...(q.imageOnly?{imageOnly:true}:{})}:{})}
+}
 async function ppSmartAction(p,host,k,v,b){
- const d=ppSmartReadReview(p,host);d.open=true;
- if(k==='smart-scan'){
-  if(ppSmartScanBusy)return;const files=[...host.querySelector('[data-smart-files]').files,...host.querySelector('[data-smart-camera]').files];
-  if(d.rows.some(r=>r.include)&&!confirm('Replace the current unsaved review with a new scan? Saved question-bank entries are kept.'))return;
-  ppSmartScanBusy=true;b.disabled=true;ppSmartMessage(p,host,'Preparing on-device OCR…');
-  const scope=ppSmartScope(p);
-  try{const raw=await ppSmartRecognize(files,d.language,m=>{d.status=m;if(ppSmartActive(p))ppSmartMessage(p,host,m)});d.raw=raw;d.rows=ppSmartSplit(raw,p.friday);d.status='Read '+d.rows.length+' candidate questions. Review the text and question types before saving.'}
-  catch(e){d.status=e.message||String(e)}
-  finally{ppSmartScanBusy=false;if(b.isConnected)b.disabled=false;if(ppSmartActive(p)&&ppSmartScope(p)===scope)render()}
-  return;
+ const d=ppSmartReadReview(p,host);
+ if(k==='smart-scan'){return ppSmartStartScan(p,host,d.scanFiles||[],false)}
+ if(k==='smart-crop-read'||k==='smart-crop-save'){
+  if(ppSmartScanBusy||ppSmartImageBusy)throw Error('اسکین مکمل ہونے کا انتظار کریں۔');
+  const file=await ppSmartCropFile(d);d.cropOpen=true;
+  if(k==='smart-crop-read')return ppSmartStartScan(p,host,[file],true);
+  ppSmartImageBusy=true;b.disabled=true;try{const image=await ppSmartCompress(file);const row={text:'Question from book photo',type:p.friday?'Book question':'Short question',image,imageOnly:true,include:true};ppSmartImageBusy=false;const next=await ppSmartSaveRows(p,d,[row]);d.savedOpen=true;d.status=next.added?'✓ اصل تصویری سوال محفوظ ہوگیا۔':'✓ یہ تصویر پہلے سے محفوظ ہے۔';if(ppSmartActive(p))render();toast(d.status)}
+  finally{ppSmartImageBusy=false;if(b.isConnected)b.disabled=false}return;
  }
- if(k==='smart-split'){if(ppSmartScanBusy||ppSmartImageBusy)throw Error('Wait for the scan or image to finish.');if(d.raw.length>60000)throw Error('Split smaller text batches.');if(d.rows.length&&!confirm('Replace the unsaved review with questions from the current recognised text?'))return;d.rows=ppSmartSplit(d.raw,p.friday);d.status=d.rows.length+' candidate questions. Review each item.';render();return}
- if(k==='smart-row'){if(d.rows.length>=150)throw Error('Save this batch before adding more questions.');d.rows.push({type:p.type,text:'',include:true});render();return}
- if(k==='smart-remove-image'){const i=Number(v);if(d.rows[i])delete d.rows[i].image;render();return}
+ if(k==='smart-split'){if(ppSmartScanBusy||ppSmartImageBusy)throw Error('Wait for the scan or image to finish.');if(d.raw.length>60000)throw Error('Split smaller text batches.');if(d.rows.length&&!confirm('Replace the unsaved review with questions from the recognised text?'))return;d.rows=ppSmartSplit(d.raw,p.friday);d.status=d.rows.length+' سوالات تیار ہیں۔ Save All Questions دبائیں۔';render();return}
+ if(k==='smart-row'){if(d.rows.length>=150)throw Error('Save this batch before adding more questions.');d.rows.push({type:p.friday?'Book question':'Short question',text:'',include:true});render();return}
+ if(k==='smart-remove-image'){const i=Number(v);if(d.rows[i]){delete d.rows[i].image;delete d.rows[i].imageOnly}render();return}
  if(k==='smart-remove'){const i=Number(v);if(Number.isInteger(i)&&i>=0&&i<d.rows.length)d.rows.splice(i,1);render();return}
  if(k==='smart-save'){
-  if(ppSmartImageBusy||ppSmartScanBusy)throw Error('Wait for the scan or image to finish.');if(!d.rows.some(r=>r.include))throw Error('Select at least one reviewed question.');const next=ppSmartRecords(p,d);
-  if(next.added)await ppPersist(p.x,{...ppStore(p.x),bank:next.bank});
-  d.status=next.added+' questions saved · '+next.duplicates+' duplicates skipped.';d.rows=[];d.raw='';if(ppSmartActive(p))render();toast(d.status);return
+  b.disabled=true;ppSmartMessage(p,host,'محفوظ کر رہے ہیں… Saving…');
+  try{const next=await ppSmartSaveRows(p,d,d.rows);d.status='✓ '+next.added+' سوالات محفوظ ہوگئے · '+next.duplicates+' پہلے سے محفوظ تھے۔';d.rows=d.rows.filter(r=>!r.include);d.savedOpen=true;if(ppSmartActive(p))render();toast(d.status)}
+  finally{if(b.isConnected)b.disabled=false}return
  }
+ if(k==='smart-use'){const q=ppSmartSaved(p).find(r=>r.id===v);if(!q)throw Error('Saved question not found.');const row=ppSmartUseSaved(p,q);p.draft.rows=p.draft.rows.concat(row);p.draft.dirty=true;p.ui.bank='';d.status='✓ سوال پیپر میں شامل ہوگیا۔ نیچے Save Paper دبائیں۔';render();return}
  if(k==='smart-generate'){
-  const from=Number(host.querySelector('[data-smart-from]').value),to=Number(host.querySelector('[data-smart-to]').value),result=ppSmartAutoRows(p,from,to);
+  d.from=Number(host.querySelector('[data-smart-from]')?.value||1);d.to=Number(host.querySelector('[data-smart-to]')?.value||999);const result=ppSmartAutoRows(p,d.from,d.to);
   if(result.added){p.draft.rows=result.rows;p.draft.dirty=true;p.ui.bank='';}
-  render();const notice=result.added+' questions added. '+(result.missing.length?'Still missing: '+result.missing.join(', ')+'. Add these to the bank.':'All available slots filled. Review before saving.');
-  ppMessage(document.querySelector('[data-pp-root]'),notice);toast(notice);return
+  d.status=result.added+' سوالات پیپر میں شامل۔ '+(result.missing.length?'مزید سوالات درکار: '+result.missing.join(', '):'✓ پیپر تیار، نیچے Save Paper دبائیں۔');render();toast(d.status);return
  }
 }
-// Preserve in-progress review edits when the ordinary application re-renders.
-document.addEventListener('input',e=>{const el=e.target.closest?.('[data-smart-raw],[data-smart-text]');if(!el||!ppModes.includes(advanceExamMode)||advanceExamStage!==3)return;const x=current();if(!x||!ppCanWrite(x))return;const host=el.closest('[data-pp-root]');if(host)ppSmartReadReview(ppState(x,advanceExamContext(x)),host)},true);
-document.addEventListener('change',e=>{const el=e.target.closest?.('[data-smart-type],[data-smart-include],[data-smart-lang]');if(!el||!ppModes.includes(advanceExamMode)||advanceExamStage!==3)return;const x=current(),host=el.closest('[data-pp-root]');if(x&&host&&ppCanWrite(x))ppSmartReadReview(ppState(x,advanceExamContext(x)),host)},true);
-document.addEventListener('toggle',e=>{if(!e.target.matches?.('[data-pp-smart]')||!ppModes.includes(advanceExamMode)||advanceExamStage!==3)return;const x=current();if(x&&ppCanWrite(x))ppSmartDraft(ppState(x,advanceExamContext(x))).open=e.target.open},true);
+function ppSmartEventContext(el){if(!ppModes.includes(advanceExamMode)||advanceExamStage!==3)return;const x=current(),host=el.closest('[data-pp-root]');if(x&&host&&host.isConnected&&ppCanWrite(x))return {p:ppState(x,advanceExamContext(x)),host}}
+document.addEventListener('input',e=>{
+ const el=e.target.closest?.('[data-smart-raw],[data-smart-text],[data-smart-range]');if(!el)return;const ctx=ppSmartEventContext(el);if(!ctx)return;
+ if(el.hasAttribute('data-smart-range')){const d=ppSmartDraft(ctx.p),i=Number(el.dataset.smartRange),v=Number(el.value);d.crop[i]=i===0?Math.min(v,d.crop[1]-3):i===1?Math.max(v,d.crop[0]+3):i===2?Math.min(v,d.crop[3]-3):Math.max(v,d.crop[2]+3);el.value=d.crop[i];const box=ctx.host.querySelector('[data-smart-crop-box]');if(box)Object.assign(box.style,{top:d.crop[0]+'%',bottom:(100-d.crop[1])+'%',left:d.crop[2]+'%',right:(100-d.crop[3])+'%'});return}
+ ppSmartReadReview(ctx.p,ctx.host)
+},true);
+document.addEventListener('change',async e=>{
+ const el=e.target.closest?.('[data-smart-type],[data-smart-include],[data-smart-lang],[data-smart-files],[data-smart-camera],[data-smart-source]');if(!el)return;const ctx=ppSmartEventContext(el);if(!ctx)return;const {p,host}=ctx,d=ppSmartReadReview(p,host);
+ if(el.hasAttribute('data-smart-files')||el.hasAttribute('data-smart-camera')){const files=Array.from(el.files||[]);if(!files.length)return;try{await ppSmartStartScan(p,host,files)}catch(err){ppSmartMessage(p,host,err.message||String(err))}return}
+ if(el.hasAttribute('data-smart-source')){const n=Number(el.value);if(d.sources[n]){d.page=n;d.crop=[0,100,0,100];d.cropOpen=true;render()}return}
+ if(el.hasAttribute('data-smart-include')){const n=d.rows.filter(r=>r.include).length;for(const b of host.querySelectorAll('[data-pp-action="smart-save"]'))b.disabled=!n||ppSmartScanBusy||ppSmartImageBusy}
+},true);
+document.addEventListener('toggle',e=>{const el=e.target;if(!el.matches?.('[data-smart-crop],[data-smart-saved]'))return;const ctx=ppSmartEventContext(el);if(ctx){const d=ppSmartDraft(ctx.p);if(el.hasAttribute('data-smart-crop'))d.cropOpen=el.open;else d.savedOpen=el.open}},true);
 
 const ppSmartImages=new Map();
 function ppSmartValidImage(src){return typeof src==='string'&&src.length<=140000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(src)}
@@ -1913,7 +1983,7 @@ function ppSmartPreviewImages(p){
  const entries=p.draft.rows.filter(q=>q.image).map(q=>ppSmartImage(q.image)).filter(e=>e&&!e.ready&&!e.error&&!e.queued);
  if(entries.length){entries.forEach(e=>e.queued=true);Promise.all(entries.map(e=>e.promise)).then(()=>{entries.forEach(e=>e.queued=false);if(current()?.id===p.x.id&&ppModes.includes(advanceExamMode)&&advanceExamStage===3&&ppState(current(),advanceExamContext(current())).cache===p.cache&&typeof render==='function')render()})}
 }
-function ppSmartImageGeometry(q,scale){if(!q.image)return {height:0,width:0,entry:null};const entry=ppSmartImage(q.image),w=entry?.ready?entry.image.naturalWidth:600,h=entry?.ready?entry.image.naturalHeight:240;const f=Math.min((800*scale)/w,(270*scale)/h);return {height:Math.max(1,h*f),width:Math.max(1,w*f),entry}}
+function ppSmartImageGeometry(q,scale){if(!q.image)return {height:0,width:0,entry:null};const entry=ppSmartImage(q.image),w=entry?.ready?entry.image.naturalWidth:600,h=entry?.ready?entry.image.naturalHeight:240;const f=Math.min(((q.imageOnly?1100:800)*scale)/w,((q.imageOnly?460:270)*scale)/h);return {height:Math.max(1,h*f),width:Math.max(1,w*f),entry}}
 async function ppSmartCompress(file){
  if(!file||file.size>12*1024*1024)throw Error('Choose a cropped image smaller than 12 MB.');
  const url=URL.createObjectURL(file),image=new Image(),canvas=document.createElement('canvas');
@@ -1987,6 +2057,8 @@ assert.equal(run('ppModel(paper).rows[1].lines'),7);
  assert.match(links,/Download Class PDF/);assert.equal((links.match(/data-pp-action="pdf"/g)||[]).length,1);assert.doesNotMatch(links,/Open .*JPG|Download .*JPG|Share \/ Save/);
  assert.match(html,/Smart Question Bank/);assert.match(html,/Auto Generate Paper/);
  const sample=run("ppSmartSplit('MCQs:\\n1. Which is a fruit?\\n(a) Apple (b) Book\\n2. Which is an animal?\\n(a) Cat (b) Pen\\nFill in the blanks:\\n1. The sky is ____.\\n2. We drink ____.\\nShort questions:\\n1. What is a plant?\\n2. Name two fruits.\\nمختصر سوالات\\n۱۔ پانی کیوں ضروری ہے؟',false)");
+ assert.match(html,/Select book page/);assert.match(html,/Saved questions/);
+ const noNumbers=run("ppSmartSplit('Chapter 3\\nExercise\\nWhat is water?\\nName two animals.\\nDraw a plant.',true)");assert.equal(noNumbers.length,3);assert.equal(noNumbers[0].text,'What is water?');assert.equal(noNumbers[2].type,'Short question');
  assert.equal(sample.length,7);assert.equal(sample[0].type,'MCQs');assert.match(sample[0].text,/Apple/);assert.equal(sample[2].type,'Fill in the blanks');assert.equal(sample[6].type,'Short question');
  run("var smartP=ppState(current(),advanceExamContext(current())), scanned={rows:[{text:'Unique question?',type:'Short question',include:true},{text:'Unique question?',type:'Short question',include:true},{text:'Omitted',type:'Long question',include:false}]};");
  const batch=run('ppSmartRecords(smartP,scanned)');assert.equal(batch.added,1);assert.equal(batch.duplicates,1);assert.equal(batch.bank.at(-1).classId,'c');assert.equal(batch.bank.at(-1).subject,'en');assert.equal(batch.bank.at(-1).term,0);
@@ -2063,7 +2135,7 @@ cp "$OCR_DEPS/node_modules/pdfjs-dist/legacy/build/pdf.min.mjs" "$OCR_WEB/"
 cp "$OCR_DEPS/node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs" "$OCR_WEB/"
 cp -R "$OCR_DEPS/node_modules/pdfjs-dist/standard_fonts" "$OCR_DEPS/node_modules/pdfjs-dist/cmaps" "$OCR_WEB/"
 for lang in eng urd; do
-  curl --fail --silent --show-error --location --retry 3 --max-time 90 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$lang.traineddata" -o "$OCR_DEPS/$lang.traineddata"
+  curl --fail --silent --show-error --location --retry 3 --max-time 90 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_$([ "$lang" = urd ] && echo best || echo fast)/4.1.0/$lang.traineddata" -o "$OCR_DEPS/$lang.traineddata"
   test "$(wc -c < "$OCR_DEPS/$lang.traineddata")" -gt 100000
   gzip -n -c "$OCR_DEPS/$lang.traineddata" > "$OCR_WEB/lang/$lang.traineddata.gz"
 done
@@ -2092,7 +2164,55 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
    const doc=new File([pdf],'exercise.pdf',{type:'application/pdf'});return await window.testSmartRead([photo,doc],'eng+urd',()=>{});
   });
   assert.match(out,/what is a plant/i);assert.match(out,/name two fruits/i);assert.deepEqual(external,[]);console.log('PASS actual local OCR on a photo and PDF, with English and Urdu models and no external network requests');
+  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await mobile.goto(origin);
+  const builderStart=source.indexOf('/* BEGIN TOSS PAPER BUILDER:'),builderEnd=source.indexOf('/* END TOSS PAPER BUILDER */',builderStart);
+  const fixtureCode="const fixture={id:'s',name:'2026',tossPaperBuilder:{bank:[],papers:{}}},context={c:{id:'c',name:'One',subjects:[{id:'en',name:'English',marks:100}]},terms:[{}],students:[{name:'Example',roll:1}]};let advanceExamMode='friday-paper',advanceExamTerm=0,advanceExamStage=3;const advanceExamLabels=['First Term'],afrDates=()=>['2026-01-02'],afrToday=()=> '2026-01-02',current=()=>fixture,advanceExamContext=()=>context,allowed=()=>true,writable=()=>true,WORKSPACE='owner',BOOT={cloud:true,flush:async()=>{window.savedCount=(window.savedCount||0)+1}},save=()=>true,esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;'),toast=()=>{};function render(){document.body.innerHTML=ppRender(fixture,context,true)};";
+  await mobile.addScriptTag({content:fixtureCode+source.slice(builderStart,builderEnd)+"\nwindow.getBank=()=>fixture.tossPaperBuilder.bank;window.getDraft=()=>ppState(fixture,context).draft.rows;render();"});
+  const png=await mobile.evaluate(()=>{const c=document.createElement('canvas');c.width=1300;c.height=480;const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.fillStyle='black';g.font='bold 52px Arial';g.fillText('Short questions',40,80);g.fillText('1. What is water?',40,180);g.fillText('2. Name two animals.',40,280);return c.toDataURL('image/png').split(',')[1]});
+  await mobile.locator('[data-smart-files]').setInputFiles({name:'book-page.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+  await mobile.waitForFunction(()=>document.querySelectorAll('[data-smart-text]').length>=2,{},{timeout:60000});
+  assert.match(await mobile.locator('[data-smart-text]').first().inputValue(),/what is water/i);
+  assert.ok(await mobile.locator('[data-pp-action="smart-save"]').first().isVisible());
+  await mobile.locator('[data-pp-action="smart-save"]').first().click();
+  await mobile.waitForFunction(()=>window.getBank().length>=2&&window.savedCount===1);
+  await mobile.waitForFunction(()=>document.querySelector('.pp-easy-context')?.innerText.includes('Saved: 2'));
+  await mobile.locator('[data-smart-crop]>summary').click();
+  await mobile.locator('[data-pp-action="smart-crop-save"]').click();
+  await mobile.waitForFunction(()=>window.getBank().some(q=>q.imageOnly&&q.image)&&window.savedCount===2);
+  assert.equal((await mobile.evaluate(()=>window.getBank())).length,3);
+  await mobile.locator('[data-pp-action="smart-use"]').last().click();
+  await mobile.waitForFunction(()=>window.getDraft().some(q=>q.imageOnly&&q.image));
+  assert.equal((await mobile.evaluate(()=>window.getDraft()))[0].type,'Book question');
+  await mobile.close();console.log('PASS real mobile easy flow: choose photo, automatically scan two questions, one visible Save All, saved count, original photo fallback and add to paper');
+
  }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});
 JSSMARTOCR
 node --check hosting-public/academic.js
+
+cat >> hosting-public/compact.css <<'CSS_EASY_SCAN'
+/* Easy import: large, immediately visible mobile controls and inline feedback. */
+.pp-easy-bank{display:grid;gap:10px;min-width:0;max-width:100%;box-sizing:border-box}
+.pp-easy-bank h4,.pp-easy-bank h5{margin:2px 0!important}
+.pp-easy-context{border:1px solid currentColor;border-radius:10px;padding:8px;display:grid;gap:4px;overflow-wrap:anywhere}
+.pp-easy-context b{font-weight:800}
+.pp-easy-bank .pp-smart-files{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pp-easy-bank .pp-smart-files label:first-child{grid-column:auto}
+.pp-easy-file{position:relative;display:flex!important;align-items:center;justify-content:center;text-align:center;min-height:54px;border:1px solid currentColor;border-radius:9px;padding:7px;box-sizing:border-box;cursor:pointer;overflow:hidden;font-weight:800}
+.pp-easy-file input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.pp-easy-language{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6px}
+.pp-easy-status{margin:0!important;min-height:2em;overflow-wrap:anywhere;border:1px solid currentColor;border-radius:9px;padding:10px;font-weight:700}
+.pp-easy-progress{width:100%}
+.pp-easy-save{width:100%;min-height:48px;line-height:1.4;white-space:normal!important}
+.pp-easy-row-head{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.pp-easy-row-head button{font-size:12px;min-width:0;padding:6px}
+.pp-easy-bank textarea{min-height:65px;width:100%;resize:vertical;box-sizing:border-box;overflow-wrap:anywhere}
+.pp-easy-photo,.pp-easy-advanced,.pp-easy-saved,.pp-manual-editor{min-width:0;max-width:100%;border-radius:9px;overflow-wrap:anywhere}
+.pp-easy-photo>summary,.pp-easy-advanced>summary,.pp-easy-saved>summary,.pp-manual-editor>summary{cursor:pointer;padding:8px 0;font-weight:750;line-height:1.4}
+.pp-easy-source{position:relative;overflow:hidden;background:white;border-radius:6px;width:100%;margin:8px 0}
+.pp-easy-source img{display:block;width:100%;height:auto}
+.pp-easy-source [data-smart-crop-box]{position:absolute;border:3px solid #13b787;box-shadow:0 0 0 1000px #1119;pointer-events:none}
+.pp-easy-sliders{display:grid;gap:4px}.pp-easy-sliders label{display:grid;gap:2px}.pp-easy-sliders input[type=range]{width:100%;padding:0}
+.pp-easy-saved-card{border:1px solid currentColor;border-radius:8px;margin:6px 0;padding:8px;display:grid;gap:6px;overflow-wrap:anywhere;min-width:0}
+.pp-easy-saved-card small{opacity:.9}.pp-easy-saved-card button{min-height:40px}
+CSS_EASY_SCAN
