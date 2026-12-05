@@ -173,3 +173,122 @@ for(const count of [3,4]){
 `,testContext);
 new vm.Script(s,{filename:path});fs.writeFileSync(path,s);
 console.log('PASS: editable holiday seed, annual Islamic estimates, overlapping holidays, frozen snapshots, syntax');
+
+// Finance-only transactions must never regenerate past exams or alter class/student identities.
+const financeCode = `function wizardProjectFinance(x,draft){
+ const state=sessionSetupFeeState(draft),classes=x.classes||[],map=x.wizardMasterClassMap||{};
+ const next={...x,feeSettingsByClass:{...(x.feeSettingsByClass||{})},feeSettingCompletedByClass:{...(x.feeSettingCompletedByClass||{})},books:{...(x.books||{})}};
+ const used=new Set();
+ for(const c of state.classes){
+  const exact=classes.filter(o=>!used.has(o.id)&&(o.id===c.id||o.masterClassId===c.id||o.id===map[c.id]));
+  const named=classes.filter(o=>!used.has(o.id)&&wizardMasterName(o.name)===wizardMasterName(c.name));
+  const target=exact[0]||(named.length===1?named[0]:null);
+  if(!target)throw Error(c.name+': save the class in Classes before saving fees or books.');
+  const id=target.id;used.add(id);
+  const settings=state.feeSettingsByClass[c.id]||{},manual=Object.fromEntries(Object.entries(settings).filter(([k])=>k!=='booksFee'));
+  if(Object.keys(manual).length)next.feeSettingsByClass[id]={...(next.feeSettingsByClass[id]||{}),...manual};
+  const total=sessionSetupBooksTotal(state,c);
+  if(total!==null){
+   const previous=x.books?.[id]||[];
+   next.books[id]=state.books[c.id].map(b=>{
+    const old=previous.find(p=>p.subjectKey===b.subjectKey||wizardMasterName(p.name)===wizardMasterName(b.name));
+    return {...old,...b,subject:target.subjects?.find(p=>wizardMasterName(p.name)===wizardMasterName(b.name))?.id||old?.subject||''};
+   });
+   next.feeSettingsByClass[id]={...(next.feeSettingsByClass[id]||{}),booksFee:total};
+  }
+  next.feeSettingCompletedByClass[id]=sessionSetupFeeClassPercent(state,c);
+ }
+ if(Object.keys(state.feeBulkTemplate||{}).length)next.feeBulkTemplate={...(x.feeBulkTemplate||{}),...state.feeBulkTemplate};
+ return next;
+}
+function wizardSaveAllBooks(draft,id,rows,at,cache){
+ if(!draft.completed?.includes(5))throw Error('Save School Timing first.');
+ const state=sessionSetupFeeState(draft),books={...state.books};
+ if(!state.classes.some(c=>c.id===id))throw Error('Class not found.');
+ for(const c of state.classes){
+  const expected=wizardLinkedBooks(c,books[c.id]||[]);
+  if(!expected.length)throw Error(c.name+': add subjects in Classes first.');
+  const edited=c.id===id?rows:cache.get(c.id);
+  const source=edited||expected;
+  if(source.length!==expected.length)throw Error(c.name+': subjects changed; review the book list.');
+  books[c.id]=expected.map(b=>{
+   const r=source.find(v=>v.subjectKey===b.subjectKey);
+   if(!r||r.name!==b.name||!/^\\d+(?:\\.\\d{1,2})?$/.test(String(r.price))||!Number.isSafeInteger(Math.round(Number(r.price)*100)))throw Error(c.name+' — '+b.name+': enter a valid book price.');
+   return {...b,company:String(r.company||'').trim(),series:String(r.series||'').trim(),price:Number(r.price)};
+  });
+ }
+ const next=sessionSetupFeeReconcile(draft,{...state,books},at);
+ next.completed=[...new Set([...next.completed,8])];
+ return next;
+}
+function wizardCompleteFinanceDefaults(draft,at){
+ // Use only existing saved common fee amounts, never invent missing fees.
+ const state=sessionSetupFeeState(draft),settings={...state.feeSettingsByClass};
+ for(const c of state.classes){
+  const row={...settings[c.id]};
+  for(const k of feeBulkKeys)if((row[k]===null||row[k]===undefined||row[k]==='')&&Number.isSafeInteger(state.feeBulkTemplate[k])&&state.feeBulkTemplate[k]>=0)row[k]=state.feeBulkTemplate[k];
+  settings[c.id]=row;
+ }
+ return wizardLinkAllBookTotals({...draft,step6:{...state,feeSettingsByClass:settings}},at);
+}
+function wizardReviewMessage(result){
+ return (result?.report||[]).filter(r=>!r.ok).map(r=>{
+  const label=WIZARD_AUDIT_STEPS.find(x=>x[0]===r.key)?.[1]||'Settings';
+  return label+': '+r.message;
+ }).join(' | ');
+}
+`;
+ replace('function wizardProjectMaster(x,draft,mode){',financeCode+'\nfunction wizardProjectMaster(x,draft,mode){\n if(mode==="fees"||mode==="books")return wizardProjectFinance(x,draft);');
+ replace('function wizardLiveSettings(s,next,previous){','function wizardLiveSettings(s,next,previous,mode){');
+ replace('let linked={...s};\n if(has(\'step4\')','let linked={...s};\n if(mode==="fees"||mode==="books"){linked=wizardProjectFinance(s,next);linked.wizardSettings=wizardSettingsCopy(next);linked.wizardSettingsMigration=WIZARD_SESSION_MIGRATION;return linked;}\n if(has(\'step4\')');
+ replace('function wizardLiveAssign(next){','function wizardLiveAssign(next,mode){');
+ replace('const linked=wizardLiveSettings(s,next,s.wizardSettings);','const linked=wizardLiveSettings(s,next,s.wizardSettings,mode);');
+ replace('try{wizardLiveAssign(next);if(!sync())','try{wizardLiveAssign(next,mode);if(!sync())');
+ // Replace the old one-class save implementation; the single submission now validates every class.
+ fn('wizardSaveBooks', 'function wizardSaveBooks(draft,id,rows,at){\n return wizardSaveAllBooks(draft,id,rows,at,wizardBooksCache);\n}');
+ replace("if(kind==='wizardbooks')wizardBooksCache.delete(String(fd.get('classId')));","if(kind==='wizardbooks')wizardBooksCache.clear();");
+ replace('Save Books &amp; Link All Classes','Save All Classes &amp; Link Fees');
+ replace('Saving links all class book totals to Fee Structure; existing saved prices are preserved.','Save All saves every class, including changed prices in other tabs, and links each class Books Fee.');
+ replace("if(!form||e.target.name!=='bookPrice')return;","if(!form||!['bookPrice','bookCompany','bookSeries'].includes(e.target.name))return;\n if(form.querySelector('button[type=submit]'))wizardBooksCache.set(form.elements.classId.value,wizardBookRead(form));");
+ // Keep temporary edits isolated even if two template/session periods are identical.
+ replace('const k=JSON.stringify(draft.step1||{});','const k=JSON.stringify([wizardLiveSession()?.id||"",wizardTemplateEdit,draft.step1||{}]);');
+ replace('const key=JSON.stringify(draft.step1||{});','const key=JSON.stringify([wizardLiveSession()?.id||"",wizardTemplateEdit,draft.step1||{}]);');
+ // Every default is school-local; fill only missing values from already-saved local defaults.
+ replace('const adjusted=d;','const adjusted=wizardCompleteFinanceDefaults(d,at);');
+ replace('const WIZARD_DEFAULT_REVISION=5;','const WIZARD_DEFAULT_REVISION=6;');
+ replace("need(state.classes.every(c=>feeBulkKeys.every(k=>settings[c.id]?.[k]!==undefined&&settings[c.id]?.[k]!==null&&Number.isSafeInteger(settings[c.id][k])&&settings[c.id][k]>=0)&&completion[c.id]===100),'Enter missing or invalid fee amounts and book prices. No amounts were guessed.')",
+ "for(const c of state.classes){const missing=feeBulkKeys.filter(k=>!Number.isSafeInteger(settings[c.id]?.[k])||settings[c.id][k]<0);need(!missing.length,c.name+': missing fee fields: '+missing.map(k=>feeFields.find(f=>f[0]===k)?.[1]||k).join(', '));need(completion[c.id]===100,c.name+': save book prices to link Books Fee.');}");
+ // Explicit owner-only edit button: no ten-tap requirement.
+ replace('data-wizard-manager-refresh="\''+'+n+\'"'+'>↻ Refresh</button>', 'data-wizard-manager-refresh="\''+'+n+\'"'+'>↻ Refresh</button><button type="button" data-wizard-manager-edit="\''+'+n+\'"'+'>Edit Default</button>');
+ replace('[data-wizard-manager-template],[data-wizard-manager-refresh]', '[data-wizard-manager-template],[data-wizard-manager-edit],[data-wizard-manager-refresh]');
+ replace("if(b.hasAttribute('data-wizard-manager-template')){","if(b.hasAttribute('data-wizard-manager-template')||b.hasAttribute('data-wizard-manager-edit')){");
+ replace("const n=Number(b.dataset.wizardManagerTemplate),now=Date.now();","const n=Number(b.dataset.wizardManagerTemplate||b.dataset.wizardManagerEdit),now=Date.now();");
+ replace('if(wizardManagerTap.count>=10){','if(b.hasAttribute("data-wizard-manager-edit")||wizardManagerTap.count>=10){');
+ replace('Default settings are hidden. Owner can tap a template ten times to inspect.','Each school has its own 3-term and 4-term defaults. Use Edit Default to inspect and change them.');
+ replace("'Template saved; yellow settings require review.'","'Template saved; '+wizardReviewMessage(result)");
+ replace("'Default settings need review. Refresh and check the yellow settings before creating.'","'Default settings need review: '+wizardReviewMessage(result)");
+
+const financeTests=vm.createContext({assert,console,Map,Set,JSON});
+vm.runInContext(`
+const feeBulkKeys=['monthlyFee','securityFee'];
+const sessionSetupFeeState=d=>d.step6;
+const wizardMasterName=n=>String(n||'').toLowerCase().trim();
+function wizardLinkedBooks(c,old=[]){return c.subjects.map(p=>({...old.find(b=>b.subjectKey===p.id),subjectKey:p.id,name:p.name,price:old.find(b=>b.subjectKey===p.id)?.price??1000}))}
+const sessionSetupBooksTotal=(s,c)=>s.books[c.id]?.reduce((t,b)=>t+Math.round(b.price*100),0)??null;
+const sessionSetupFeeClassPercent=(s,c)=>Math.round((feeBulkKeys.filter(k=>Number.isSafeInteger(s.feeSettingsByClass[c.id]?.[k])).length+(sessionSetupBooksTotal(s,c)!==null?1:0))*100/3);
+function sessionSetupFeeReconcile(d,state,at){for(const c of state.classes)state.feeSettingsByClass[c.id]={...state.feeSettingsByClass[c.id],booksFee:sessionSetupBooksTotal(state,c)};return {...d,step6:state,completed:[...d.completed],updatedAt:at}}
+function wizardLinkAllBookTotals(d,at){return sessionSetupFeeReconcile(d,d.step6,at)}
+`+financeCode+`
+const d={completed:[5],step6:{classes:[{id:'c1',name:'Play',subjects:[{id:'e',name:'English'}]},{id:'c2',name:'Nursery',subjects:[{id:'m',name:'Math'}]}],books:{c1:[{subjectKey:'e',name:'English',price:500}],c2:[{subjectKey:'m',name:'Math',price:400}]},feeSettingsByClass:{c1:{monthlyFee:10000,securityFee:0},c2:{monthlyFee:12000,securityFee:0}},feeBulkTemplate:{}}};
+const cache=new Map([['c1',[{subjectKey:'e',name:'English',price:'725.25'}]]]);
+const next=wizardSaveAllBooks(d,'c2',[{subjectKey:'m',name:'Math',price:'0'}],'now',cache);
+assert.equal(next.step6.feeSettingsByClass.c1.booksFee,72525);assert.equal(next.step6.feeSettingsByClass.c2.booksFee,0);
+assert.equal(next.step6.feeSettingsByClass.c1.monthlyFee,10000);
+const x={classes:[{id:'old1',name:'Play',masterClassId:'c1',subjects:[{id:'oldE',name:'English'}]},{id:'old2',name:'Nursery',subjects:[{id:'oldM',name:'Math'}]}],sheets:{old1:{0:{oldE:{date:'2026-01-01',privateExtra:'keep'}}}},results:{a:1},feeSettingsByClass:{},books:{},feeSettingCompletedByClass:{}};
+const projected=wizardProjectFinance(x,next);
+assert.equal(projected.feeSettingsByClass.old1.booksFee,72525);assert.equal(projected.feeSettingsByClass.old2.booksFee,0);assert.equal(projected.books.old1[0].subject,'oldE');
+assert.equal(projected.sheets,x.sheets);assert.equal(projected.results,x.results);assert.equal(projected.classes,x.classes);
+assert.throws(()=>wizardSaveAllBooks(d,'c2',[{subjectKey:'m',name:'Math',price:''}],'now',cache),/Nursery/);
+`,financeTests);
+new vm.Script(s,{filename:path});fs.writeFileSync(path,s);
+console.log('PASS: finance-only save preserves exams and class identities; book Save All saves cross-tab edits and zero prices; school-local template editor');
