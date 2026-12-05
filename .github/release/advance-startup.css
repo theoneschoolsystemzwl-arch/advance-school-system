@@ -1,0 +1,32 @@
+/* The school startup shares exactly the selected school palette. */
+@media screen {
+html[data-advance-theme] body #root:has(>#developer-startup){min-height:100dvh;padding:0!important;background:transparent!important;display:flex;justify-content:center;align-items:stretch}
+html[data-advance-theme] body #root #developer-startup{
+ width:100%;max-width:540px;min-height:100dvh;box-sizing:border-box;margin:0 auto!important;padding:clamp(14px,4vw,24px)!important;
+ display:flex;flex-direction:column;align-items:stretch!important;justify-content:space-between!important;gap:16px;
+ background:radial-gradient(ellipse at 12% 20%,color-mix(in srgb,var(--appearance-glow) 32%,transparent),transparent 55%),radial-gradient(ellipse at 90% 80%,color-mix(in srgb,var(--appearance-detail) 20%,transparent),transparent 60%),linear-gradient(var(--appearance-angle),var(--appearance-surface),var(--appearance-paper))!important;
+ color:var(--appearance-ink)!important;border:none!important;border-radius:0!important;box-shadow:none!important;font-family:var(--appearance-font)!important;text-align:center;
+}
+html[data-advance-theme] body #root #developer-startup .startup-school-intro{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1 0 auto;gap:18px}
+html[data-advance-theme] body #root #developer-startup :is(.startup-school-heading,.startup-owner){display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;width:100%;min-width:0;gap:8px;border:0!important;padding:0!important;background:none!important}
+html[data-advance-theme] body #root #developer-startup .startup-school-heading img{width:100px;height:100px;max-width:100%;object-fit:contain;object-position:center;display:block;border:0!important;background:none!important;box-shadow:none!important}
+html[data-advance-theme] body #root #developer-startup .startup-school-heading h1{color:var(--appearance-accent)!important;text-align:center!important;font-size:clamp(20px,6vw,28px)!important;line-height:1.25;overflow-wrap:anywhere;white-space:normal;background:none!important;border:0!important;box-shadow:none!important;text-shadow:none!important;padding:0!important}
+html[data-advance-theme] body #root #developer-startup .startup-school-heading p{color:var(--appearance-ink)!important;text-align:center;overflow-wrap:anywhere}
+html[data-advance-theme] body #root #developer-startup .startup-owner img{width:76px;height:76px;max-width:100%;object-fit:contain;object-position:center;border:1px solid var(--appearance-edge)!important;border-radius:10px!important;background:var(--appearance-surface)!important}
+html[data-advance-theme] body #root #developer-startup img[hidden]{display:none!important}
+html[data-advance-theme] body #root #developer-startup .startup-owner :is(strong,small){color:var(--appearance-ink)!important;text-align:center;overflow-wrap:anywhere}
+html[data-advance-theme] body #root #developer-startup .startup-progress{width:100%;min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;background:none!important}
+html[data-advance-theme] body #root #developer-startup #developer-status{color:var(--appearance-ink)!important;overflow-wrap:anywhere;max-width:100%;text-align:center;background:none!important}
+html[data-advance-theme] body #root #developer-startup .startup-connection-track{position:relative;overflow:hidden;width:min(260px,85%);height:7px;border-radius:99px;background:var(--appearance-field);box-shadow:inset 0 1px 3px #0004}
+html[data-advance-theme] body #root #developer-startup .startup-connection-track span{position:absolute;top:0;left:0;width:34%;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--appearance-detail),var(--appearance-accent),var(--appearance-secondary),var(--appearance-glow));animation:advance-connecting 1.15s ease-in-out infinite alternate;box-shadow:0 0 10px var(--appearance-detail)}
+html[data-advance-theme] body #root #developer-startup .startup-developer{display:flex;align-items:center;justify-content:center;gap:8px;min-height:0;max-height:none;padding:9px!important;min-width:0;background:linear-gradient(var(--appearance-angle),var(--appearance-raised),var(--appearance-surface))!important;border:1px solid var(--appearance-edge)!important;border-radius:10px;box-shadow:var(--appearance-style-shadow)}
+html[data-advance-theme] body #root #developer-startup .startup-developer img{width:40px!important;height:40px!important;flex:0 0 40px;object-fit:contain!important;object-position:center!important;border-radius:5px!important;clip-path:none!important;background:var(--appearance-surface)!important}
+html[data-advance-theme] body #root #developer-startup .startup-developer>div{min-width:0;text-align:left;overflow-wrap:anywhere}
+html[data-advance-theme] body #root #developer-startup .startup-developer :is(strong,small,a){color:var(--appearance-ink)!important}
+html[data-advance-theme] body #root #developer-startup .startup-developer strong{color:var(--appearance-accent)!important}
+html[data-advance-theme] body #dialog .school-login-intro{color:var(--appearance-ink)!important;background:linear-gradient(var(--appearance-angle),var(--appearance-raised),var(--appearance-surface))!important;border-color:var(--appearance-edge)!important;box-shadow:var(--appearance-style-shadow)}
+html[data-advance-theme] body #dialog .school-login-intro :is(strong,h1,h2,h3){color:var(--appearance-accent)!important}
+html[data-advance-theme] body #dialog .school-login-intro p{color:var(--appearance-ink)!important}
+@keyframes advance-connecting{from{left:0}to{left:66%}}
+@media(prefers-reduced-motion:reduce){html[data-advance-theme] body #root #developer-startup .startup-connection-track span{animation:none;left:33%}}
+}

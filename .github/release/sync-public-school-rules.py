@@ -10,6 +10,7 @@ legacy=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.
 motion_prior=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['motion_baseline'](desired)
 height_prior=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['height_baseline'](desired)
 height_140_prior=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['height_140_baseline'](desired)
+theme_prior=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['branding_theme_baseline'](desired)
 url='https://firebaserules.googleapis.com/v1/'
 release='projects/'+p+'/releases/cloud.firestore'
 def req(path,method='GET',body=None):
@@ -20,7 +21,7 @@ def current():
     return name,fs[0]['content'].strip()
 old,live=current()
 if live!=desired.strip():
-    assert live in (baseline.strip(),directory.strip(),legacy.strip(),motion_prior.strip(),height_prior.strip(),height_140_prior.strip()),'Unexpected school rules; no change'
+    assert live in (baseline.strip(),directory.strip(),legacy.strip(),motion_prior.strip(),height_prior.strip(),height_140_prior.strip(),theme_prior.strip()),'Unexpected school rules; no change'
     new=req('projects/'+p+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})['name']
     assert current()[0]==old,'Concurrent school rules update; no change'
     req(release+'?updateMask=rulesetName','PATCH',{'release':{'name':release,'rulesetName':new}})

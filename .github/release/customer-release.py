@@ -203,6 +203,8 @@ def prepare(artifact,school,out):
     assert '</head>' in html
     html=html.replace('</head>', '<link rel="stylesheet" href="/school-theme.css?v='+release['version']+'"></head>',1)
     (out/'school-theme.css').write_text(theme_css(s['id']))
+    from html import escape
+    html=html.replace('<h1 id="startup-school-name">The One School System</h1>', '<h1 id="startup-school-name">'+escape(s['name'])+'</h1>',1)
     index.write_text(m.embed_release(html,release))
     rules=(artifact/'hosting-public-reviewed.rules').read_text().replace(UID,s['ownerUid'])
     assert MASTER not in rules and UID not in rules

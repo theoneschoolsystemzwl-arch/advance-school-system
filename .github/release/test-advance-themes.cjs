@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'advance-theme-ui.js'),'utf8');
 const css=fs.readFileSync(path.join(__dirname,'advance-theme.css'),'utf8');
-let isOwner=true, click, saves=0, renders=0;
-const dataset={language:'en'},state={school:{}},context={document:{documentElement:{dataset},addEventListener:(name,fn)=>{if(name==='click')click=fn;}},owner:()=>isOwner,ownerSettingsOpen:true,S:state,render:()=>{renders++},save:()=>{saves++;return true},BOOT:{cloud:true,flush:async()=>{}},WORKSPACE:'owner',toast:()=>{}};
+let isOwner=true, click, saves=0, renders=0, published=[];
+const dataset={language:'en'},state={school:{}},context={document:{documentElement:{dataset},addEventListener:(name,fn)=>{if(name==='click')click=fn;}},owner:()=>isOwner,ownerSettingsOpen:true,S:state,render:()=>{renders++},save:()=>{saves++;return true},BOOT:{cloud:true,flush:async()=>{}},WORKSPACE:'owner',toast:()=>{},window:{AdvanceApplyStartupTheme:()=>{},AdvancePublishPublicSchool:async p=>published.push(p.uiTheme)}};
 vm.createContext(context);
 vm.runInContext(source,context);
 const exec=s=>vm.runInContext(s,context);
@@ -24,8 +24,9 @@ const event=(attr,v)=>({target:{closest:()=>({disabled:false,hasAttribute:k=>k==
  exec('advanceThemeRefresh()');assert.equal(dataset.advanceTheme,'royal-mosaic');assert.equal(dataset.advanceFamily,'luminous');
  await click(event('data-advance-theme-cancel'));exec('advanceThemeRefresh()');assert.equal(dataset.advanceTheme,'prism-ocean');
  await click(event('data-theme-choice','midnight-jewel'));await click(event('data-advance-theme-save'));
- assert.equal(saves,1);assert.equal(state.school.uiTheme,'midnight-jewel');exec('advanceThemeRefresh()');assert.equal(dataset.advanceTheme,'midnight-jewel');assert.equal(dataset.advanceFamily,'glass');
+ assert.equal(saves,1);assert.deepEqual(published,['midnight-jewel']);assert.equal(state.school.uiTheme,'midnight-jewel');exec('advanceThemeRefresh()');assert.equal(dataset.advanceTheme,'midnight-jewel');assert.equal(dataset.advanceFamily,'glass');
  isOwner=false;assert.equal(exec('advanceThemePanel()'),'');await click(event('data-theme-choice','royal-mosaic'));assert.equal(saves,1);
  isOwner=true;await click(event('data-theme-choice','prism-ocean'));await click(event('data-advance-theme-save'));assert.equal(state.school.uiTheme,'prism-ocean');exec('advanceThemeRefresh()');assert.equal(dataset.advanceTheme,'prism-ocean');
+ context.WORKSPACE='public';context.BOOT.publicBranding={uiTheme:'cosmic-onyx'};assert.equal(exec('advanceThemeSaved()'),'cosmic-onyx');context.BOOT.publicBranding={uiTheme:'bad-theme'};assert.equal(exec('advanceThemeSaved()'),'prism-ocean');
  console.log('12 themes, preview without writes, owner save, non-owner gate and legacy fallback verified.');
 })().catch(e=>{console.error(e);process.exitCode=1});

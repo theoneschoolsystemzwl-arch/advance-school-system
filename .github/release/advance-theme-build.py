@@ -1,5 +1,5 @@
 from pathlib import Path
-import re, subprocess
+import re, subprocess, runpy
 HERE=Path(__file__).resolve().parent
 
 def apply(root):
@@ -16,5 +16,6 @@ def apply(root):
     app.write_text(s)
     css=root/'compact.css'
     css.write_text(css.read_text()+'\n'+(HERE/'advance-theme.css').read_text()+'\n'+(HERE/'advance-contrast.css').read_text()+'\n')
+    runpy.run_path(str(HERE/'advance-startup-theme.py'))['apply'](root)
     subprocess.run(['node','--check',str(app)],check=True)
     subprocess.run(['node',str(HERE/'test-advance-themes.cjs')],check=True)

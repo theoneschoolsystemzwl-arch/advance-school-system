@@ -2,10 +2,11 @@ from pathlib import Path
 def patch(file,a,b):
  p=Path(file);s=p.read_text();assert s.count(a)==1,(file,a[:80],s.count(a));p.write_text(s.replace(a,b,1))
 # Only these explicitly public fields ever leave the private workspace.
-patch('bootstrap.js','function advanceCachedBranding(){',"""const publicSchoolKeys=['name','owner','phone','address','logo','photo'];
+patch('bootstrap.js','function advanceCachedBranding(){',"""const publicSchoolKeys=['name','owner','phone','address','logo','photo','uiTheme'];
+const publicSchoolThemeIds=["prism-ocean","royal-mosaic","garden-studio","sunset-gallery","nordic-canvas","candy-boutique","desert-atlas","alpine-paper","midnight-jewel","noir-aurora","velvet-lounge","cosmic-onyx"];
 function publicSchoolFields(source){
  const limits={name:150,owner:150,phone:100,address:500,logo:350000,photo:350000},out={};
- for(const k of publicSchoolKeys){let v=typeof source?.[k]==='string'?source[k]:'';out[k]=v.length<=limits[k]?v:'';}
+ for(const k of publicSchoolKeys){if(k==='uiTheme'){if(publicSchoolThemeIds.includes(source?.uiTheme))out.uiTheme=source.uiTheme;continue;}let v=typeof source?.[k]==='string'?source[k]:'';out[k]=v.length<=limits[k]?v:'';}
  return out;
 }
 async function advanceReadPublicSchool(){
@@ -13,7 +14,7 @@ async function advanceReadPublicSchool(){
  const url='https://firestore.googleapis.com/v1/projects/'+config.projectId+'/databases/(default)/documents/advancePublicSchool/branding?key='+encodeURIComponent(config.apiKey);
  const r=await fetch(url,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(2800)});
  if(!r.ok)return null;const data=(await r.json()).fields||{},profile=publicSchoolFields(Object.fromEntries(publicSchoolKeys.map(k=>[k,data[k]?.stringValue||''])));
- localStorage.setItem('toss-public-branding-v1',JSON.stringify(profile));advancePaintStartup(profile);return profile;
+ try{localStorage.setItem('toss-public-branding-v1',JSON.stringify(profile))}catch{}advancePaintStartup(profile);return profile;
  }catch{return null;}
 }
 let lastPublicSchool='';
@@ -21,7 +22,7 @@ async function publishPublicSchool(source){
  if(mode!=='owner'||!cloud||cloud.authentication.currentUser?.uid!==OWNER_UID)return;
  const p=publicSchoolFields(source),serialized=JSON.stringify(p);if(serialized===lastPublicSchool)return;
  const ref=cloud.db.doc(database(cloud),'advancePublicSchool','branding');
- await cloud.db.setDoc(ref,p);lastPublicSchool=serialized;
+ await cloud.db.setDoc(ref,p);lastPublicSchool=serialized;try{localStorage.setItem('toss-public-branding-v1',serialized)}catch{}
 }
 window.AdvancePublishPublicSchool=publishPublicSchool;
 function advanceSchoolHeartbeat(){
