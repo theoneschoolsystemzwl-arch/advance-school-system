@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "English letter badges with retained number order (Master review)",
-  "notesUr": "تمام نمبر والے ٹیبز پر انگریزی حروف A، B، C وغیرہ اضافی دکھائے گئے ہیں؛ موجودہ نمبرز، ترتیب، ڈیٹا اور اجازتیں برقرار ہیں۔ صرف ماسٹر۔",
+  "title": "Session-isolated Teacher Pay and Teacher Transfer (Master)",
+  "notesUr": "پرانے ٹاس کی تنخواہ جنریٹ اور ریکارڈ، گولڈ سلور حساب، پرائیویٹ پے ریکارڈ، اور ٹیچر ٹرانسفر یا لیو؛ سابقہ سیشن کا ریکارڈ محفوظ۔",
   "requiredFeatures": [],
   "masterOnly": true
 }

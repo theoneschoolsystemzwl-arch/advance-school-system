@@ -2197,6 +2197,8 @@ jobs:
           python3 .release-input/.github/release/advance-reusable-workspace-rules.py /tmp/expected-teacher.rules
           cp /tmp/expected-teacher.rules /tmp/public-school-baseline.rules
           python3 .release-input/.github/release/advance-public-school-rules.py /tmp/expected-teacher.rules
+          cp /tmp/expected-teacher.rules /tmp/pre-pay.rules
+          python3 .release-input/.github/release/advance-teacher-pay-rules.py /tmp/expected-teacher.rules
           cp /tmp/expected-teacher.rules firestore-owner.rules
           cp .release-input/.github/release/audit-teacher-workspace.cjs .
           cp .release-input/.github/release/audit-reusable-workspace-rules.cjs .
@@ -2212,6 +2214,11 @@ jobs:
           node --check hosting-public/advance-syllabus.js
           node --check hosting-public/advance-syllabus-runtime.js
           node .release-input/.github/release/test-advance-syllabus.cjs
+      - name: Integrate and verify Teacher Pay Generate, Pay Record and Teacher Transfer
+        run: |
+          python3 .release-input/.github/release/advance-teacher-pay-build.py hosting-public
+          for file in app.js academic.js bootstrap.js; do node --check "hosting-public/$file"; done
+          node .release-input/.github/release/test-advance-teacher-pay.cjs hosting-public
       - name: Apply owner dashboard and form LED styling
         run: |
           cat >> hosting-public/compact.css <<'ADVANCE_LED_CSS'

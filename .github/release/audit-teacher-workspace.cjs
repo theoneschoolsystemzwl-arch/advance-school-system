@@ -22,6 +22,23 @@ const p=Object.fromEntries(keys.map(k=>[k,'write']));
  await assertFails(getDoc(ws(limited)));
  await assertSucceeds(setDoc(bind(t,'teacher'),{id:'T1'}));
  await assertSucceeds(getDoc(ws(t)));
+ if(fs.readFileSync('firestore-owner.rules','utf8').includes('match /advanceTeacherPayroll/')){
+ const payroll=(d,session='s2026')=>doc(d,'advanceTeacherPayroll',session,'T1_2026-01');
+ const row={sessionId:'s2026',teacherId:'T1',month:'2026-01',revision:1,basic:1000,net:900,paid:300,balance:600,frozen:true};
+ await assertSucceeds(setDoc(payroll(owner),row));
+ await assertSucceeds(getDoc(payroll(owner)));
+ const admin=db('payadmin'),adminPerms=Object.fromEntries(Array.from({length:25},(_,i)=>[String(i+1),'write']));
+ await assertSucceeds(setDoc(acc(owner,'A9'),{id:'A9',role:'Admin',uid:'payadmin',alias:'payadmin@test.invalid',status:'active',profile:{id:'A9',role:'Admin',permissions:adminPerms}}));
+ await assertSucceeds(setDoc(doc(admin,'advanceAdminBindings','payadmin'),{id:'A9'}));
+ await assertSucceeds(getDoc(payroll(admin)));
+
+ await assertFails(getDoc(payroll(t)));await assertFails(getDoc(payroll(other)));
+ await assertFails(setDoc(payroll(t),{...row,revision:2}));
+ await assertFails(setDoc(payroll(owner,'s2027'),row));
+ await assertFails(updateDoc(payroll(owner),{revision:2,frozen:false,net:800,balance:500}));
+ await assertSucceeds(updateDoc(payroll(owner),{revision:2,frozen:false,paymentUnlocked:true}));
+ await assertSucceeds(updateDoc(payroll(owner),{revision:3,net:800,balance:500}));
+ }
  await assertSucceeds(updateDoc(ws(t),{snapshot:'{"fee":1}',revision:2,updatedAt:serverTimestamp()}));
  await assertSucceeds(setDoc(chunk(t),{content:'{}',createdAt:serverTimestamp()}));
  await assertSucceeds(getDoc(chunk(t)));
