@@ -1,0 +1,21 @@
+// TOSS appointment sections. Only teachers see these controls; the login role remains Teacher.
+const teacherExtraFields=[
+ ['appointmentDate','Appointment date','date'],['appointmentTypeLabel','Appointment type',['New Appointment','Reappointment','Promotion / Transfer']],
+ ['gender','Gender',['Male','Female','Other']],['age','Age','number'],['religion','Religion','text'],['maritalStatus','Marital status',['Single','Married','Divorced','Widowed']],['fatherPhone','Father phone','tel'],['city','City','text'],
+ ['department','Department','text'],['workType','Work type',['Full Time','Part Time','Contract','Temporary']],['employmentCategory','Employment category',['Teaching Staff','Academic Coordinator','Management','Visiting Faculty']],['qualificationLevel','Qualification level','text'],['gradeClass','Teaching class / grade','text'],['payScale','Pay scale','text'],['probationPeriod','Probation',['No Probation','1 Month','3 Months','6 Months']],['reportingTo','Reporting to','text'],
+ ['agreementDuration','Agreement duration',['3 Months','6 Months','1 Year','2 Years','Permanent']],['agreementType','Agreement type',['Contract','Permanent','Probation','Visiting']],['agreementStart','Agreement start','date'],['agreementEnd','Agreement end','date'],['payMode','Payment method',['Bank Transfer','Cash','Cheque']],['security','Security','text'],['leavingDate','Leave date (if applicable)','date']];
+function teacherAgreementControls(f,r,session){
+ const p=E('fieldset');p.className='teacher-agreement-fields';p.append(E('legend','Teacher Agreement · '+session.name));
+ const field=(name,label,type,value)=>{if(!Array.isArray(type))return input(p,label,name,type,false,value);const l=E('label',label),s=E('select');s.name=name;for(const v of type){const o=E('option',v);o.value=v;s.append(o)}s.value=type.includes(value)?value:type[0];l.append(s);p.append(l);return s};
+ p.append(E('h3','Appointment, personal & employment details'));for(const [k,l,t] of teacherExtraFields)field(k,l,t,r?.[k]|| (k==='agreementStart'?session.start:k==='agreementEnd'?session.end:k==='appointmentDate'?r?.joiningDate||today():''));
+ p.append(E('h3','Agreement Pay Rule (PKR)'));
+ const salary=input(p,'Fixed monthly basic salary','agreementPay','number',true,r?.agreementPay??r?.salary??'');salary.step='1';salary.max='100000000';
+ const rule=field('teacherPaySystem','Teacher pay system',['day','time'],r?.teacherPaySystem||'day');rule.options[0].textContent='Silver — Attendance Day Pay';rule.options[1].textContent='Gold — Hour & Bonus Pay';
+ const bonus=field('bonusPayRule','Gold Pay Rule',['basic','bonus'],r?.bonusPayRule||'basic');bonus.options[0].textContent='Gold Basic Hour Pay';bonus.options[1].textContent='Gold Bonus Time Pay';
+ const overtime=field('overtimeRateMode','Overtime rate',['same','double'],r?.overtimeRateMode||'same');overtime.options[0].textContent='Same per-hour rate';overtime.options[1].textContent='Double per-hour rate';
+ const effective=input(p,'Effective month','payRuleEffectiveMonth','month',true,r?.payRuleEffectiveMonth||((r?.joiningDate||f.querySelector('[name=joiningDate]').value||session.start)>session.start?(r?.joiningDate||f.querySelector('[name=joiningDate]').value):session.start).slice(0,7));effective.min=session.start.slice(0,7);effective.max=session.end.slice(0,7);
+ const unlock=input(p,'Unlock pay rule for a new effective month','payRuleUnlock','checkbox');unlock.checked=false;unlock.closest('label').hidden=!r?.payRuleFrozen;
+ function refresh(){const locked=!!r?.payRuleFrozen&&!unlock.checked;salary.readOnly=effective.readOnly=locked;rule.disabled=overtime.disabled=locked;bonus.disabled=locked||rule.value!=='time';if(rule.value!=='time')bonus.value='basic'}
+ rule.addEventListener('change',refresh);unlock.addEventListener('change',refresh);refresh();f.append(p);
+ return {p,values(fd){const result=Object.fromEntries(teacherExtraFields.map(([k])=>[k,String(fd.get(k)||'')]));Object.assign(result,{agreementPay:salary.value,teacherPaySystem:rule.value,bonusPayRule:rule.value==='time'?bonus.value:'basic',overtimeRateMode:overtime.value,payRuleEffectiveMonth:effective.value,payRuleUnlock:unlock.checked});if(!/^\d+$/.test(result.agreementPay)||Number(result.agreementPay)>100000000)throw Error('Enter a valid monthly salary in whole PKR.');return result}}
+}

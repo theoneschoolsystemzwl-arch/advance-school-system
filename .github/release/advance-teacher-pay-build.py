@@ -36,3 +36,5 @@ p=root/'compact.css';s=p.read_text();p.write_text(s+'''
 # Master-only navigation/search correction after the payroll stage.
 import subprocess
 subprocess.run([sys.executable,str(source/'advance-master-search-build.py'),str(root)],check=True)
+
+subprocess.run([sys.executable,str(source/'advance-teacher-agreement-build.py'),str(root)],check=True)

@@ -11,7 +11,7 @@ function teacherPayCalculate({dates,attendance,timing,holiday,basic,system,bonus
  const working=dates.filter(d=>!holiday(d));
  const scheduledDay=d=>{const t=timing(d)||{},v=span(min(t.assemblyTime),min(t.schoolOff))||(weekday(d)===5?240:360);return weekday(d)===5?Math.min(v,240):v};
  const average=[1,2,3,4,5,6].reduce((n,w)=>{const d=dates.find(d=>weekday(d)===w);return n+(d?scheduledDay(d):w===5?240:360)},0)/6;
- const scheduled=Math.max(1,round(average*working.length));
+ const scheduled=Math.max(60,round(average*Math.max(1,working.length)));
  basic=num(basic);const perDay=basic/standard,perMinute=basic/scheduled;
  let present=0,regular=0,leaveMinutes=0,ot=0,morning=0,evening=0,sunday=0,holidayPay=0,eligible=0;
  for(const d of dates){

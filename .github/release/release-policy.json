@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Live Master Search and Attendance landing (Master)",
-  "notesUr": "ایک مرکزی لائیو سرچ: اکاؤنٹ، طالب علم، والد اور ٹیچر؛ اضافی سرچ ختم، اٹینڈنس میں پہلے صرف دو یکساں ٹیب۔ سابقہ ڈیٹا اور ٹیچر پے محفوظ۔",
+  "title": "Restore TOSS Teacher Agreement and linked attendance/pay rules (Master)",
+  "notesUr": "ٹیچر ایگریمنٹ، سلور و گولڈ تنخواہ رول، مؤثر مہینے کی ہسٹری، حاضری سے لائیو تنخواہ حساب، سیشن کے الگ ریکارڈ۔",
   "requiredFeatures": [],
   "masterOnly": true
 }
