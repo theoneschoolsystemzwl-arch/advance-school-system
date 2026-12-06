@@ -45,6 +45,7 @@ const makeClient=()=>{
  const viewCtx=vm.createContext({});vm.runInContext(app.slice(app.indexOf('function advanceLiveReconcile('),app.indexOf('function advanceLiveDraftOpen(')),viewCtx);
  const target=copy(seed),academic=target.academic,session=academic.sessions[0],registry=academic.familyRegistry;viewCtx.target=target;viewCtx.source=JSON.parse(server.snapshot);
  vm.runInContext('advanceLiveReconcile(target,source)',viewCtx);assert.equal(target.academic,academic);assert.equal(target.academic.sessions[0],session);assert.equal(target.academic.familyRegistry,registry);
+ assert.ok(app.includes("const host=document.querySelector('#dialog[open]')||document.body;"));
  assert.ok(s.includes('await publishWorkspaceSnapshot(cloud,candidate.snapshot,expectedRevision)'));assert.ok(s.includes('snap.metadata.fromCache||snap.metadata.hasPendingWrites'));assert.ok(app.includes('advanceLiveDraftOpen()'));assert.ok(app.includes('advanceLiveReconcile(S,next)'));
  console.log('Two clients: concurrent different records saved, stale form merged, live listener updated, same-row fee and ID conflicts protected, backup restore remains strict.');
 })().catch(e=>{console.error(e);process.exitCode=1});

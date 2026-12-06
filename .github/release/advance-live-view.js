@@ -20,6 +20,8 @@ function advanceLiveBanner(show){
  let el=document.getElementById('advance-live-notice');
  if(!show){el?.remove();return;}
  if(!el){el=document.createElement('aside');el.id='advance-live-notice';el.setAttribute('role','status');el.style.cssText='position:fixed;top:4px;left:12px;right:12px;z-index:1000;padding:7px 12px;border-radius:8px;background:#e6f9eb;color:#075128;border:1px solid #0a8540;font-size:12px;max-height:40vh;overflow:auto';document.body.append(el);}
+ // Modal dialogs own the browser top layer; show the live preview inside the open form.
+ const host=document.querySelector('#dialog[open]')||document.body;if(el.parentNode!==host)host.append(el);
  const rows=BOOT.liveChanges?.()||[],signature=JSON.stringify(rows);
  if(el.dataset.signature===signature)return;el.dataset.signature=signature;
  const open=el.querySelector('details')?.open;el.replaceChildren();
