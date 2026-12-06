@@ -121,7 +121,52 @@ def add(source):
     anchor='    // Spark account activation:'
     assert source.count(anchor)==1 and MARK not in source
     return source.replace(anchor,BLOCK+PAGE_BLOCK+'\n'+anchor,1)
+
+# Exact reviewed teacher rules inserted between the directory marker and branding
+# in Master. Child-school storage controls must remain intact.
+PAYROLL_RULES="    // Private teacher agreement attachments and bank information, per school/session.\n    match /advanceTeacherAgreementPrivate/{sessionId}/teachers/{teacherId} {\n      function agreementAdmin() {\n        return owner() || (request.auth != null && exists(adminBinding()) && delegatedAdmin());\n      }\n      function validAttachment(v) {\n        return v is map && v.keys().hasOnly(['name','mime','base64']) &&\n          v.name is string && v.name.size() <= 250 &&\n          v.mime in ['application/pdf','image/jpeg','image/png'] &&\n          v.base64 is string && v.base64.size() <= 164000;\n      }\n      function validAgreement(d) {\n        return sessionId.matches('[-a-zA-Z0-9_]{1,100}') &&\n          teacherId.matches('T[1-9][0-9]{0,8}') &&\n          d.keys().hasOnly(['sessionId','teacherId','bankName','accountNumber','documents','revision']) &&\n          d.sessionId == sessionId && d.teacherId == teacherId && d.revision is int &&\n          d.bankName is string && d.bankName.size() <= 250 &&\n          d.accountNumber is string && d.accountNumber.size() <= 250 &&\n          d.documents is map && d.documents.keys().hasOnly(['qualification','idCard','medical']) &&\n          (!('qualification' in d.documents) || validAttachment(d.documents.qualification)) &&\n          (!('idCard' in d.documents) || validAttachment(d.documents.idCard)) &&\n          (!('medical' in d.documents) || validAttachment(d.documents.medical));\n      }\n      allow get, list: if agreementAdmin();\n      allow create: if agreementAdmin() && validAgreement(request.resource.data) && request.resource.data.revision == 1;\n      allow update: if agreementAdmin() && validAgreement(request.resource.data) &&\n        request.resource.data.revision == resource.data.revision + 1;\n      allow delete: if false;\n    }\n    // Confidential payroll: no access for shared-workspace Teachers.\n    match /advanceTeacherPayroll/{sessionId}/months/{payId} {\n      function payrollAdmin() {\n        return owner() || (request.auth != null && exists(adminBinding()) && delegatedAdmin());\n      }\n      function validPayroll(d) {\n        return sessionId.matches('[-a-zA-Z0-9_]{1,100}') &&\n          d.sessionId == sessionId && d.teacherId is string &&\n          d.teacherId.matches('T[1-9][0-9]{0,8}') &&\n          d.month is string && d.month.matches('[0-9]{4}-(0[1-9]|1[0-2])') &&\n          payId == d.teacherId + '_' + d.month &&\n          d.revision is int && d.revision > 0 &&\n          d.basic is int && d.basic >= 0 && d.basic <= 100000000 &&\n          d.net is int && d.net >= 0 && d.paid is int && d.paid >= 0 &&\n          d.paid <= d.net && d.balance == d.net - d.paid &&\n          d.frozen is bool;\n      }\n      allow get, list: if payrollAdmin();\n      allow create: if payrollAdmin() && validPayroll(request.resource.data) && request.resource.data.revision == 1;\n      allow update: if payrollAdmin() && validPayroll(request.resource.data) &&\n        request.resource.data.revision == resource.data.revision + 1 &&\n        (!resource.data.frozen || (!request.resource.data.frozen &&\n         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['frozen','paymentUnlocked','revision'])));\n      allow delete: if false;\n    }\n"
+def normalize_directory(source):
+    interleaved=MARK+PAYROLL_RULES+BLOCK[len(MARK):]+PAGE_BLOCK
+    if source.count(interleaved)==1:
+        return source.replace(interleaved,PAYROLL_RULES+BLOCK+PAGE_BLOCK,1)
+    return source
+
+def guarded_payroll_rules():
+    import re
+    clause=re.compile(r'(?m)^([ \t]*)allow\s+([a-z, ]+)\s*:\s*if\s+([^;]+);')
+    def guard(m):
+        indent,operations,condition=m.groups()
+        ops=[op.strip() for op in operations.split(',')]
+        reads=[x for x in ops if x in ('read','get','list')]
+        writes=[x for x in ops if x in ('write','create','update','delete')]
+        if not writes or condition.strip()=='false':return m.group()
+        rows=[]
+        if reads:rows.append(indent+'allow '+', '.join(reads)+': if '+condition+';')
+        rows.append(indent+'allow '+', '.join(writes)+': if schoolWritable() && ('+condition+');')
+        return '\n'.join(rows)
+    return clause.sub(guard,PAYROLL_RULES)
+
+def reviewed_prior_rules(source):
+    # Exact public presentation versions and exact pre-payroll predecessor;
+    # never normalize, infer or accept other private authorization differences.
+    normalized=normalize_directory(source)
+    assert normalized.count(BLOCK+PAGE_BLOCK)==1
+    seeds=[normalized]
+    for pay in (PAYROLL_RULES,guarded_payroll_rules()):
+        if normalized.count(pay)==1:seeds.append(normalized.replace(pay,'',1))
+    old_pages=(PAGE_BLOCK,PRE_80_HEIGHT_PAGE_BLOCK,PRE_HEIGHT_PAGE_BLOCK,PRE_MOTION_PAGE_BLOCK,LEGACY_PAGE_BLOCK)
+    old_branding=(BLOCK,PRE_DESIGN_BRANDING_BLOCK,PRE_THEME_BRANDING_BLOCK)
+    candidates={source.strip()}
+    for seed in seeds:
+        for branding in old_branding:
+            for page in old_pages:
+                candidates.add(seed.replace(BLOCK+PAGE_BLOCK,branding+page,1).strip())
+            candidates.add(seed.replace(BLOCK+PAGE_BLOCK,branding,1).strip())
+        candidates.add(seed.replace(BLOCK+PAGE_BLOCK+'\n','',1).strip())
+    return candidates
+
 def baseline(source):
+    source=normalize_directory(source)
     assert source.count(BLOCK+PAGE_BLOCK)==1
     return source.replace(BLOCK+PAGE_BLOCK+'\n','',1)
 def directory_baseline(source):
