@@ -59,3 +59,12 @@ s=s.replace(marker,'''    // Private teacher agreement attachments and bank info
     }
 '''+marker)
 p.write_text(s)
+
+# Test the UID-bound, reversible full authority migration with the existing emulator.
+import runpy
+previous=p.read_text()
+Path('/tmp/pre-full-owner.rules').write_text(previous)
+migration=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))
+desired=migration['add_full_owner_authority'](previous)
+assert migration['prior_full_owner_authority'](desired)==previous
+p.write_text(desired)
