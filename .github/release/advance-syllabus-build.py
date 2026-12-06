@@ -15,3 +15,7 @@ rep('const prevPage=page;', (source/'advance-syllabus-adapter.js').read_text()+'
 p.write_text(s)
 for f in ('advance-syllabus.js','advance-syllabus-runtime.js','advance-syllabus.css'):
  shutil.copyfile(source/f,root/f)
+
+# Keep the eight examination modes on one desktop row; mobile retains four per row.
+with (root/"compact.css").open("a") as css:
+ css.write("\n@media(min-width:680px){html body #root .advance-exam .advance-exam-modes{grid-template-columns:repeat(8,minmax(0,1fr))!important}}\n")
