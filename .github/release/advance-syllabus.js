@@ -41,33 +41,15 @@ function shiftAcademicDateKey(value, offsetDays) {
   const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + Number(offsetDays || 0)));
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
 }
-// TOSS_V786_1_0_SYLLABUS_FIXED_5_CALENDAR_DAY_REVISION
-// Syllabus Revision is always exactly five consecutive CALENDAR days.
-// Sundays and saved holidays still count inside those five days.
-// When an explicit Revision Start exists, the Syllabus examination window starts
-// on the next calendar day so the remaining examination days are not lost.
-const TOSS_SYLLABUS_REVISION_CALENDAR_DAYS = 5;
+// Exact saved calendar dates; use a five-day revision fallback only if not configured.
 function syllabusFixedFiveDayTermRange(term) {
-  const termStartDate = String(term?.startDate || '');
-  const termEndDate = String(term?.endDate || '');
-  const savedRevisionStartDate = String(term?.revisionStartDate || '');
-  const savedExamStartDate = String(term?.examStartDate || '');
-  let revisionStartDate = savedRevisionStartDate;
-  let examStartDate = savedExamStartDate;
-  let examEndDate = String(term?.examEndDate || '');
-  if (!revisionStartDate && examStartDate) revisionStartDate = shiftAcademicDateKey(examStartDate, -TOSS_SYLLABUS_REVISION_CALENDAR_DAYS);
-  if (termStartDate && revisionStartDate && revisionStartDate < termStartDate) revisionStartDate = termStartDate;
-  let revisionEndDate = revisionStartDate ? shiftAcademicDateKey(revisionStartDate, TOSS_SYLLABUS_REVISION_CALENDAR_DAYS - 1) : '';
-  if (termEndDate && revisionEndDate && revisionEndDate > termEndDate) revisionEndDate = termEndDate;
-  if (!examEndDate && termEndDate) examEndDate = termEndDate;
-  if (savedRevisionStartDate && revisionEndDate) {
-    const dayAfterRevision = shiftAcademicDateKey(revisionEndDate, 1);
-    if (dayAfterRevision && (!examEndDate || dayAfterRevision <= examEndDate)) examStartDate = dayAfterRevision;
-  }
-  if (termStartDate && examStartDate && examStartDate < termStartDate) examStartDate = termStartDate;
-  if (termEndDate && examEndDate && examEndDate > termEndDate) examEndDate = termEndDate;
-  if (examStartDate && examEndDate && examStartDate > examEndDate) examStartDate = savedExamStartDate && savedExamStartDate <= examEndDate ? savedExamStartDate : '';
-  return { revisionStartDate, revisionEndDate, examStartDate, examEndDate };
+  const examStartDate=String(term?.examStartDate||''), examEndDate=String(term?.examEndDate||examStartDate);
+  let revisionStartDate=String(term?.revisionStartDate||'')||(examStartDate?shiftAcademicDateKey(examStartDate,-5):'');
+  let revisionEndDate=String(term?.revisionEndDate||'')||(revisionStartDate?(examStartDate?shiftAcademicDateKey(examStartDate,-1):shiftAcademicDateKey(revisionStartDate,4)):'');
+  if(term?.startDate&&revisionStartDate&&revisionStartDate<term.startDate)revisionStartDate=term.startDate;
+  if(examStartDate&&revisionEndDate>=examStartDate)revisionEndDate=shiftAcademicDateKey(examStartDate,-1);
+  if(revisionEndDate&&revisionEndDate<revisionStartDate){revisionStartDate='';revisionEndDate='';}
+  return {revisionStartDate,revisionEndDate,examStartDate,examEndDate};
 }
 function syllabusCompactDateRangeLabel(startValue, endValue, fallback = '') {
   const parts = (value) => {
@@ -311,54 +293,27 @@ function SyllabusManager({ session }) {
           return;
         }
         const keys = dateKeys(slot.startDate, slot.endDate);
-        // TOSS_V786_1_1_SYLLABUS_REVISION_EXAM_PRIORITY_FIX
-        // Explicit Terms & Exams ranges are authoritative for the monthly syllabus grid.
-        // A stale/legacy Academic Calendar examination record must never turn an explicit
-        // Revision box (for example 1–8 Mar) into an Examination box.
-        const fixedTermRange = syllabusFixedFiveDayTermRange(term);
-        const hasFixedRevisionRange = Boolean(fixedTermRange.revisionStartDate && fixedTermRange.revisionEndDate);
-        const hasFixedExamRange = Boolean(fixedTermRange.examStartDate && fixedTermRange.examEndDate);
-        const revisionByTerm = Boolean(hasFixedRevisionRange && keys.some((key) => key >= fixedTermRange.revisionStartDate && key <= fixedTermRange.revisionEndDate));
-        const examByTerm = Boolean(hasFixedExamRange && keys.some((key) => key >= fixedTermRange.examStartDate && key <= fixedTermRange.examEndDate));
-        const examByCalendar = Boolean(!hasFixedExamRange && !revisionByTerm && keys.some((key) => String(calendarRecords?.[key]?.type || '') === 'examination'));
-        const vacation = academicVacations.find((item) => item.startDate && item.endDate && keys.some((key) => key >= item.startDate && key <= item.endDate)) || null;
-        const nonSundayKeys = keys.filter((key) => parseIso(key)?.getDay() !== 0);
-        const studyKeys = nonSundayKeys.filter((key) => {
-          if (fixedTermRange.revisionStartDate && fixedTermRange.revisionEndDate && key >= fixedTermRange.revisionStartDate && key <= fixedTermRange.revisionEndDate) return false;
-          if (fixedTermRange.examStartDate && fixedTermRange.examEndDate && key >= fixedTermRange.examStartDate && key <= fixedTermRange.examEndDate) return false;
-          return !academicDateBlocked(key, calendarRecords, academicVacations);
-        });
-        const blockedRecords = nonSundayKeys.map((key) => calendarRecords?.[key]).filter(Boolean);
-        let type = 'study';
-        let label = 'Study';
-        let reason = `${studyKeys.length} available study day${studyKeys.length === 1 ? '' : 's'}`;
-        let displayLabel = slot.label;
-        // Revision wins inside the Syllabus even when one of its five calendar days is
-        // Sunday or a saved holiday. The five-day box is never stretched to 6/7/8 days.
-        if (revisionByTerm) {
-          type = 'revision';
-          label = `${term?.label || 'Term'} Revision`;
-          reason = `${prettyDate(fixedTermRange.revisionStartDate)} – ${prettyDate(fixedTermRange.revisionEndDate)} · Fixed 5 calendar days (Sunday / holiday included)`;
-          displayLabel = syllabusCompactDateRangeLabel(fixedTermRange.revisionStartDate, fixedTermRange.revisionEndDate, slot.label);
-        } else if (examByTerm) {
-          type = 'exam';
-          label = `${term?.label || 'Term'} Examination`;
-          reason = `${prettyDate(fixedTermRange.examStartDate)} – ${prettyDate(fixedTermRange.examEndDate)}`;
-          displayLabel = syllabusCompactDateRangeLabel(fixedTermRange.examStartDate, fixedTermRange.examEndDate, slot.label);
-        } else if (vacation) {
-          type = 'holiday';
-          label = String(vacation.label || 'School Vacation');
-          reason = `${prettyDate(vacation.startDate)} – ${prettyDate(vacation.endDate)}`;
-        } else if (examByCalendar) {
-          type = 'exam';
-          label = `${term?.label || 'Term'} Examination`;
-          reason = 'Examination dates from Academic Calendar';
-        } else if (nonSundayKeys.length && studyKeys.length === 0) {
-          const firstRecord = blockedRecords[0] || null;
-          type = 'holiday';
-          label = String(firstRecord?.title || firstRecord?.label || 'Calendar Holiday / No Study');
-          reason = String(firstRecord?.detail || 'No study day is available in this date box.');
+        const range=syllabusFixedFiveDayTermRange(term);
+        const within=(key,start,end)=>Boolean(start&&end&&key>=start&&key<=end);
+        const reservedDates=[],studyKeys=[];
+        for(const key of keys){
+          const record=calendarRecords[key], recordType=record?.type;
+          let type='',title='';
+          if(within(key,range.examStartDate,range.examEndDate)||recordType==='examination'){type='exam';title=record?.title||'Examination';}
+          else if(within(key,range.revisionStartDate,range.revisionEndDate)){type='revision';title='Revision';}
+          else if(recordType==='resultDay'||recordType==='fridayTest'){type='holiday';title=record.title;}
+          else if(academicDateBlocked(key,calendarRecords,academicVacations)){type='holiday';title=record?.title||academicVacations.find(v=>within(key,v.startDate,v.endDate))?.label||'Holiday';}
+          else if(parseIso(key)?.getDay()===0){type='holiday';title='Sunday';}
+          if(type)reservedDates.push({date:key,type,title});else studyKeys.push(key);
         }
+        const reserved=reservedDates.find(d=>d.type==='exam')||reservedDates.find(d=>d.type==='revision')||reservedDates[0];
+        const type=studyKeys.length?'study':reserved?.type||'holiday';
+        const label=type==='study'?'Study':type==='exam'?`${term?.label||'Term'} Examination`:type==='revision'?`${term?.label||'Term'} Revision`:reserved?.title||'No Study';
+        const groups={};
+        for(const r of reservedDates)if(r.title!=='Sunday')(groups[r.title]||=[]).push(r.date.slice(8));
+        const detail=Object.entries(groups).map(([title,ds])=>`${title}: ${ds.join(', ')}`).join(' · ');
+        const reason=`${studyKeys.length} study day(s)${detail?' · '+detail:''}`;
+        const displayLabel=slot.label;
         rows.push({
           key: `${page.key}:${slotIndex}`,
           pageKey: page.key,
@@ -368,26 +323,12 @@ function SyllabusManager({ session }) {
           label,
           reason,
           studyDayCount: studyKeys.length,
+          studyDates:studyKeys,reservedDates,
           startDate: slot.startDate,
           endDate: slot.endDate,
           displayLabel
         });
       });
-    });
-    terms.forEach((term) => {
-      const fixedTermRange = syllabusFixedFiveDayTermRange(term);
-      if (fixedTermRange.revisionStartDate && fixedTermRange.revisionEndDate) return;
-      const termRows = rows.filter((row) => row.termId === term.id && row.type !== 'outside').sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)));
-      const firstExamIndex = termRows.findIndex((row) => row.type === 'exam');
-      if (firstExamIndex < 0) return;
-      for (let index = firstExamIndex - 1; index >= 0; index -= 1) {
-        if (termRows[index].type === 'study') {
-          termRows[index].type = 'revision';
-          termRows[index].label = `${term.label} Revision`;
-          termRows[index].reason = `Automatic fallback revision box before examination starting ${prettyDate(term.examStartDate)}. Save explicit Revision Start/End dates in Terms & Exams to control this range.`;
-          break;
-        }
-      }
     });
     return rows;
   }, [monthPages, terms, calendarRecords, academicVacations]);
@@ -405,6 +346,8 @@ function SyllabusManager({ session }) {
           if (item.type === 'outside') return stats;
           stats.total += 1;
           stats[item.type] = Number(stats[item.type] || 0) + 1;
+          stats.studyDays=(stats.studyDays||0)+item.studyDayCount;
+          for(const d of item.reservedDates||[])stats[d.type+'Days']=(stats[d.type+'Days']||0)+1;
           return stats;
         },
         { total: 0, study: 0, revision: 0, exam: 0, holiday: 0 }
@@ -419,6 +362,8 @@ function SyllabusManager({ session }) {
             if (item.termId !== term.id || item.type === 'outside') return result;
             result.total += 1;
             result[item.type] = Number(result[item.type] || 0) + 1;
+            result.studyDays=(result.studyDays||0)+item.studyDayCount;
+            for(const d of item.reservedDates||[])result[d.type+'Days']=(result[d.type+'Days']||0)+1;
             return result;
           },
           { total: 0, study: 0, revision: 0, exam: 0, holiday: 0 }
@@ -539,14 +484,14 @@ function SyllabusManager({ session }) {
   };
   const autoTermIdForChapter = (chapterIndex, chapterTotal) => {
     if (!terms.length) return 'term1';
-    const capacities = termBoxStats.map((stats) => Math.max(0, Number(stats.study || 0)));
+    const capacities = terms.map(term=>calendarBoxPlan.filter(box=>box.termId===term.id).reduce((sum,box)=>sum+box.studyDayCount,0));
     const totalCapacity = capacities.reduce((sum, value) => sum + value, 0);
     if (!totalCapacity) return terms[Math.min(terms.length - 1, Math.floor((chapterIndex * terms.length) / Math.max(1, chapterTotal)))]?.id || terms[0].id;
     const target = ((chapterIndex + 0.5) / Math.max(1, chapterTotal)) * totalCapacity;
     let cumulative = 0;
     for (let index = 0; index < terms.length; index += 1) {
       cumulative += capacities[index];
-      if (target <= cumulative || index === terms.length - 1) return terms[index].id;
+      if (capacities[index]>0 && (target <= cumulative || index === terms.length - 1)) return terms[index].id;
     }
     return terms[terms.length - 1].id;
   };
@@ -781,6 +726,7 @@ function SyllabusManager({ session }) {
     if (!plan.chapters.length) return setMessage('Error: Set Total Chapters and complete Chapter Details first.');
     const allStudyBoxes = calendarBoxPlan.filter((item) => item.type === 'study').sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)));
     if (!allStudyBoxes.length) return setMessage('Error: No Study boxes are available after applying Examination, Revision and Holiday dates.');
+    if(plan.chapters.some(c=>!allStudyBoxes.some(b=>b.termId===c.termId)))return setMessage("Error: A chapter is assigned to a Term with no study days. Change its Term or correct the Calendar.");
     const entriesByBoxKey = new Map();
     const termSummary = [];
     terms.forEach((term) => {
@@ -1061,7 +1007,7 @@ function SyllabusManager({ session }) {
       );
       const payload = {
         recordType: 'syllabusPlanner',
-        planVersion: 9,
+        planVersion: 10,
         designType: 'monthlyClassA4TermLockedChapterPages',
         className: selectedClass,
         sharedClassKey: roleDashboardClassKey(selectedClass),
@@ -1088,10 +1034,7 @@ function SyllabusManager({ session }) {
           color: term.color,
           startDate: term.startDate,
           endDate: term.endDate,
-          revisionStartDate: term.revisionStartDate,
-          revisionEndDate: term.revisionEndDate,
-          examStartDate: term.examStartDate,
-          examEndDate: term.examEndDate,
+          ...syllabusFixedFiveDayTermRange(term),
           resultDate: term.resultDate
         })),
         academicVacations,
@@ -1325,7 +1268,7 @@ function SyllabusManager({ session }) {
     }
     const examRows = terms.map((term) => {
       const fixedTermRange = syllabusFixedFiveDayTermRange(term);
-      return `<tr><th class="subject">${syllabusPrintEscape(term.label)}</th><td>${syllabusPrintEscape(fixedTermRange.revisionStartDate ? prettyDate(fixedTermRange.revisionStartDate) : 'Not set')} – ${syllabusPrintEscape(fixedTermRange.revisionEndDate ? prettyDate(fixedTermRange.revisionEndDate) : 'Not set')}</td><td>${syllabusPrintEscape(fixedTermRange.examStartDate ? prettyDate(fixedTermRange.examStartDate) : 'Not set')} – ${syllabusPrintEscape(fixedTermRange.examEndDate ? prettyDate(fixedTermRange.examEndDate) : 'Not set')}</td><td>${syllabusPrintEscape(term.resultDate ? prettyDate(term.resultDate) : 'Not set')}</td><td>Revision is fixed to 5 calendar days; Sunday / holiday counts inside the 5 days</td></tr>`;
+      return `<tr><th class="subject">${syllabusPrintEscape(term.label)}</th><td>${syllabusPrintEscape(fixedTermRange.revisionStartDate ? prettyDate(fixedTermRange.revisionStartDate) : 'Not set')} – ${syllabusPrintEscape(fixedTermRange.revisionEndDate ? prettyDate(fixedTermRange.revisionEndDate) : 'Not set')}</td><td>${syllabusPrintEscape(fixedTermRange.examStartDate ? prettyDate(fixedTermRange.examStartDate) : 'Not set')} – ${syllabusPrintEscape(fixedTermRange.examEndDate ? prettyDate(fixedTermRange.examEndDate) : 'Not set')}</td><td>${syllabusPrintEscape(term.resultDate ? prettyDate(term.resultDate) : 'Not set')}</td><td>Calendar revision dates; 5-day fallback only when not configured</td></tr>`;
     }).join('');
     const fridayRows = fridayTestRows.map((row, index) => `<tr><td>${index + 1}</td><td>${syllabusPrintEscape(prettyDate(row.date))}</td><td>${syllabusPrintEscape(row.title || 'Friday Test')}</td><td>${syllabusPrintEscape(row.detail || 'Weekly Test')}</td></tr>`).join('') || '<tr><td colspan="4">No Friday Test dates saved</td></tr>';
     return `<article class="sheet exam-dashboard-page" id="syllabus-exam-friday">${termSheetHeaderHtml({ term: { label: 'EXAM', color: '#e14b62' } }, 'EXAMINATION, RESULT & FRIDAY TEST PLAN')}<section class="dashboard-page-body"><h3>Term Examination / Result / Date Sheet</h3><table><thead><tr><th>TERM</th><th>REVISION DATES</th><th>EXAMINATION DATES</th><th>RESULT DATE</th><th>CALENDAR LINK</th></tr></thead><tbody>${examRows}</tbody></table><h3>Friday Test Details & Dates</h3><table><thead><tr><th>#</th><th>DATE</th><th>TEST</th><th>DETAIL</th></tr></thead><tbody>${fridayRows}</tbody></table><div style="margin-top:8mm;padding:6mm;border-radius:5mm;background:#fff1f2;border:1px solid #fda4af"><b>Important:</b> Examination, Result, Date Sheet and Friday Test dates are linked automatically with the selected Academic Session and Calendar.</div></section>${footer}</article>`;
@@ -1364,7 +1307,7 @@ function SyllabusManager({ session }) {
     const headers = page.slots
       .map((slot, slotIndex) => {
         const status = boxStatusAt(page, slotIndex);
-        return `<th class="box-${syllabusPrintEscape(status.type)}">${syllabusPrintEscape(status.displayLabel || slot.label)}${status.type !== 'study' && status.type !== 'outside' ? `<small>${syllabusPrintEscape(status.type.toUpperCase())}</small>` : ''}</th>`;
+        return `<th class="box-${syllabusPrintEscape(status.type)}">${syllabusPrintEscape(status.displayLabel || slot.label)}${status.type !== 'outside' ? `<small>${syllabusPrintEscape(status.reason||status.type.toUpperCase())}</small>` : ''}</th>`;
       })
       .join('');
     const rows = subjects
@@ -1541,7 +1484,7 @@ function SyllabusManager({ session }) {
       const filled = !reserved && entryHasContent(entry);
       const selected = !reserved && editorTarget?.pageKey === activePage.key && editorTarget?.subject === subject && editorTarget?.slotIndex === index;
       const questionTotal = entry.questions.filter((value) => String(value || '').trim()).length;
-      const buttonContent = reserved ? h(_Fragment, null, h('strong', null, status.label), h('small', null, status.reason), h('span', null, status.type.toUpperCase())) : h(_Fragment, null, h('strong', null, entry.chapterName || 'Add Chapter'), h('small', null, entry.pageFrom || entry.pageTo ? `Pages ${entry.pageFrom || '—'}–${entry.pageTo || '—'}` : 'Pages not set'), h('span', null, `${questionTotal} question${questionTotal === 1 ? '' : 's'}`));
+      const buttonContent = reserved ? h(_Fragment, null, h('strong', null, status.label), h('small', null, status.reason), h('span', null, status.type.toUpperCase())) : h(_Fragment, null, h('strong', null, entry.chapterName || 'Add Chapter'), h('small', null, entry.pageFrom || entry.pageTo ? `Pages ${entry.pageFrom || '—'}–${entry.pageTo || '—'}` : 'Pages not set'), h('span', null, `${questionTotal} question${questionTotal === 1 ? '' : 's'}`),h('small',null,status.reason));
       return h(
         'td',
         { key: `${subject}-${slot.id}`, className: `box-${status.type}` },
@@ -1567,7 +1510,7 @@ function SyllabusManager({ session }) {
         h(
           'header',
           null,
-          h('div', null, h('span', null, 'CHAPTER ENTRY BOX · SELECTED STUDY PERIOD'), h('h3', null, `${editorTarget.subject} — ${selectedSlot?.label || ''}`), h('small', null, `Choose a Chapter, confirm Lesson / Exercise pages and place it in this Study box · ${prettyDate(selectedSlot?.startDate)} – ${prettyDate(selectedSlot?.endDate)}`)),
+          h('div', null, h('span', null, 'CHAPTER ENTRY BOX · SELECTED STUDY PERIOD'), h('h3', null, `${editorTarget.subject} — ${selectedSlot?.label || ''}`), h('small', null, `Choose a Chapter, confirm Lesson / Exercise pages and place it on available Study days · ${boxStatusAt(selectedEditorPage,editorTarget.slotIndex).reason||""}`)),
           h(
             'button',
             {
@@ -1733,7 +1676,7 @@ function SyllabusManager({ session }) {
     : h('section', { className: 'syllabus-v5-cell-editor syllabus-v9-empty-editor' }, h('header', null, h('div', null, h('span', null, 'CHAPTER ENTRY BOX'), h('h3', null, selectedBook || 'Select a Class-linked Book'), h('small', null, 'Click a green Study box. Then choose one of the Chapter Details created in Step 4.'))), h('div', { className: 'syllabus-v9-empty-editor-body' }, h(BookOpen, { size: 26 }), h('strong', null, 'No Study box selected'), h('span', null, 'Exam, Revision and Holiday boxes are protected automatically by the Academic Calendar.')));
   const editorTableHeaders = activePage.slots.map((slot, index) => {
     const status = boxStatusAt(activePage, index);
-    return h('th', { key: slot.id, className: `box-${status.type}` }, h('span', null, status.displayLabel || slot.label), status.type !== 'study' && status.type !== 'outside' ? h('small', null, status.type.toUpperCase()) : null);
+    return h('th', { key: slot.id, className: `box-${status.type}` }, h('span', null, status.displayLabel || slot.label), status.type !== 'outside' ? h('small', null, status.reason) : null);
   });
   const bookTabButtons = subjects.map((subject) =>
     h(
@@ -1812,10 +1755,10 @@ function SyllabusManager({ session }) {
       { className: 'syllabus-v7-box-stats syllabus-v11-stat-boxes' },
       [
         ['Chapters', chapterCount, 'total'],
-        ['Study', stats.study, 'study'],
-        ['Revision', stats.revision, 'revision'],
-        ['Exam', stats.exam, 'exam'],
-        ['Holiday', stats.holiday, 'holiday']
+        ['Study days', stats.studyDays||0, 'study'],
+        ['Revision days', stats.revisionDays||0, 'revision'],
+        ['Exam days', stats.examDays||0, 'exam'],
+        ['Non-study days', stats.holidayDays||0, 'holiday']
       ].map(([label, value, tone]) => h('div', { key: label, className: `tone-${tone}` }, h('span', null, label), h('strong', null, value)))
     );
   const termCalculationLines = termBoxStats.map((stats, index) =>
@@ -2004,7 +1947,7 @@ function SyllabusManager({ session }) {
           },
           h('table', { className: 'syllabus-v4-editor-table syllabus-v5-editor-table' }, h('thead', null, h('tr', null, h('th', null, 'BOOK / SUBJECT'), ...editorTableHeaders)), h('tbody', null, ...editorGridRows))
         ),
-        h('div', { className: 'syllabus-v6-table-note' }, h(CheckCircle2, { size: 16 }), h('span', null, 'Calendar-linked boxes are automatic: Revision is fixed to exactly 5 consecutive calendar days (Sunday / holiday included). The remaining Examination range follows it. Chapters can be entered only in Study boxes.'))
+        h('div', { className: 'syllabus-v6-table-note' }, h(CheckCircle2, { size: 16 }), h('span', null, 'Calendar-linked boxes use exact Term, Exam, Revision, Holiday, Test and Result dates. Mixed boxes list the reserved dates; chapters use only their available Study days. Five-day revision is a fallback when no dates have been saved.'))
       )
     ),
     h(
