@@ -23,7 +23,7 @@ s=patch(s,"if(!match)next.status=A.sessions.some(x=>x.status==='Active')?'Upcomi
 s=patch(s,"x.id===s.id?{...x,status:'Active'}:x.status==='Active'?{...x,status:'Closed'}","x.id===s.id?{...x,status:'Active',teacherMembershipInitialized:x.teacherMembershipInitialized||prior.some(q=>q.end<x.start)}:x.status==='Active'?{...x,status:'Closed'}")
 p.write_text(s)
 p=root/'bootstrap.js';s=p.read_text()
-s=patch(s,'window.__advanceBoot={mode,initial,adminProfile,persist,flush,', (source/'advance-teacher-pay-cloud.js').read_text()+'\nwindow.__advanceBoot={mode,initial,adminProfile,persist,flush,teacherPayRead,teacherPayWrite,')
+s=patch(s,'window.__advanceBoot={mode,initial,adminProfile,persist,flush,', (source/'advance-teacher-pay-cloud.js').read_text()+'\nwindow.__advanceBoot={mode,initial,adminProfile,persist,flush,teacherPayRead,teacherPayWrite,teacherAgreementPrivateRead,teacherAgreementPrivateWrite,')
 p.write_text(s)
 p=root/'compact.css';s=p.read_text();p.write_text(s+'''
 .teacher-pay-panel .teacher-pay-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0}

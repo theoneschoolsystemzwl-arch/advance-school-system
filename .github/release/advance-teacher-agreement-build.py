@@ -14,10 +14,10 @@ function categoryFields(){emailInput.required=role!=='Employee';designation.plac
  else if(teacherControls){teacherControls.p.remove();teacherControls=null;teacherSession=null}}
 choices.addEventListener('change',()=>{try{categoryFields()}catch(e){toast(e.message)}});categoryFields();""")
 # place new teacher selection field ahead of photo even after category switching; preserve original login role and profile data.
-s=patch(s,"const image=await imageFile(fd.get('photo'));const id=r?.id||serial(role);","const teacherValues=role==='Teacher'?teacherControls?.values(fd):null;if(role==='Teacher'&&!teacherValues)throw Error('Complete Teacher Agreement.');const image=await imageFile(fd.get('photo'));const id=r?.id||serial(role);")
+s=patch(s,"const image=await imageFile(fd.get('photo'));const id=r?.id||serial(role);","const teacherValues=role==='Teacher'?teacherControls?.values(fd):null;const privateAgreement=role==='Teacher'?await teacherControls?.privatePrepare():null;if(role==='Teacher'&&!teacherValues)throw Error('Complete Teacher Agreement.');const image=await imageFile(fd.get('photo'));const id=r?.id||serial(role);")
 s=patch(s,"d.records[id]=entry;r=entry;d.next[role]=", """let teacherChange=null;const oldRecord=d.records[id];if(role==='Teacher'){teacherChange=window.AdvanceTeacherAgreement.save({...entry,...teacherValues},oldRecord,teacherSession.id);entry.salary=oldRecord?.salary||'';entry.joiningDate=oldRecord?.joiningDate||entry.joiningDate;}
  d.records[id]=entry;r=entry;d.next[role]=""")
-s=patch(s,"await persist();preview.textContent=id;selectedFolder=entry.role;","try{await persist()}catch(e){teacherChange?.rollback();if(oldRecord)d.records[id]=oldRecord;else delete d.records[id];throw e}preview.textContent=id;selectedFolder=entry.role;")
+s=patch(s,"await persist();preview.textContent=id;selectedFolder=entry.role;","try{await persist()}catch(e){teacherChange?.rollback();if(oldRecord)d.records[id]=oldRecord;else delete d.records[id];throw e}if(privateAgreement){try{await BOOT.teacherAgreementPrivateWrite(teacherSession.id,id,privateAgreement.expected,privateAgreement.record)}catch(e){throw Error('Agreement saved, but private documents could not save. Reopen and retry: '+e.message)}}preview.textContent=id;selectedFolder=entry.role;")
 s=patch(s,"for(const [name,label] of fields)line(box,label,r[name]);line(box,'Account ID',r.id);","""const agreementProfile=r.role==='Teacher'?window.AdvanceTeacherAgreement.read(id):null;
  for(const [name,label] of fields)line(box,label,agreementProfile?.[name]??r[name]);
  if(agreementProfile){line(box,'Agreement session',agreementProfile.sessionName);for(const [k,l] of teacherExtraFields)line(box,l,agreementProfile[k]);line(box,'Monthly agreement pay',agreementProfile.agreementPay??agreementProfile.salary);line(box,'Pay system',agreementProfile.teacherPaySystem==='time'?'Gold — Hour & Bonus Pay':'Silver — Attendance Day Pay');line(box,'Gold rule',agreementProfile.bonusPayRule);line(box,'Effective month',agreementProfile.payRuleEffectiveMonth);}
@@ -68,7 +68,7 @@ p.write_text(s)
 p=root/'compact.css';p.write_text(p.read_text()+'''
 .teacher-agreement-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:1px solid var(--appearance-edge,#9bc9af);border-radius:12px;padding:10px;min-width:0}
 .teacher-agreement-fields h3,.teacher-agreement-fields legend{grid-column:1/-1}.teacher-agreement-fields label{min-width:0;overflow-wrap:anywhere}.teacher-agreement-fields input,.teacher-agreement-fields select{width:100%;min-width:0}
-.teacher-agreement-fields label[hidden]{display:none!important}
+.teacher-agreement-fields label[hidden]{display:none!important}.teacher-agreement-private{grid-column:1/-1;display:grid;gap:6px}
 ''')
 for name in ('academic.js','employee.js'):subprocess.run(['node','--check',str(root/name)],check=True)
 subprocess.run(['node',str(source/'test-teacher-agreement.cjs'),str(root)],check=True)

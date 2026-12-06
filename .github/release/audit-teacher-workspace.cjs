@@ -31,6 +31,16 @@ const p=Object.fromEntries(keys.map(k=>[k,'write']));
  await assertSucceeds(setDoc(acc(owner,'A9'),{id:'A9',role:'Admin',uid:'payadmin',alias:'payadmin@test.invalid',status:'active',profile:{id:'A9',role:'Admin',permissions:adminPerms}}));
  await assertSucceeds(setDoc(doc(admin,'advanceAdminBindings','payadmin'),{id:'A9'}));
  await assertSucceeds(getDoc(payroll(admin)));
+ if(fs.readFileSync('firestore-owner.rules','utf8').includes('match /advanceTeacherAgreementPrivate/')){
+ const agree=(d,session='s2026')=>doc(d,'advanceTeacherAgreementPrivate',session,'teachers','T1');
+ const detail={sessionId:'s2026',teacherId:'T1',bankName:'Test Bank',accountNumber:'12345',documents:{qualification:{name:'test.pdf',mime:'application/pdf',base64:'JVBERg=='}},revision:1};
+ await assertSucceeds(setDoc(agree(owner),detail));await assertSucceeds(getDoc(agree(admin)));
+ await assertFails(getDoc(agree(t)));await assertFails(getDoc(agree(other)));
+ await assertFails(setDoc(agree(t),{...detail,revision:2}));await assertFails(setDoc(agree(owner,'s2027'),detail));
+ await assertFails(updateDoc(agree(owner),{revision:2,documents:{bad:{name:'bad',mime:'text/html',base64:'A'}}}));
+ await assertSucceeds(updateDoc(agree(admin),{revision:2,bankName:'Updated'}));
+ }
+
 
  await assertFails(getDoc(payroll(t)));await assertFails(getDoc(payroll(other)));
  await assertFails(setDoc(payroll(t),{...row,revision:2}));

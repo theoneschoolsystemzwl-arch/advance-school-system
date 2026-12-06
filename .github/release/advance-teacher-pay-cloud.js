@@ -21,3 +21,16 @@ async function teacherPayWrite(sessionId,id,expected,record){
   tx.set(ref,{...record,revision:expected+1});
  });
 }
+// Sensitive agreement payment details and supporting files are not part of the shared workspace.
+function teacherAgreementPrivateRef(sessionId,teacherId){
+ const {f}=teacherPayCloudRef(sessionId);if(!/^T[1-9][0-9]{0,8}$/.test(teacherId))throw Error('Invalid teacher ID.');
+ return {f,ref:f.db.doc(database(f),'advanceTeacherAgreementPrivate',sessionId,'teachers',teacherId)}
+}
+async function teacherAgreementPrivateRead(sessionId,id){
+ const {f,ref}=teacherAgreementPrivateRef(sessionId,id),snap=await f.db.getDocFromServer(ref);return snap.exists()?snap.data():{}
+}
+async function teacherAgreementPrivateWrite(sessionId,id,expected,record){
+ const {f,ref}=teacherAgreementPrivateRef(sessionId,id);
+ await f.db.runTransaction(database(f),async tx=>{const snap=await tx.get(ref),old=snap.exists()?snap.data():{};if((old.revision||0)!==expected)throw Error('Agreement documents changed on another device. Reopen the form.');
+ tx.set(ref,{sessionId,teacherId:id,bankName:record.bankName,accountNumber:record.accountNumber,documents:record.documents,revision:expected+1})})
+}

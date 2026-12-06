@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Restore TOSS Teacher Agreement and linked attendance/pay rules (Master)",
-  "notesUr": "ٹیچر ایگریمنٹ، سلور و گولڈ تنخواہ رول، مؤثر مہینے کی ہسٹری، حاضری سے لائیو تنخواہ حساب، سیشن کے الگ ریکارڈ۔",
+  "title": "Restore private TOSS teacher agreement documents (Master)",
+  "notesUr": "ٹیچر ایگریمنٹ کے بینک اور سرٹیفکیٹ/CNIC دستاویزات الگ محفوظ؛ اونر اور مجاز ایڈمن تک محدود۔ مکمل ٹیچر پے اور حاضری نظام برقرار۔",
   "requiredFeatures": [],
   "masterOnly": true
 }

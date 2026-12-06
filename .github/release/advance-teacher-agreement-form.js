@@ -16,6 +16,31 @@ function teacherAgreementControls(f,r,session){
  const effective=input(p,'Effective month','payRuleEffectiveMonth','month',true,r?.payRuleEffectiveMonth||((r?.joiningDate||f.querySelector('[name=joiningDate]').value||session.start)>session.start?(r?.joiningDate||f.querySelector('[name=joiningDate]').value):session.start).slice(0,7));effective.min=session.start.slice(0,7);effective.max=session.end.slice(0,7);
  const unlock=input(p,'Unlock pay rule for a new effective month','payRuleUnlock','checkbox');unlock.checked=false;unlock.closest('label').hidden=!r?.payRuleFrozen;
  function refresh(){const locked=!!r?.payRuleFrozen&&!unlock.checked;salary.readOnly=effective.readOnly=locked;rule.disabled=overtime.disabled=locked;bonus.disabled=locked||rule.value!=='time';if(rule.value!=='time')bonus.value='basic'}
- rule.addEventListener('change',refresh);unlock.addEventListener('change',refresh);refresh();f.append(p);
- return {p,values(fd){const result=Object.fromEntries(teacherExtraFields.map(([k])=>[k,String(fd.get(k)||'')]));Object.assign(result,{agreementPay:salary.value,teacherPaySystem:rule.value,bonusPayRule:rule.value==='time'?bonus.value:'basic',overtimeRateMode:overtime.value,payRuleEffectiveMonth:effective.value,payRuleUnlock:unlock.checked});if(!/^\d+$/.test(result.agreementPay)||Number(result.agreementPay)>100000000)throw Error('Enter a valid monthly salary in whole PKR.');return result}}
+ rule.addEventListener('change',refresh);unlock.addEventListener('change',refresh);refresh();f.append(p);const privatePrepare=teacherAgreementPrivateControls(p,session,r?.sessionId?r.id:null);
+ return {p,privatePrepare,values(fd){const result=Object.fromEntries(teacherExtraFields.map(([k])=>[k,String(fd.get(k)||'')]));Object.assign(result,{agreementPay:salary.value,teacherPaySystem:rule.value,bonusPayRule:rule.value==='time'?bonus.value:'basic',overtimeRateMode:overtime.value,payRuleEffectiveMonth:effective.value,payRuleUnlock:unlock.checked});if(!/^\d+$/.test(result.agreementPay)||Number(result.agreementPay)>100000000)throw Error('Enter a valid monthly salary in whole PKR.');return result}}
+}
+async function teacherAgreementFile(file){
+ if(!file||!file.size)return null;
+ if(file.size>120*1024||!['application/pdf','image/jpeg','image/png'].includes(file.type))throw Error('Use PDF, JPEG or PNG files up to 120 KB.');
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ const pdf=bytes[0]===37&&bytes[1]===80&&bytes[2]===68&&bytes[3]===70, jpg=bytes[0]===255&&bytes[1]===216, png=bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71;
+ if(file.type==='application/pdf'?!pdf:file.type==='image/jpeg'?!jpg:!png)throw Error('Invalid attachment file content.');
+ let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.slice(i,i+8192));
+ return {name:file.name.slice(0,250),mime:file.type,base64:btoa(raw)}
+}
+function teacherAgreementPrivateControls(p,session,id){
+ const section=E('section');section.className='panel teacher-agreement-private';section.append(E('h3','Private Payment Details & Documents'),E('p','Owner/Admin only · stored separately by academic session.'));
+ const bank=input(section,'Bank name','privateBank','text'),account=input(section,'Account number','privateAccount','text');
+ const inputs={},notes={};for(const [key,label] of [['qualification','Degree / Certificates'],['idCard','CNIC / National ID'],['medical','Supporting documents']]){
+  const i=input(section,label+' · PDF/JPG/PNG, up to 120 KB','private_'+key,'file');i.accept='application/pdf,image/jpeg,image/png';inputs[key]=i;const note=E('p','No file');notes[key]=note;section.append(note)
+ }
+ p.append(section);if(id){bank.disabled=account.disabled=true;for(const i of Object.values(inputs))i.disabled=true}let prior={},err=null,loading=!!id;const pending=id?BOOT.teacherAgreementPrivateRead(session.id,id).then(v=>{prior=v;bank.value=v.bankName||'';account.value=v.accountNumber||'';for(const [key,file] of Object.entries(v.documents||{}))if(notes[key]){
+  const note=notes[key];note.replaceChildren(E('span',file.name+' · '),B('Download',()=>{const bytes=Uint8Array.from(atob(file.base64),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:file.mime})),a=E('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}))
+ }}).catch(e=>{err=e;section.append(E('p','Private agreement could not be loaded: '+e.message))}).finally(()=>{loading=false;if(!err){bank.disabled=account.disabled=false;for(const i of Object.values(inputs))i.disabled=false}}):Promise.resolve();
+ return async function prepare(){
+  await pending;if(loading||err)throw Error('Private agreement could not load. Reopen before saving.');
+  const documents={...prior.documents};let changed=bank.value!==String(prior.bankName||'')||account.value!==String(prior.accountNumber||'');
+  for(const [key,input] of Object.entries(inputs)){const file=await teacherAgreementFile(input.files[0]);if(file){documents[key]=file;changed=true}}
+  if(!changed)return null;return {expected:prior.revision||0,record:{bankName:bank.value.trim(),accountNumber:account.value.trim(),documents}}
+ }
 }
