@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Restore private TOSS teacher agreement documents (Master)",
-  "notesUr": "ٹیچر ایگریمنٹ کے بینک اور سرٹیفکیٹ/CNIC دستاویزات الگ محفوظ؛ اونر اور مجاز ایڈمن تک محدود۔ مکمل ٹیچر پے اور حاضری نظام برقرار۔",
+  "title": "Automatic image and PDF upload normalization (Master)",
+  "notesUr": "ٹیچر، طالب علم، والدین، ایڈمن، لوگو، پبلک تصاویر، CV اور امتحانی تصاویر کے لیے خودکار سائز اور فارمیٹ تبدیلی؛ PDF صفحات محفوظ اور نجی دستاویزات کے رول برقرار۔",
   "requiredFeatures": [],
   "masterOnly": true
 }

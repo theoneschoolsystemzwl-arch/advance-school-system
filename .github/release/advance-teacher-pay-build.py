@@ -38,3 +38,4 @@ import subprocess
 subprocess.run([sys.executable,str(source/'advance-master-search-build.py'),str(root)],check=True)
 
 subprocess.run([sys.executable,str(source/'advance-teacher-agreement-build.py'),str(root)],check=True)
+subprocess.run([sys.executable,str(source/'advance-upload-build.py'),str(root)],check=True)
