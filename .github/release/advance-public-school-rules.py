@@ -174,3 +174,57 @@ def directory_baseline(source):
     return source.replace(PAGE_BLOCK,'',1)
 if __name__=='__main__':
     p=Path(sys.argv[1]);p.write_text(add(p.read_text()))
+
+# Full Owner Authority uses an owner-only, UID-bound school grant. Migration is reversible.
+FULL_OWNER_CHANGES=[
+("    function canEditRoles(id) {", """    // Full Owner Authority is granted by the real Owner to one active Admin UID.
+    function fullOwnerAuthority() {
+      let actor = get(adminBinding()).data.id;
+      return staffManager() && exists(authorityDoc(actor)) &&
+        get(authorityDoc(actor)).data.grantedToUid == request.auth.uid &&
+        get(authorityDoc(actor)).data.get('fullOwnerAuthority',false) == true;
+    }
+    function canEditRoles(id) {"""),
+("return staffManager() && actor != id && id.matches('[AT][1-9][0-9]{0,8}') &&\n        exists(authorityDoc(actor)) && get(authorityDoc(actor)).data.canEditRoles == true &&\n        get(authorityDoc(actor)).data.grantedToUid == request.auth.uid;",
+"""return staffManager() && actor != id && schoolId(id) &&
+        (fullOwnerAuthority() || (id.matches('[AT][1-9][0-9]{0,8}') &&
+        exists(authorityDoc(actor)) && get(authorityDoc(actor)).data.canEditRoles == true &&
+        get(authorityDoc(actor)).data.grantedToUid == request.auth.uid));"""),
+("request.resource.data.keys().hasOnly(['canEditRoles','grantedToUid','updatedAt']) &&\n        request.resource.data.canEditRoles is bool && request.resource.data.grantedToUid is string &&\n        (!request.resource.data.canEditRoles || (get(roleDoc(id)).data.status == 'active' &&",
+"""request.resource.data.keys().hasOnly(['canEditRoles','fullOwnerAuthority','grantedToUid','updatedAt']) &&
+        request.resource.data.canEditRoles is bool && request.resource.data.get('fullOwnerAuthority',false) is bool && request.resource.data.grantedToUid is string &&
+        (!(request.resource.data.canEditRoles || request.resource.data.get('fullOwnerAuthority',false)) || (get(roleDoc(id)).data.status == 'active' && get(roleDoc(id)).data.role == 'Admin' &&"""),
+("return a.role in ['Admin','Teacher'] && roleMatches(id,a.role) && a.status != 'deleted' &&","return (a.role in ['Admin','Teacher'] || fullOwnerAuthority()) && roleMatches(id,a.role) && a.status != 'deleted' &&"),
+("allow create, update: if owner() &&\n        request.resource.data.keys().hasOnly(['name','owner','phone','address','logo','photo','uiTheme','uiDesign'])", "allow create, update: if (owner() || fullOwnerAuthority()) &&\n        request.resource.data.keys().hasOnly(['name','owner','phone','address','logo','photo','uiTheme','uiDesign'])"),
+("allow create, update: if owner() && validPage(request.resource.data);","allow create, update: if (owner() || fullOwnerAuthority()) && validPage(request.resource.data);"),
+("allow create, update: if validSlideSlot() && owner() && validSlides(request.resource.data);","allow create, update: if validSlideSlot() && (owner() || fullOwnerAuthority()) && validSlides(request.resource.data);"),
+]
+FULL_OWNER_MARK='    // Full Owner Authority is granted by the real Owner to one active Admin UID.'
+def _replace_full_owner_pairs(source,pairs,reverse=False):
+    for old,new in (reversed(pairs) if reverse else pairs):
+        if reverse: old,new=new,old
+        assert source.count(old)==1,(old[:90],source.count(old))
+        source=source.replace(old,new,1)
+    return source
+def add_full_owner_authority(source):
+    return _replace_full_owner_pairs(source,FULL_OWNER_CHANGES)
+def prior_full_owner_authority(source):
+    return _replace_full_owner_pairs(source,FULL_OWNER_CHANGES,True)
+
+_original_public_add=add
+_original_public_baseline=baseline
+_original_public_reviewed_prior=reviewed_prior_rules
+def baseline(source):
+    # Pinned customer builders temporarily remove the public presentation rules.
+    if FULL_OWNER_MARK in source:
+        source=_replace_full_owner_pairs(source,FULL_OWNER_CHANGES[-3:],True)
+    return _original_public_baseline(source)
+def add(source):
+    out=_original_public_add(source)
+    if FULL_OWNER_MARK in source:
+        out=_replace_full_owner_pairs(out,FULL_OWNER_CHANGES[-3:])
+    return out
+def reviewed_prior_rules(source):
+    if FULL_OWNER_MARK not in source:return _original_public_reviewed_prior(source)
+    old=prior_full_owner_authority(source)
+    return _original_public_reviewed_prior(old)|{source.strip(),old.strip()}
