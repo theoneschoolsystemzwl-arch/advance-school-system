@@ -23,7 +23,7 @@ const p=Object.fromEntries(keys.map(k=>[k,'write']));
  await assertSucceeds(setDoc(bind(t,'teacher'),{id:'T1'}));
  await assertSucceeds(getDoc(ws(t)));
  if(fs.readFileSync('firestore-owner.rules','utf8').includes('match /advanceTeacherPayroll/')){
- const payroll=(d,session='s2026')=>doc(d,'advanceTeacherPayroll',session,'T1_2026-01');
+ const payroll=(d,session='s2026')=>doc(d,'advanceTeacherPayroll',session,'months','T1_2026-01');
  const row={sessionId:'s2026',teacherId:'T1',month:'2026-01',revision:1,basic:1000,net:900,paid:300,balance:600,frozen:true};
  await assertSucceeds(setDoc(payroll(owner),row));
  await assertSucceeds(getDoc(payroll(owner)));
