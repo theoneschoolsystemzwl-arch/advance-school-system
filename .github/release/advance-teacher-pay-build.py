@@ -39,3 +39,8 @@ subprocess.run([sys.executable,str(source/'advance-master-search-build.py'),str(
 
 subprocess.run([sys.executable,str(source/'advance-teacher-agreement-build.py'),str(root)],check=True)
 subprocess.run([sys.executable,str(source/'advance-upload-build.py'),str(root)],check=True)
+
+# Apply session range changes after payroll has established Teacher membership.
+subprocess.run([sys.executable,str(source/'advance-flexible-session.py'),str(root/'academic.js')],check=True)
+for test in ['test-flexible-session.cjs','test-owner-session-delete.cjs']:
+    subprocess.run(['node',str(source/test),str(root/'academic.js')],check=True)
