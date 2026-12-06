@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Flexible session dates and Owner Settings delete (all schools)",
-  "notesUr": "پرانے اور نئے سیشن کی خالی مدت کے مطابق خودکار اختتامی تاریخ، تین اور چار ٹرم کی درست تقسیم، سیشن ڈیلیٹ صرف اونر سیٹنگز میں۔",
+  "title": "Faster secure login and dashboard loading (all schools)",
+  "notesUr": "لاگ ان اور ڈیش بورڈ کی لوڈنگ تیز، غیر ضروری انتظار اور دوبارہ سرور ریڈ ختم، سست انٹرنیٹ پر واضح اسٹیٹس اور دوبارہ کوشش کا بٹن۔",
   "requiredFeatures": [],
   "masterOnly": false
 }
