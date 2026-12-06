@@ -2231,3 +2231,9 @@ python3 .release-input/.github/release/advance-compact-owner.py hosting-public
 node --check hosting-public/app.js
 node --check hosting-public/academic.js
 node .release-input/.github/release/test-compact-owner.cjs hosting-public
+
+# Historical and upcoming sessions fit unoccupied dates in the school's timeline.
+python3 .release-input/.github/release/advance-flexible-session.py hosting-public/academic.js
+node --check hosting-public/academic.js
+node .release-input/.github/release/test-flexible-session.cjs hosting-public/academic.js
+node .release-input/.github/release/test-owner-session-delete.cjs hosting-public/academic.js
