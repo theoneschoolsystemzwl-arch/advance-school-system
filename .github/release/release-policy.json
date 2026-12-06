@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Automatic image and PDF upload normalization (Master)",
-  "notesUr": "ٹیچر، طالب علم، والدین، ایڈمن، لوگو، پبلک تصاویر، CV اور امتحانی تصاویر کے لیے خودکار سائز اور فارمیٹ تبدیلی؛ PDF صفحات محفوظ اور نجی دستاویزات کے رول برقرار۔",
+  "title": "Fix teacher agreement effective month and joining date (Master)",
+  "notesUr": "جوائننگ ڈیٹ کے مطابق پے رول مؤثر مہینہ خودکار درست، نئے سیشن کی تاریخیں درست، پہلے سے محفوظ اور لاک قواعد برقرار۔",
   "requiredFeatures": [],
   "masterOnly": true
 }

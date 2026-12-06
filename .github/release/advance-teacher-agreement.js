@@ -22,10 +22,20 @@ function teacherAgreementMonthHistory(old,entry,month){
  }
  return [...history.filter(r=>r.effectiveMonth!==month),{effectiveMonth:month,agreementPay:entry.agreementPay,teacherPaySystem:entry.teacherPaySystem,bonusPayRule:entry.bonusPayRule,overtimeRateMode:entry.overtimeRateMode,changedAt:new Date().toISOString()}].sort((a,b)=>a.effectiveMonth.localeCompare(b.effectiveMonth))
 }
+// Date/month boundaries shared by the agreement form and Save, so recalculating
+// a new teacher's start cannot leave a stale effective month in the form.
+function teacherAgreementDateBounds(session,joining,month){
+ const first=session.start,last=session.end;
+ const start=validISO(joining)&&joining>=first&&joining<=last?joining:first;
+ const min=start.slice(0,7),max=last.slice(0,7);
+ const valid=/^\d{4}-(0[1-9]|1[0-2])$/.test(month||'')&&month>=min&&month<=max;
+ return {start,min,max,month:valid?month:min};
+}
 function teacherAgreementSession(){const x=current();if(!x||['Closed','Historical'].includes(x.status))throw Error('Select an open academic session first.');return x}
 window.AdvanceTeacherAgreement={
  read(id){const x=current();if(!x)return null;const r=teacherRoster(x).find(r=>r.id===id);return r?{...r,sessionId:x.id,sessionName:x.name}:null},
  session(){const x=teacherAgreementSession();return {id:x.id,name:x.name,start:x.start,end:x.end}},
+ dates(session,joining,month){return teacherAgreementDateBounds(session,joining,month)},
  save(entry,old,sessionId){
   if(!payAccess())throw Error('Owner/Admin agreement access required.');
   const x=teacherAgreementSession();if(x.id!==sessionId)throw Error('Session changed. Reopen the agreement.');
@@ -33,8 +43,13 @@ window.AdvanceTeacherAgreement={
   if(old&&!existing)throw Error('Transfer this teacher into the selected session first.');
   const start=existing?.joiningDate||entry.joiningDate||x.start;
   if(!validISO(start)||start>x.end||(!old&&start<x.start))throw Error('Joining date must be in the selected session.');
-  const month=entry.payRuleEffectiveMonth;
-  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month<x.start.slice(0,7)||month>x.end.slice(0,7)||month<start.slice(0,7))throw Error('Pay rule effective month must be within teacher membership.');
+  const bounds=teacherAgreementDateBounds(x,start,entry.payRuleEffectiveMonth),month=bounds.month;
+  // For a locked existing agreement preserve its valid saved month unless explicitly unlocked.
+  if(existing?.payRuleFrozen&&!entry.payRuleUnlock){
+   const saved=teacherAgreementDateBounds(x,start,existing.payRuleEffectiveMonth);
+   if(existing.payRuleEffectiveMonth===saved.month&&month!==saved.month)throw Error('Unlock the agreement pay rule before changing its effective month.');
+  }
+  entry={...entry,payRuleEffectiveMonth:month};
   const oldRule=existing&&teacherAgreementRule(existing,month,null);
   const changed=oldRule&&(oldRule.basic!==Number(entry.agreementPay)||oldRule.system!==entry.teacherPaySystem||oldRule.bonusRule!==entry.bonusPayRule||oldRule.overtimeMode!==entry.overtimeRateMode);
   if(existing?.payRuleFrozen&&changed&&!entry.payRuleUnlock)throw Error('Unlock the agreement pay rule before changing it.');
