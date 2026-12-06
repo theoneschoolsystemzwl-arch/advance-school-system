@@ -1,7 +1,7 @@
 {
-  "kind": "bugfix",
-  "title": "Full Owner Authority for designated Administrators",
-  "notesUr": "اونر کے اختیار سے منتخب ایڈمن کو اسی سکول میں مکمل عملی و انتظامی اختیارات، سیشن ڈیٹا منتقلی، سیٹنگ، بیک اپ اور ریکوری؛ اختیار کسی بھی وقت واپس لیا جا سکتا ہے۔",
+  "kind": "development",
+  "title": "Master-only crystal picture dashboard cards",
+  "notesUr": "صرف ماسٹر کے اندرونی اور پبلک ڈیش بورڈ کارڈز کی تھیم کے مطابق تصویری سجاوٹ، موجودہ ڈیٹا اور لے آؤٹ برقرار۔ دیگر 17 سکول اپڈیٹ نہیں ہوں گے۔",
   "requiredFeatures": [],
-  "masterOnly": false
+  "masterOnly": true
 }

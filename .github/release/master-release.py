@@ -454,6 +454,7 @@ def main():
     (root/'developer-release.js').write_text((HERE/'developer-release.js').read_text())
     apply_full_owner_authority(root)
     apply_vacation_calendar_fees(root)
+    runpy.run_path(str(HERE/'advance-picture-cards.py'))['apply'](root)
     subprocess.run(['node',str(HERE/'test-full-owner.cjs'),str(root)],check=True)
     p=root/'index.html'; s=p.read_text()
     assert '</body>' in s and 'developer-release.js' not in s
