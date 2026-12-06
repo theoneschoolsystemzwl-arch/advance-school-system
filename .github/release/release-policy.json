@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Session-isolated Teacher Pay and Teacher Transfer (Master)",
-  "notesUr": "پرانے ٹاس کی تنخواہ جنریٹ اور ریکارڈ، گولڈ سلور حساب، پرائیویٹ پے ریکارڈ، اور ٹیچر ٹرانسفر یا لیو؛ سابقہ سیشن کا ریکارڈ محفوظ۔",
+  "title": "Live Master Search and Attendance landing (Master)",
+  "notesUr": "ایک مرکزی لائیو سرچ: اکاؤنٹ، طالب علم، والد اور ٹیچر؛ اضافی سرچ ختم، اٹینڈنس میں پہلے صرف دو یکساں ٹیب۔ سابقہ ڈیٹا اور ٹیچر پے محفوظ۔",
   "requiredFeatures": [],
   "masterOnly": true
 }

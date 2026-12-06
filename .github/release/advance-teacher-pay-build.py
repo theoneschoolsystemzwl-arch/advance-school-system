@@ -33,3 +33,6 @@ p=root/'compact.css';s=p.read_text();p.write_text(s+'''
 .teacher-pay-panel .actions{flex-wrap:wrap;gap:5px}
 @media(max-width:680px){.teacher-pay-panel .teacher-pay-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 ''')
+# Master-only navigation/search correction after the payroll stage.
+import subprocess
+subprocess.run([sys.executable,str(source/'advance-master-search-build.py'),str(root)],check=True)

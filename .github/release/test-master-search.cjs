@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const src=fs.readFileSync(path.join(process.argv[2],'academic.js'),'utf8'),app=fs.readFileSync(path.join(process.argv[2],'app.js'),'utf8');
+const start=src.indexOf('function masterSearchNormalize'),end=src.indexOf("document.addEventListener('keydown',e=>{const f=e.target.closest?.('[data-master-search]')",start);
+assert(start>=0&&end>start);
+const host={hidden:true,innerHTML:''},handlers={},session={id:'2026',familyAccounts:{AC1:{},AC2:{}},familyEnrollments:{ST1:{},ST2:{}}};
+let permission=new Set([7,8,10,12,18,21]);const context={WORKSPACE:'owner',BOOT:{cloud:true},auth:{role:'Owner'},owner:()=>true,advanceFullAdmin:()=>false,advanceDashboardAccess:()=>true,allowed:n=>permission.has(n),current:()=>session,group:1,ledgerCanView:()=>true,globalFamilySearch:null,registry:{parents:{AC1:{number:'AC1',father:{name:'Sheraz Anjum'}},AC2:{number:'AC2',father:{name:'Other'}},AC3:{number:'AC3',father:{name:'Old'}}},students:{ST1:{ad:'ST1',account:'AC1',name:'Ahmad'},ST2:{ad:'ST2',account:'AC2',name:'Eman'},ST3:{ad:'ST3',account:'AC3',name:'Old'}}},S:{employeeDirectory:{records:{T1:{id:'T1',name:'Ayesha',role:'Teacher'},T2:{id:'T2',name:'Deleted Teacher',role:'Teacher',status:'Deleted'},E1:{id:'E1',name:'Ayesha',role:'Employee'}}}},membership:(s,k,id)=>{const r=s[k==='parent'?'familyAccounts':'familyEnrollments'][id];return r?{r,status:id==='ST2'?'LEAVE — BLOCKED':'ACTIVE'}:null},document:{addEventListener:(type,cb)=>{handlers[type]=cb},querySelector:()=>host},esc:String};
+vm.createContext(context);vm.runInContext(src.slice(start,end),context);
+const ids=q=>Array.from(context.masterSearchRank(context.masterSearchRows(),q),r=>r.id);
+assert.deepEqual(ids('ac1'),['AC1','ST1']); assert.deepEqual(ids('ST1'),['ST1']); assert.deepEqual(ids('sheraz anjum'),['AC1','ST1']); assert.deepEqual(ids('Ahm'),['ST1']); assert.deepEqual(ids('aYe'),['T1']); assert.deepEqual(ids('old'),[]); assert.deepEqual(ids('deleted'),[]); assert.deepEqual(ids('Eman'),['ST2']);
+handlers.input({target:{closest:()=>({elements:{query:{value:'a'}}})}});assert(!host.hidden&&host.innerHTML.includes('data-master-pick'));
+handlers.input({target:{closest:()=>({elements:{query:{value:''}}})}});assert(host.hidden);
+permission=new Set([7]);assert.deepEqual(ids('Ayesha'),[]);assert.deepEqual(ids('Ahmad'),[]);assert.deepEqual(ids('Eman'),[]);
+assert(src.includes("function adSearch(){return ''}"));assert(src.includes("let taMode=''"));assert(src.includes("if(!taMode)return shell+'</section>'"));assert(src.includes('master-attendance-modes'));assert(src.includes('syllabus:37'));assert(app.includes('AdvanceResetAttendanceLanding?.()'));assert(app.includes('data-master-search-results'));
+console.log('Master live search, access/session filters and attendance landing checks passed');
