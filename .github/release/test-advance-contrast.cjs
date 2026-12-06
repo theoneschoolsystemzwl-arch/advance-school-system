@@ -233,5 +233,15 @@ const themeFamilies=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(here
     }finally{await p.close()}
   }
   console.log('Design Studio: all 72 combinations fit mobile and desktop; palette contrast verified.');
+  // Green indicators must retain their hard edge across all design/theme combinations.
+  await page.setContent('<!doctype html><html data-language="ur"><head><style>'+css+'</style></head><body><div id="root"><div class="advance-owner-header"><button class="advance-owner-session-line advance-active-session-card" data-session-status="Active"><span class="advance-owner-session-state"><i id="owner-led"></i>فعال</span></button></div><div class="advance-session-manager-row" data-session-status="Active"><span class="advance-session-state"><i id="manager-led"></i>Active</span></div><div class="advance-session-manager-row" data-session-status="Upcoming"><span class="advance-session-state"><i id="future-led"></i>Upcoming</span></div><div class="advance-session-manager-row" data-session-status="Closed"><span class="advance-session-state"><i id="closed-led"></i>Closed</span></div><button class="advance-active-session-card"><span id="fallback-led" style="border-radius:50%;background:#8aff79;box-shadow:0 0 12px 4px #66ff75"></span>ACTIVE RUN</button></div></body></html>');
+  for(const id of ['classic','seventeen','erp','bento','crystal','premium'])for(const theme of themes){
+    await page.evaluate(({id,theme,family})=>Object.assign(document.documentElement.dataset,{tossDesign:id,tossDesignTheme:theme,advanceTheme:theme,advanceFamily:family}),{id,theme,family:themeFamilies[theme]});
+    const leds=await page.evaluate(()=>['owner-led','manager-led','fallback-led','future-led','closed-led'].map(id=>{const s=getComputedStyle(document.getElementById(id));return {color:s.backgroundColor,shadow:s.boxShadow,filter:s.filter,opacity:s.opacity,animation:s.animationName,width:s.width,height:s.height}}));
+    for(const v of leds.slice(0,3))assert.deepEqual(v,{color:'rgb(0, 200, 83)',shadow:'none',filter:'none',opacity:'1',animation:'none',width:'10px',height:'10px'},id+' '+theme);
+    assert.notEqual(leds[3].color,leds[0].color);assert.notEqual(leds[4].color,leds[0].color);
+  }
+  console.log('Active LEDs: crisp solid green in all 72 appearances; upcoming and closed unchanged.');
+
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

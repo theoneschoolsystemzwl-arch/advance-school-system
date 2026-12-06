@@ -1,0 +1,18 @@
+/* Active session: solid, sharp LED on every light and dark appearance. */
+html body #root .advance-owner-header button.advance-owner-session-line .advance-owner-session-state i,
+html body #root .advance-session-manager-row[data-session-status="Active"] .advance-session-state i,
+html body #root button.advance-active-session-card:not(.advance-owner-session-line) > span:first-child[style*="border-radius:50%"] {
+  display: inline-block !important;
+  box-sizing: border-box !important;
+  width: 10px !important;
+  height: 10px !important;
+  flex: 0 0 10px !important;
+  border-radius: 50% !important;
+  background: #00c853 !important;
+  border: 1px solid #008a35 !important;
+  box-shadow: none !important;
+  filter: none !important;
+  opacity: 1 !important;
+  animation: none !important;
+  transition: none !important;
+}

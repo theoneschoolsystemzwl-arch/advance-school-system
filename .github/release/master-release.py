@@ -123,6 +123,9 @@ def main():
     runpy.run_path(str(HERE/'advance-password-build.py'))['apply'](root)
     runpy.run_path(str(HERE/'advance-fast-login.py'))['apply'](root)
     subprocess.run(['node',str(HERE/'test-fast-login.cjs'),str(root)],check=True)
+    # Keep Active LEDs crisp after all theme rules have been staged.
+    css=root/'compact.css'
+    css.write_text(css.read_text()+'\n'+(HERE/'advance-session-led.css').read_text())
     (root/'advance-owner-onboarding.js').write_text((HERE/'advance-owner-onboarding.js').read_text())
     p=root/'index.html'; p.write_text(p.read_text().replace('</body>',f'<script src="/advance-owner-onboarding.js?v={sha}" defer></script></body>'))
     for name in ('bootstrap.js','role-accounts.js','advance-password-ui.js','advance-owner-onboarding.js'):

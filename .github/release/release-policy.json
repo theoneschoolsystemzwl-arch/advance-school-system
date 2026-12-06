@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Faster secure login and dashboard loading (all schools)",
-  "notesUr": "لاگ ان اور ڈیش بورڈ کی لوڈنگ تیز، غیر ضروری انتظار اور دوبارہ سرور ریڈ ختم، سست انٹرنیٹ پر واضح اسٹیٹس اور دوبارہ کوشش کا بٹن۔",
+  "title": "Crisp green active session LED (all schools)",
+  "notesUr": "فعال سیشن کا سبز LED نشان صاف اور واضح، اضافی Glow اور دھندلاہٹ ختم، تمام تھیمز میں یکساں۔",
   "requiredFeatures": [],
   "masterOnly": false
 }
