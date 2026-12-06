@@ -26,3 +26,34 @@ html[data-toss-picture-master="true"][data-language] body #root#root#root#root#r
 html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root :is(.five-royal-card,.advance-public-card) .royal-portrait:has(>.toss-category-icon)>.toss-category-icon{visibility:hidden}
 html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .royal-dashboard .five-detail.unified-panel::before{background-size:100% 100%,min(40%,180px) auto;opacity:.13}
 @media print{html[data-toss-picture-master="true"] :is(.five-royal-card,.advance-public-card,.five-detail.unified-panel)::before{display:none!important}}
+
+/* Master dashboard intelligence: exactly two responsive cards per row. */
+@media screen {
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .royal-dashboard .unified-dashboard-grid {
+ display:grid!important;
+ grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ align-items:stretch!important;
+ gap:9px;
+}
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid>.five-detail.unified-panel {
+ min-width:0!important;max-width:100%!important;box-sizing:border-box;
+ overflow-wrap:anywhere;grid-column:auto!important;
+}
+}
+@media screen and (max-width:600px) {
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid {gap:6px}
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid>.five-detail.unified-panel {padding:7px!important}
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid .royal-panel h3 {font-size:12px!important;line-height:1.25;overflow-wrap:anywhere}
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid .five-detail-row {
+ grid-template-columns:26px minmax(0,1fr)!important;gap:4px;
+}
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid .five-detail-row>strong {grid-column:2;text-align:start}
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid .five-detail-row>div {min-width:0}
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid .royal-grid3 {grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid .royal-kpi {min-width:0;padding:3px}
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid .royal-kpi strong {font-size:clamp(13px,3.7vw,20px)}
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid .royal-hero {flex-wrap:wrap}
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid .royal-event {flex-wrap:wrap}
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid .unified-bars>div {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px}
+html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .unified-dashboard-grid .unified-bars>div>.unified-track {min-width:0}
+}
