@@ -455,6 +455,8 @@ def main():
     apply_full_owner_authority(root)
     apply_vacation_calendar_fees(root)
     runpy.run_path(str(HERE/'advance-picture-cards.py'))['apply'](root)
+    runpy.run_path(str(HERE/'advance-compact-agreement.py'))['apply'](root)
+    subprocess.run(['node','--check',str(root/'employee.js')],check=True)
     subprocess.run(['node',str(HERE/'test-full-owner.cjs'),str(root)],check=True)
     p=root/'index.html'; s=p.read_text()
     assert '</body>' in s and 'developer-release.js' not in s
