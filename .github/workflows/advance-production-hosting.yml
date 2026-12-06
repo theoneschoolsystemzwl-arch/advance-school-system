@@ -2205,6 +2205,13 @@ jobs:
           npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-advance-spark --config spark-emulator.json "node audit-teacher-workspace.cjs && node audit-reusable-workspace-rules.cjs"
       - name: Validate and stage production assets
         run: bash --noprofile --norc -e .release-input/.github/release/advance-stage-production.sh
+      - name: Integrate and test recovered TOSS Syllabus Generator (Master review)
+        run: |
+          python3 .release-input/.github/release/advance-syllabus-build.py hosting-public
+          node --check hosting-public/academic.js
+          node --check hosting-public/advance-syllabus.js
+          node --check hosting-public/advance-syllabus-runtime.js
+          node .release-input/.github/release/test-advance-syllabus.cjs
       - name: Apply owner dashboard and form LED styling
         run: |
           cat >> hosting-public/compact.css <<'ADVANCE_LED_CSS'
@@ -2288,6 +2295,10 @@ jobs:
                 cmp hosting-public/app.js /tmp/live-owner-settings.js
                 curl -fsSL "$BASE/academic.js?v=$RELEASE" -o /tmp/live-academic.js
                 cmp hosting-public/academic.js /tmp/live-academic.js
+                for file in advance-syllabus.js advance-syllabus-runtime.js advance-syllabus.css; do
+                  curl -fsSL "$BASE/$file?v=$RELEASE" -o /tmp/live-syllabus-asset
+                  cmp "hosting-public/$file" /tmp/live-syllabus-asset
+                done
                 curl -fsSL "$BASE/profile-pdf.js?v=$RELEASE" -o /tmp/live-profile-pdf.js
                 cmp hosting-public/profile-pdf.js /tmp/live-profile-pdf.js
                 curl -fsSL "$BASE/employee.js?v=$RELEASE" -o /tmp/live-employee.js

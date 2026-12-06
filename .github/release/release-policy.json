@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Compact owner card and remove duplicate Parent Fee search",
-  "notesUr": "اونر کارڈ کمپیکٹ، تصویر 20 فیصد چھوٹی، پیرنٹ فیس کی اضافی سرچ ختم اور اصل سرچ برقرار۔",
+  "title": "Restore original TOSS Syllabus Generator inside Examination (Master review)",
+  "notesUr": "پرانے ٹاس سلیبس جنریٹر کی اصل کوڈنگ، کلاس اور سیشن کے ساتھ لنک، خودکار تقسیم اور A4 پرنٹ۔ صرف ماسٹر پر چیک کرنے کے لیے۔",
   "requiredFeatures": [],
   "masterOnly": true
 }
