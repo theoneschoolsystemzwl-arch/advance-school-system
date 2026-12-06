@@ -12,7 +12,9 @@ const advanceDesignDefault={classic:advanceDesignIds[0],seventeen:advanceDesignI
 let advanceDesignBusy=false;
 function advanceDesignParse(value){
  const [id,theme,...extra]=typeof value==='string'?value.split(':'):[];
- return !extra.length&&advanceDesignStyles.some(s=>s.id===id)&&advanceDesignIds.includes(theme)?{id,theme}:null;
+ // Public branding is sanitized before the Design Studio constants initialize.
+ // Keep this parser independent of all module-level state.
+ return !extra.length&&/^(classic|seventeen|erp|bento|crystal|premium)$/.test(id||'')&&/^(prism-ocean|royal-mosaic|garden-studio|sunset-gallery|nordic-canvas|candy-boutique|desert-atlas|alpine-paper|midnight-jewel|noir-aurora|velvet-lounge|cosmic-onyx)$/.test(theme||'')?{id,theme}:null;
 }
 function advanceDesignOwn(){return typeof WORKSPACE!=='undefined'&&WORKSPACE==='owner'&&BOOT.mode!=='admin';}
 function advanceDesignSaved(){

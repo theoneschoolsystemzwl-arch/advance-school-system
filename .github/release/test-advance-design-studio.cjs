@@ -4,7 +4,10 @@ const theme=JSON.parse(fs.readFileSync(path.join(__dirname,'advance-theme-palett
 let owner=true, saves=0, renderCount=0, published=[];
 const state={school:{uiTheme:theme[0].id}},dataset={language:'en'};
 const c={advanceThemePresets:theme,advanceThemeSaved:()=>state.school.uiTheme,advanceThemeLabel:(en)=>en,owner:()=>owner,ownerSettingsOpen:true,S:state,BOOT:{mode:'owner',cloud:true,flush:async()=>{}},WORKSPACE:'owner',document:{documentElement:{dataset},addEventListener(){}},window:{AdvanceApplyStartupTheme:()=>{},AdvancePublishPublicSchool:async p=>published.push(p.uiDesign)},esc:String,save:()=>{saves++;return true},render:()=>{renderCount++},toast:()=>{}};
-vm.createContext(c);vm.runInContext(source,c);
+// Reproduce the public startup call before any design constants can initialize.
+vm.createContext(c);vm.runInContext('const earlyBranding=[advanceDesignParse(undefined),advanceDesignParse("bento:royal-mosaic"),advanceDesignParse("invalid:prism-ocean")];\n'+source,c);
+assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(earlyBranding)',c)),[null,{id:'bento',theme:'royal-mosaic'},null]);
+assert.equal(vm.runInContext('advanceDesignStyles.every(s=>advanceDesignIds.every(t=>advanceDesignParse(s.id+":"+t)!==null))',c),true);
 const get=x=>vm.runInContext(x,c);
 (async()=>{
  assert.equal(get('advanceDesignStyles.length'),6);
