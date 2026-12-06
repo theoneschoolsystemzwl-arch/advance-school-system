@@ -9,7 +9,7 @@ def edit(file, changes):
     p.write_text(s)
 
 edit('app.js',[
-    ("function advanceDisplayTab(n){", """function advanceNumberedLabel(n,label){return '<span class="advance-tab-number">'+String(n).padStart(2,'0')+'</span><span class="advance-tab-label">'+esc(label)+'</span>';}
+    ("function advanceDisplayTab(n){", """function advanceNumberedLabel(n,label){let alpha='',i=n;while(Number.isInteger(i)&&i>0){i--;alpha=String.fromCharCode(65+i%26)+alpha;i=Math.floor(i/26);}return '<span class="advance-tab-number">'+(alpha?alpha+' · ':'')+String(n).padStart(2,'0')+'</span><span class="advance-tab-label">'+esc(label)+'</span>';}
 function advanceNumberedTab(n){return '<button type="button" class="advance-compact-subtab '+(n===tab?'active':'')+'" data-action="tab" data-i="'+n+'" aria-current="'+(n===tab?'page':'false')+'">'+advanceNumberedLabel(advanceDisplayTab(n),NAMES[n-1]||'')+'</button>';}
 function advanceDisplayTab(n){"""),
     (".map(n=>button('tab',String(advanceDisplayTab(n)).padStart(2,'0')+(NAMES[n-1]?' · '+NAMES[n-1]:''),n===tab?'active':'','data-i=\"'+n+'\"')).join('')", ".map(advanceNumberedTab).join('')"),

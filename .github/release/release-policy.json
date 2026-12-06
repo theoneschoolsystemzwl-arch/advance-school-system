@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Calendar-linked syllabus and concurrency-safe saves (Master review)",
-  "notesUr": "کیلنڈر کے اصل ٹرم، امتحان، چھٹی، ریویژن اور ٹیسٹ تاریخوں سے سلیبس کی دن وار تقسیم؛ صرف منتخب کلاس کی محفوظ ٹرانزیکشن اور بیک وقت تبدیلیوں کا تحفظ۔ صرف ماسٹر۔",
+  "title": "English letter badges with retained number order (Master review)",
+  "notesUr": "تمام نمبر والے ٹیبز پر انگریزی حروف A، B، C وغیرہ اضافی دکھائے گئے ہیں؛ موجودہ نمبرز، ترتیب، ڈیٹا اور اجازتیں برقرار ہیں۔ صرف ماسٹر۔",
   "requiredFeatures": [],
   "masterOnly": true
 }
