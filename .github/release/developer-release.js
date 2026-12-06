@@ -103,44 +103,55 @@ async function openSchoolBackup(file,password,scope){
  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||!parsed.school||typeof parsed.school!=='object'||Array.isArray(parsed.school))throw Error('Invalid school workspace.');
  return {...header,snapshot};
 }
-function backupDownload(blob,record,prefix){
- const url=URL.createObjectURL(blob),a=tag('a');a.href=url;a.download=prefix+'-'+record.projectId+'-'+record.createdAt.slice(0,10)+'-r'+record.revision+'.tossbackup';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+function backupDownload(blob,record,prefix,link){
+ if(link.href&&link.dataset.backupUrl)URL.revokeObjectURL(link.dataset.backupUrl);
+ const url=URL.createObjectURL(blob);
+ link.dataset.backupUrl=url;link.href=url;
+ link.download=prefix+'-'+record.projectId+'-'+record.createdAt.slice(0,10)+'-r'+record.revision+'.tossbackup';
+ link.hidden=false;
 }
 function backupPanel(){
  const section=tag('section');section.className='panel section';section.dataset.backupRecovery='1';
  section.append(tag('h3',tr('Backup & recovery · Owner only','بیک اپ اور ریکوری · صرف اونر')));
- section.append(tag('p',tr('Encrypted school workspace backup, including saved admissions, fees, attendance and settings stored in this workspace. Firebase Auth logins and separate staff account documents are not backed up. Keep the file and passphrase separately; lost passphrases cannot be recovered.','محفوظ اسکول ورک اسپیس کا انکرپٹڈ بیک اپ، جس میں ورک اسپیس کے داخلے، فیس، حاضری اور سیٹنگز شامل ہیں۔ Firebase لاگ اِن اور الگ اسٹاف اکاؤنٹ کے ریکارڈ شامل نہیں۔ فائل اور پاس ورڈ الگ محفوظ کریں؛ گم شدہ پاس ورڈ واپس نہیں مل سکتا۔')));
- const api=window.AdvanceWorkspaceBackup,status=tag('p');status.setAttribute('role','status');
+ section.append(tag('p',tr('Save your school records to an encrypted file, or restore a previous file. School logins and separate staff account documents are not included. Keep your backup password safe.','اپنے سکول کا ریکارڈ محفوظ فائل میں ڈاؤن لوڈ کریں یا پرانی فائل بحال کریں۔ لاگ اِن اور الگ اسٹاف اکاؤنٹ شامل نہیں۔ بیک اپ کا پاس ورڈ محفوظ رکھیں۔')));
+ const status=tag('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const password=(label)=>{const wrap=tag('label',label),input=tag('input');input.type='password';input.autocomplete='new-password';input.minLength=12;input.maxLength=256;input.style.cssText='display:block;width:100%;box-sizing:border-box';wrap.append(input);return [wrap,input]};
- const [p1,pw]=password(tr('Backup passphrase (12+ characters)','بیک اپ پاس ورڈ (کم از کم 12 حروف)'));
- const [p2,repeat]=password(tr('Repeat backup passphrase','بیک اپ پاس ورڈ دوبارہ لکھیں'));
- const download=tag('button',tr('Download encrypted backup','محفوظ بیک اپ ڈاؤن لوڈ کریں'));download.type='button';
- const [p3,unlock]=password(tr('Backup file passphrase','بیک اپ فائل کا پاس ورڈ'));
+ const [p1,pw]=password(tr('New backup password (12+ characters)','نیا بیک اپ پاس ورڈ (کم از کم 12 حروف)'));
+ const [p2,repeat]=password(tr('Repeat backup password','بیک اپ پاس ورڈ دوبارہ لکھیں'));
+ const download=tag('button',tr('1. Prepare backup','1۔ بیک اپ تیار کریں'));download.type='button';
+ const link=tag('a',tr('2. Save backup file ↓','2۔ بیک اپ فائل محفوظ کریں ↓'));link.hidden=true;link.className='primary';link.style.cssText='padding:12px;text-align:center;border:1px solid currentColor;border-radius:8px';
+ const create=tag('details');create.open=true;create.append(tag('summary',tr('Download backup','بیک اپ ڈاؤن لوڈ کریں')),p1,p2,download,link);
+ const [p3,unlock]=password(tr('Password used for this backup file','اس بیک اپ فائل کا پاس ورڈ'));
  const file=tag('input');file.type='file';file.accept='.tossbackup,.assbackup,application/octet-stream';
- const review=tag('button',tr('Inspect backup (no changes)','بیک اپ کی جانچ (کوئی تبدیلی نہیں)'));review.type='button';
+ const review=tag('button',tr('1. Check selected file','1۔ منتخب فائل چیک کریں'));review.type='button';
  const preview=tag('p'),safety=tag('button',tr('Download current safety backup','موجودہ ڈیٹا کا حفاظتی بیک اپ ڈاؤن لوڈ کریں'));safety.type='button';safety.disabled=true;
+ const safetyLink=tag('a',tr('2. Save safety backup file ↓','2۔ حفاظتی بیک اپ فائل محفوظ کریں ↓'));safetyLink.hidden=true;safetyLink.style.cssText=link.style.cssText;
  const confirm=tag('input');confirm.placeholder='RESTORE';confirm.autocomplete='off';confirm.disabled=true;
  const ack=tag('input');ack.type='checkbox';ack.disabled=true;
- const ackLabel=tag('label',tr('I saved the safety backup and know restoring replaces current workspace records.','حفاظتی بیک اپ محفوظ کر لیا ہے؛ ریکوری موجودہ ورک اسپیس ریکارڈ تبدیل کرے گی۔'));ackLabel.prepend(ack);
+ const ackLabel=tag('label',tr('I saved the safety backup and know restoring replaces current workspace records.','حفاظتی بیک اپ محفوظ کر لیا ہے؛ ریکوری موجودہ ریکارڈ بدل دے گی۔'));ackLabel.prepend(ack);
  const restore=tag('button',tr('Restore reviewed backup','تصدیق شدہ بیک اپ بحال کریں'));restore.type='button';restore.disabled=true;restore.className='danger';
- let busy=false,candidate=null,safetyRevision=null;
- function refresh(){file.disabled=unlock.disabled=pw.disabled=repeat.disabled=busy;download.disabled=busy;review.disabled=busy;safety.disabled=busy||!candidate;ack.disabled=confirm.disabled=busy||!candidate||safetyRevision===null;restore.disabled=busy||!candidate||safetyRevision===null||!ack.checked||confirm.value!=='RESTORE'}
- function invalidate(){candidate=null;safetyRevision=null;ack.checked=false;confirm.value='';preview.textContent='';refresh()}
- function matchPassword(){backupPassword(pw.value);if(pw.value!==repeat.value)throw Error('Backup passphrases do not match.');return pw.value}
- async function task(fn){if(busy)return;busy=true;refresh();try{if(!api)throw Error('Owner backup unavailable. Reload online.');await fn()}catch(e){status.textContent=e.message||String(e)}finally{busy=false;refresh()}}
- download.onclick=()=>task(async()=>{const pass=matchPassword(),record=await api.capture(),blob=await sealSchoolBackup(record,pass);backupDownload(blob,record,'TOSS');pw.value=repeat.value='';status.textContent=tr('Download started. Keep the encrypted file and password safely.','ڈاؤن لوڈ شروع ہوا۔ انکرپٹڈ فائل اور پاس ورڈ محفوظ رکھیں۔')});
+ const next=tag('div');next.hidden=true;next.append(safety,safetyLink,ackLabel,tag('p',tr('3. Type RESTORE to confirm','3۔ تصدیق کے لیے RESTORE لکھیں')),confirm,restore);
+ const recovery=tag('details');recovery.append(tag('summary',tr('Restore backup','بیک اپ بحال کریں')),tag('p',tr('Choose the saved file and enter its password. No data changes until final confirmation.','محفوظ فائل منتخب کریں اور اس کا پاس ورڈ لکھیں۔ آخری تصدیق سے پہلے کوئی ریکارڈ نہیں بدلے گا۔')),file,p3,review,preview,next);
+ let busy=false,candidate=null,safetyRevision=null,safetyPass='',safetyClicked=false;
+ function refresh(){file.disabled=unlock.disabled=pw.disabled=repeat.disabled=busy;download.disabled=busy;review.disabled=busy;safety.disabled=busy||!candidate;next.hidden=!candidate;ack.disabled=confirm.disabled=busy||!candidate||safetyRevision===null||!safetyClicked;restore.disabled=busy||!candidate||safetyRevision===null||!safetyClicked||!ack.checked||confirm.value!=='RESTORE'}
+ function clearLink(a){if(a.dataset.backupUrl)URL.revokeObjectURL(a.dataset.backupUrl);delete a.dataset.backupUrl;a.removeAttribute('href');a.hidden=true}
+ function invalidate(){candidate=null;safetyPass='';safetyRevision=null;safetyClicked=false;ack.checked=false;confirm.value='';preview.textContent='';clearLink(safetyLink);refresh()}
+ function matchPassword(){backupPassword(pw.value);if(pw.value!==repeat.value)throw Error('Backup passwords do not match.');return pw.value}
+ async function task(fn){if(busy)return;busy=true;refresh();status.textContent=tr('Please wait…','انتظار کریں…');try{const api=window.AdvanceWorkspaceBackup;if(!api)throw Error('Owner backup unavailable. Reload online.');await fn(api)}catch(e){status.textContent=e.message||String(e)}finally{busy=false;refresh()}}
+ download.onclick=()=>task(async api=>{const pass=matchPassword();clearLink(link);const record=await api.capture(),blob=await sealSchoolBackup(record,pass);backupDownload(blob,record,'TOSS',link);pw.value=repeat.value='';status.textContent=tr('Backup ready. Tap Save backup file to download it.','بیک اپ تیار ہے۔ فائل ڈاؤن لوڈ کرنے کے لیے Save backup file دبائیں۔')});
  file.onchange=()=>{invalidate();unlock.value=''};unlock.oninput=invalidate;
- review.onclick=()=>task(async()=>{invalidate();candidate=await openSchoolBackup(file.files?.[0],unlock.value,api.scope());unlock.value='';preview.textContent=tr('Verified backup · revision ','تصدیق شدہ بیک اپ · ریویژن ')+candidate.revision+' · '+candidate.createdAt;status.textContent=tr('No records changed. Create the current safety backup before recovery.','کوئی ریکارڈ تبدیل نہیں ہوا؛ ریکوری سے پہلے حفاظتی بیک اپ بنائیں۔')});
- safety.onclick=()=>task(async()=>{safetyRevision=null;ack.checked=false;confirm.value='';const pass=matchPassword(),record=await api.capture(),blob=await sealSchoolBackup(record,pass);backupDownload(blob,record,'TOSS-SAFETY');safetyRevision=record.revision;pw.value=repeat.value='';status.textContent=tr('Safety download started. Confirm it is saved, then type RESTORE.','حفاظتی ڈاؤن لوڈ شروع ہوا۔ فائل محفوظ ہونے کی تصدیق کرکے RESTORE لکھیں۔')});
+ review.onclick=()=>task(async api=>{const pass=unlock.value;invalidate();candidate=await openSchoolBackup(file.files?.[0],pass,api.scope());safetyPass=pass;unlock.value='';preview.textContent=tr('Verified backup · ','تصدیق شدہ بیک اپ · ')+candidate.createdAt;status.textContent=tr('File verified. Prepare a safety backup using the same backup password.','فائل درست ہے۔ اسی پاس ورڈ سے موجودہ ڈیٹا کا حفاظتی بیک اپ بنائیں۔')});
+ safety.onclick=()=>task(async api=>{safetyRevision=null;safetyClicked=false;ack.checked=false;confirm.value='';clearLink(safetyLink);const record=await api.capture(),blob=await sealSchoolBackup(record,safetyPass);backupDownload(blob,record,'TOSS-SAFETY',safetyLink);safetyRevision=record.revision;status.textContent=tr('Tap Save safety backup file, then confirm.','حفاظتی فائل محفوظ کریں، پھر تصدیق کریں۔')});
+ safetyLink.onclick=()=>{if(!busy&&safetyRevision!==null){safetyClicked=true;refresh()}};
  ack.onchange=confirm.oninput=refresh;
- restore.onclick=()=>task(async()=>{
-  if(!candidate||safetyRevision===null||!ack.checked||confirm.value!=='RESTORE')throw Error('Recovery confirmation missing.');
-  if(!window.confirm(tr('Replace the current saved workspace with this backup? This cannot be undone without your safety backup.','موجودہ محفوظ ورک اسپیس کو اس بیک اپ سے بدلیں؟ حفاظتی بیک اپ کے بغیر واپسی ممکن نہیں۔')))return;
+ restore.onclick=()=>task(async api=>{
+  if(!candidate||safetyRevision===null||!safetyClicked||!ack.checked||confirm.value!=='RESTORE')throw Error('Recovery confirmation missing.');
+  if(!window.confirm(tr('Replace the current saved workspace with this backup?','موجودہ سکول ریکارڈ کو اس بیک اپ سے بدل دیں؟')))return;
   const overlay=tag('div',tr('Restoring verified backup… Please wait.','تصدیق شدہ بیک اپ بحال ہو رہا ہے… انتظار کریں۔'));overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#fff;color:#174d43;display:grid;place-items:center;padding:20px';document.body.append(overlay);
-  try{await api.restore(candidate,safetyRevision);candidate=null;status.textContent=tr('Recovery saved. Reloading…','ریکوری محفوظ ہوئی۔ دوبارہ کھل رہا ہے…');location.reload()}catch(e){overlay.remove();safetyRevision=null;ack.checked=false;confirm.value='';throw e}
+  try{await api.restore(candidate,safetyRevision);candidate=null;safetyPass='';status.textContent=tr('Recovery saved. Reloading…','ریکوری محفوظ ہوئی۔ دوبارہ کھل رہا ہے…');location.reload()}catch(e){overlay.remove();safetyRevision=null;safetyClicked=false;ack.checked=false;confirm.value='';throw e}
  });
- section.append(p1,p2,download,tag('h4',tr('Recover saved workspace','محفوظ ورک اسپیس بحال کریں')),file,p3,review,preview,safety,ackLabel,tag('p',tr('Type RESTORE to confirm replacement','ریکوری کی تصدیق کے لیے RESTORE لکھیں')),confirm,restore,status);
- return section;
+ section.append(create,recovery,status);
+ refresh();return section;
 }
 // END ENCRYPTED BACKUP
 
@@ -215,7 +226,7 @@ function display(){
  const panel=tag('section');panel.dataset.developerRelease='1';panel.className='panel section';
  const isMaster=installed?.edition==='master';
  const title=tag('h3',isMaster?tr('TOSS · Developer settings & updates','TOSS · ڈیولپر سیٹنگ اور اپڈیٹس'):tr('School software · Settings & updates','اسکول سافٹ ویئر · سیٹنگ اور اپڈیٹس'));panel.append(title);
- const box=tag('div'),refresh=tag('button',tr('Check updates','اپڈیٹ چیک کریں'));refresh.type='button';panel.append(box,refresh,quotaPanel(),backupPanel());host.append(panel);
+ const box=tag('div'),refresh=tag('button',tr('Check updates','اپڈیٹ چیک کریں'));refresh.type='button';const system=tag('details');system.append(tag('summary',tr('Software version & system usage','سافٹ ویئر ورژن اور سسٹم کی معلومات')),box,refresh,quotaPanel());panel.append(backupPanel(),system);host.append(panel);
  function draw(){box.replaceChildren();
   if(!installed){box.append(tag('p',tr('Checking version…','ورژن چیک ہو رہا ہے…')));return}
   box.append(tag('h4',installed.edition==='master'?'TOSS MASTER':(installed.schoolName||'TOSS')));

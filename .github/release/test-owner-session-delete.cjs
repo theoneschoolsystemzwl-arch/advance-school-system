@@ -1,0 +1,20 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const s=fs.readFileSync(process.argv[2],'utf8');
+const start=s.indexOf('function permanentSessionPlan('),end=s.indexOf('\n}',s.indexOf('}finally{permanentSessionBusy=false}',start))+2;
+const section=s.slice(start,end);
+assert.ok(section.includes('async function permanentSessionDelete'));
+assert.ok(!section.includes('wizardSessionProtected'));
+const fn=vm.runInNewContext(section+';({permanentSessionPlan,permanentSessionOwnerPanel,permanentSessionDelete})',{window:{}});
+const base={sessions:[{id:'a',name:'2026',status:'Active',start:'2026-01-01',end:'2026-12-31',familyAccounts:{AC1:{},AC2:{}},familyEnrollments:{ST1:{account:'AC1'},ST2:{account:'AC2'}}},{id:'u',name:'2027',status:'Upcoming',familyAccounts:{AC2:{}},familyEnrollments:{ST2:{account:'AC2'}}}],archivedSessions:[{id:'c',status:'Closed',name:'2025'}],familyRegistry:{parents:{AC1:{},AC2:{}},students:{ST1:{account:'AC1'},ST2:{account:'AC2'}},transfers:[]}};
+for(const id of ['a','u','c'])assert.equal(fn.permanentSessionPlan({academic:base},[id]).targets[0].id,id);
+const plan=fn.permanentSessionPlan({academic:base},['a']);assert.equal(JSON.stringify(plan.removeParents),'["AC1"]');assert.equal(JSON.stringify(plan.removeKids),'["ST1"]');
+const S={academic:structuredClone(base),session:{},terms:[],exams:[],holidays:[]},A=S.academic;let owner=true,typed='CANCEL',commits=0;
+const ctx={window:{},S,A,registry:A.familyRegistry,WORKSPACE:'owner',owner:()=>owner,editor:()=>true,BOOT:{cloud:true,flush:async()=>{}},prompt:()=>typed,clone:structuredClone,selected:'a',calMonth:'',classId:'',bookClass:'',sheetTerm:0,tabs:[0],recordAccount:'',recordSearch:'',recordYear:'',openAccount:'',sourceTransferId:'',targetTransferId:'',wizardLiveEditId:'a',active:()=>A.sessions.find(s=>s.status==='Active'),current:()=>A.sessions[0],commit:async()=>{commits++},render(){}};
+const run=vm.runInNewContext(section+';permanentSessionDelete',ctx);
+(async()=>{
+ await run(['a']);assert.equal(A.sessions.length,2);assert.equal(commits,0);
+ owner=false;await assert.rejects(run(['a']),/Owner/);owner=true;typed='DELETE';
+ await run(['a']);assert.equal(commits,1);assert.equal(A.sessions.length,1);assert.equal(A.sessions[0].id,'u');assert.equal(A.familyRegistry.parents.AC1,undefined);assert.ok(A.familyRegistry.parents.AC2);assert.equal(ctx.wizardLiveEditId,'');
+ await run(['u']);await run(['c']);assert.equal(A.sessions.length,0);assert.equal(A.archivedSessions.length,0);assert.equal(commits,3);
+ console.log('Owner can delete Active, Upcoming and Closed sessions; cancellation, non-owner, shared records and selected session checks passed.');
+})().catch(e=>{console.error(e);process.exitCode=1});

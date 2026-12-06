@@ -141,3 +141,25 @@ assert.equal(backupNodes.find(n=>n.textContent==='Download current safety backup
 assert.equal(backupNodes.find(n=>n.placeholder==='RESTORE').disabled,true);
 assert.equal(backupNodes.find(n=>n.type==='checkbox').disabled,true);
 console.log('Backup UI: restore disabled until inspection, safety backup and confirmation');
+
+// Mobile-safe download requires an explicit user click on the prepared file link.
+(async()=>{
+ const files=new Map();let serial=0,restored=null;
+ const record={projectId:'test-project',ownerUid:'test-owner',revision:4,createdAt:'2026-12-06T00:00:00Z',snapshot:JSON.stringify({school:{name:'Example School'},users:[]})};
+ const api={capture:async()=>record,scope:()=>record,restore:async(c,r)=>{restored={c,r}}};
+ const mockUrl={createObjectURL:b=>{const key='blob:backup-'+(++serial);files.set(key,b);return key},revokeObjectURL:k=>files.delete(k)};
+ const uiDoc={body:{append(){} }};
+ const make=(n,t)=>({...saferEl(n,t),removeAttribute(k){delete this[k]}});
+ const context=vm.createContext({TextEncoder,TextDecoder,Blob,ArrayBuffer,DataView,Uint8Array,crypto:webcrypto,tag:make,tr:en=>en,window:{AdvanceWorkspaceBackup:api,confirm:()=>true},document:uiDoc,URL:mockUrl,location:{reload(){}}});
+ vm.runInContext(panelSource.slice(panelSource.indexOf('// BEGIN ENCRYPTED BACKUP'),panelSource.indexOf('// END ENCRYPTED BACKUP')),context);
+ const nodes=all(vm.runInContext('backupPanel()',context)),byText=t=>nodes.find(n=>n.textContent===t),pass='correct horse battery staple';
+ const passwords=nodes.filter(n=>n.type==='password'),file=nodes.find(n=>n.type==='file'),saveLink=byText('2. Save backup file ↓'),safeLink=byText('2. Save safety backup file ↓'),restore=byText('Restore reviewed backup'),ack=nodes.find(n=>n.type==='checkbox'),confirm=nodes.find(n=>n.placeholder==='RESTORE');
+ assert.equal(saveLink.hidden,true);
+ passwords[0].value=pass;passwords[1].value='wrong';await byText('1. Prepare backup').onclick();assert.equal(saveLink.hidden,true);
+ passwords[1].value=pass;await byText('1. Prepare backup').onclick();assert.equal(saveLink.hidden,false);assert.match(saveLink.download,/test-project.*\.tossbackup$/);assert.ok(files.has(saveLink.href));
+ file.files=[files.get(saveLink.href)];file.onchange();passwords[2].value=pass;await byText('1. Check selected file').onclick();assert.equal(restore.disabled,true);
+ await byText('Download current safety backup').onclick();assert.equal(safeLink.hidden,false);assert.equal(ack.disabled,true);
+ safeLink.onclick();assert.equal(ack.disabled,false);ack.checked=true;confirm.value='RESTORE';confirm.oninput();assert.equal(restore.disabled,false);
+ await restore.onclick();assert.equal(restored.r,record.revision);assert.equal(restored.c.snapshot,record.snapshot);
+ console.log('Backup mobile flow: password mismatch, prepared download link, file inspection, separate safety link, explicit confirmation and restore passed');
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -2219,3 +2219,9 @@ CSS_EASY_SCAN
 
 # Annual school holiday snapshots and conflict-safe session defaults (Master).
 node .release-input/.github/release/advance-session-holidays.cjs hosting-public/academic.js
+
+# Owner may delete an active, upcoming or historical session after explicit confirmation.
+python3 .release-input/.github/release/advance-owner-session-delete.py hosting-public/academic.js
+node --check hosting-public/academic.js
+node .release-input/.github/release/test-owner-session-delete.cjs hosting-public/academic.js
+printf '%s\n' '#owner-settings [data-backup-recovery] [hidden]{display:none!important}' '#owner-settings [data-backup-recovery] details{padding:8px;margin:6px 0;border:1px solid currentColor;border-radius:8px}' '#owner-settings [data-backup-recovery] summary{font-weight:800;cursor:pointer}' '#owner-settings [data-backup-recovery] a[download]{display:block;margin:6px 0;overflow-wrap:anywhere}' >> hosting-public/compact.css
