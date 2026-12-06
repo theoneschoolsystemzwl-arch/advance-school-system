@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const src=fs.readFileSync('academic.js','utf8');
 const code=src.slice(src.indexOf('function ledgerPakistanMonth('),src.indexOf('function ledgerLockButton('));
-const ctx={owner:()=>ctx.isOwner,ledgerCanPay:x=>x.status==='Active',isOwner:true};
+const ctx={owner:()=>ctx.isOwner,ledgerCanPay:x=>x.status==='Active'&&ctx.canPay,isOwner:true,canPay:true,auth:{role:'Owner'}};
 const fees=vm.runInNewContext('let ledgerCorrection=null;'+code+';({lock:ledgerMonthLock,month:ledgerPakistanMonth,correct:(x,p,r)=>ledgerCorrection=ledgerMonthKeyFor(x,p,r)})',ctx);
 const x={id:'2026',status:'Active',familyEnrollments:{}}, p={number:'AC1'}, row=(monthKey,balance=100)=>({monthKey,balance});
 const now='2026-12',lock=(r)=>fees.lock(x,p,r,now);
@@ -12,16 +12,19 @@ assert.equal(lock(row('2026-01')),'');
 assert.equal(lock(row('2026-11',0)),'');
 assert.equal(lock(row('2027-01')),'Future month locked');
 assert.equal(lock(row(now)),'');
-// A confirmed Save, even a zero-payment save, locks that exact month only.
+// A saved current month remains open for installments and refunds until the calendar changes.
 p.feeLedgerMonths={[now]:{},'2026-11':{totalPaid:0}};
-assert.equal(lock(row(now)),'Saved · Locked');
+assert.equal(lock(row(now)),'');
 assert.equal(lock(row('2026-11')),'Previous month locked');
 assert.equal(lock(row('2026-10')),'');
 assert.equal(fees.lock(x,{number:'AC2'},row('2026-11'),now),'');
 fees.correct(x,p,row(now));assert.equal(lock(row(now)),'');
-ctx.isOwner=false;assert.equal(lock(row(now)),'Saved · Locked');
+ctx.isOwner=false;ctx.auth={role:'Admin'};assert.equal(lock(row(now)),'');
 ctx.isOwner=true;fees.correct(x,p,row('2026-11'));assert.equal(lock(row('2026-11')),'');
-ctx.isOwner=false;assert.equal(lock(row('2026-11')),'Previous month locked');
+ctx.isOwner=false;ctx.auth={role:'Admin'};assert.equal(lock(row('2026-11')),'');
+ctx.canPay=false;assert.equal(lock(row('2026-11')),'View only');ctx.canPay=true;
+ctx.auth={role:'Teacher'};assert.equal(lock(row('2026-11')),'Previous month locked');ctx.auth={role:'Admin'};
+fees.correct(x,p,row('2026-09'));
 p.feeLedgerLocks={'2026-10':{at:'saved'}};
 assert.equal(lock(row('2026-10')),'Previous month locked');
 // Preserve the existing last-leave-month outstanding balance exception.
@@ -32,6 +35,17 @@ x.familyEnrollments.ST2={account:'AC1'};
 assert.equal(lock(row('2026-11')),'Previous month locked');
 x.status='Closed';assert.equal(lock(row(now)),'View only');
 assert.equal(lock(row('2026-09')),'View only');
+const receiptCode=src.slice(src.indexOf('function ledgerReceiptHistory('),src.indexOf('function ledgerReceiptPanel('));
+const history=vm.runInNewContext(receiptCode+';({get:ledgerReceiptHistory,last:ledgerReceiptFor,pages:ledgerHistoryPages})',{ledgerPending:null,ledgerCanView:()=>true,ledgerMoney:n=>String(n/100)});
+const event=(date,amount,id,monthKey='2026-01')=>({id,monthKey,at:date+'T12:00:00Z',amountCents:amount,receipt:{receiptNo:id,schoolName:'School',parent:{accountNo:'AC1'},month:'Jan 2026',paymentDate:date}});
+const acc={feeLedgerPayments:[event('2026-01-15',500000,'3'),event('2026-01-05',500000,'1'),event('2026-01-10',500000,'2'),event('2026-01-16',-1000000,'4'),event('2026-02-01',500000,'5','2026-02')]};
+const selected={p:acc,row:{monthKey:'2026-01'}},receipt=history.last({},selected);
+assert.deepEqual(Array.from(receipt.history,e=>e.id),['1','2','3','4']);
+assert.equal(receipt.paymentDate,'16/01/2026');assert.equal(receipt.receiptNo,'4');
+assert.equal(receipt.history.reduce((n,e)=>n+e.amount,0),500000);
+const svg=decodeURIComponent(history.pages(receipt)[0]);assert.ok(svg.includes('05/01/2026')&&svg.includes('15/01/2026')&&svg.includes('Refund / reversal')&&svg.includes('−10000'));
+assert.equal(history.pages({...receipt,history:Array(33).fill(receipt.history[0])}).length,3);
+assert.equal(acc.feeLedgerPayments.length,5);
 const app=fs.readFileSync('app.js','utf8'),bootstrap=fs.readFileSync('bootstrap.js','utf8'),html=fs.readFileSync('index.html','utf8');
 const brand=vm.runInNewContext(app.slice(app.indexOf('function advancePublicBranding('),app.indexOf('function advanceRememberBranding('))+';advancePublicBranding');
 assert.equal(JSON.stringify(brand({name:'School',photo:'photo',email:'secret',password:'secret'})),JSON.stringify({name:'School',photo:'photo'}));
@@ -48,4 +62,4 @@ assert.equal(contracts.next(c).start,'2026-02-01');assert.equal(contracts.next(c
 c={start:'2026-01-01',plan:'annual',payments:[{end:'2026-12-31'}]};
 assert.equal(contracts.status(c,'2027-01-15').color,'amber');assert.equal(contracts.status(c,'2027-01-16').color,'red');
 c.plan='lifetime';assert.equal(contracts.status(c,'2099-01-01').color,'green');
-console.log('Verified branding field whitelist, save-only past fee locks, zero payments, future/owner/leave locks and 17-school payment periods.');
+console.log('Verified branding field whitelist, save-only past fee locks, zero payments, future/owner/admin/leave locks and 17-school payment periods.');
