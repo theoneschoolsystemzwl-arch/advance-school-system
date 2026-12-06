@@ -72,6 +72,32 @@ const OWNER='tP8gZ1zpK4bXmF7b51UaO0U4utB2';
  for(const height of [0,79,601,80.5,'220',null])await assertFails(setDoc(slot(own,1),{slides:[{...slide,height},...slides.slides.slice(1)]}));
  await assertFails(setDoc(slot(other,1),{slides:[{...slide,height:220},...slides.slides.slice(1)]}));
  await assertFails(setDoc(slot(guest,1),{slides:[{...slide,height:220},...slides.slides.slice(1)]}));
+
+ // Verify distinct Owner grant, legacy role authority, UID-binding, and immediate revocation.
+ const adminUid='admin-a3',alias='a3@example.test',admin=env.authenticatedContext(adminUid,{email:alias}).firestore();
+ const grant=d=>doc(d,'advanceRoleAuthority','A3');
+ const perms=Object.fromEntries(Array.from({length:25},(_,i)=>[String(i+1),'write']));
+ await env.withSecurityRulesDisabled(async c=>{
+  const db=c.firestore();
+  await setDoc(doc(db,'advanceSparkAccounts','A3'),{id:'A3',role:'Admin',status:'active',uid:adminUid,alias,profile:{id:'A3',role:'Admin',permissions:perms}});
+  await setDoc(doc(db,'advanceAdminBindings',adminUid),{id:'A3'});
+ });
+ const legacy={canEditRoles:true,grantedToUid:adminUid,updatedAt:serverTimestamp()};
+ await assertSucceeds(setDoc(grant(own),legacy));
+ await assertFails(setDoc(publicBrand(admin),branding));
+ await assertFails(setDoc(grant(admin),{...legacy,fullOwnerAuthority:true}));
+ await assertFails(setDoc(grant(own),{...legacy,grantedToUid:'wrong',fullOwnerAuthority:true}));
+ await assertSucceeds(setDoc(grant(own),{...legacy,fullOwnerAuthority:true}));
+ await assertSucceeds(getDoc(grant(admin)));
+ await assertSucceeds(setDoc(publicBrand(admin),branding));
+ await assertSucceeds(setDoc(page(admin),pageData));
+ await assertSucceeds(setDoc(slot(admin,1),slides));
+ await assertFails(setDoc(policy(admin),{blocked:['S01']}));
+ await assertFails(setDoc(grant(admin),{...legacy,fullOwnerAuthority:false}));
+ await assertSucceeds(setDoc(grant(own),{...legacy,fullOwnerAuthority:false}));
+ await assertFails(setDoc(publicBrand(admin),branding));
+ await assertFails(setDoc(page(admin),pageData));
+ console.log('PASS Owner-only grant, full Admin public school rules, revocation, no self-grant or Master update authorization');
  console.log('Owner-only live update policy and bounded public slide timing verified');
  console.log('Public branding and presence have exact bounded fields and no private workspace access');
  console.log('Format 1/2/3 compatibility, revision safety, immutable chunks, and unauthorized access tests passed');
