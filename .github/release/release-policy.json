@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Live multi-user workspace with safe concurrent saving",
-  "notesUr": "ایک سے زائد یوزرز کی الگ تبدیلیوں کا خودکار merge اور retry، لائیو ڈیٹا اپڈیٹ اور کھلے فارم کا محفوظ draft، حقیقی ٹکراؤ میں مالی ریکارڈ overwrite نہیں ہوگا۔",
+  "title": "Full Owner Authority for designated Administrators",
+  "notesUr": "اونر کے اختیار سے منتخب ایڈمن کو اسی سکول میں مکمل عملی و انتظامی اختیارات، سیشن ڈیٹا منتقلی، سیٹنگ، بیک اپ اور ریکوری؛ اختیار کسی بھی وقت واپس لیا جا سکتا ہے۔",
   "requiredFeatures": [],
   "masterOnly": false
 }
