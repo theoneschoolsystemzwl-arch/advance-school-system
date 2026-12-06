@@ -311,6 +311,117 @@ window.AdvanceSchoolOwnerAuthority=advanceSchoolOwnerAuthority;"""),
         subprocess.run(['node','--check',str(root/file)],check=True)
 
 
+def apply_vacation_calendar_fees(root):
+    import subprocess
+    p=root/'academic.js';s=p.read_text()
+    def rep(old,new,count=1):
+        nonlocal s
+        assert s.count(old)==count,(old[:120],s.count(old))
+        s=s.replace(old,new)
+    rep("const A=S.academic;", """const A=S.academic;
+// Vacation season correction: preserve every saved date and duration, only correct its season identity.
+function advanceVacationSeason(date){
+ const m=Number(String(date||'').slice(5,7));
+ return m>=5&&m<=9?'summer':m===12||m===1||m===2||m===11?'winter':'';
+}
+function advanceNormalizeVacationDraft(draft){
+ const v=draft?.step2;if(!v)return;
+ const w=advanceVacationSeason(v.winter?.start),u=advanceVacationSeason(v.summer?.start);
+ if((w==='summer'&&u==='winter')||(w==='summer'&&!v.summer?.start&&!v.summer?.end)||(u==='winter'&&!v.winter?.start&&!v.winter?.end)){
+  const empty={start:'',end:'',days:0};
+  draft.step2={...v,winter:v.summer||empty,summer:v.winter||empty};
+ }
+}
+function advanceNormalizeVacationLabels(rows){
+ for(const h of rows||[]){
+  if(!/\\b(?:winter|summer)\\b.*\\b(?:vacations?|holidays?|break)\\b/i.test(h?.name||''))continue;
+  const season=advanceVacationSeason(h.start);if(season)h.name=h.name.replace(/\\b(?:winter|summer)\\b/i,season==='summer'?'Summer':'Winter');
+ }
+}
+function advanceNormalizeSavedVacations(a){
+ advanceNormalizeVacationDraft(a.sessionSetupDraft);
+ for(const t of Object.values(a.sessionDefaultTemplates||{}))advanceNormalizeVacationDraft(t?.draft);
+ for(const t of Object.values(a.sessionPermanentDefaults||{}))advanceNormalizeVacationDraft(t);
+ for(const t of Object.values(a.sessionLocalDefaultsBackup||{}))advanceNormalizeVacationDraft(t?.draft||t);
+ for(const x of a.sessions||[]){advanceNormalizeVacationDraft(x.wizardSettings);advanceNormalizeVacationLabels(x.holidays);}
+}
+advanceNormalizeSavedVacations(A);""")
+    rep("step2:{winter:{start:d('06-01'),end:d('07-31'),days:61},summer:{start:d('12-20'),end:d('12-28'),days:9}}","step2:{winter:{start:d('12-20'),end:d('12-28'),days:9},summer:{start:d('06-01'),end:d('07-31'),days:61}}")
+    # Also respect custom saved date ranges whenever the panel is recovered or a draft is opened.
+    rep("const one=draft.step1,two=draft.step2||{},done=", "advanceNormalizeVacationDraft(draft);\n const one=draft.step1,two=draft.step2||{},done=")
+    rep("const d=s.wizardSettings||{}, rows=[], seen=new Set();","const d=s.wizardSettings||{}, rows=[], seen=new Set();advanceNormalizeVacationDraft(d);advanceNormalizeVacationLabels(s.holidays);")
+    rep("fields('winter','Winter Vacation')+fields('summer','Summer Vacation')","fields('summer','Summer Vacation')+fields('winter','Winter Vacation')")
+    rep(' placeholder="Agreed payable fee"','')
+    rep('<small>Enter the agreed payable fees manually. Class rates above the inputs are for reference only; enter 0 for a waived fee.</small>','')
+    rep('<small>Enter the agreed payable fees. Changing a class rate does not change a saved student fee.</small>','')
+    # Leave reference class rates intact; they are not the negotiated-text placeholder.
+    rep("function advanceCalendarPanel(s){", """function advanceCalendarEventPreview(events){
+ const e=events[0];if(!e)return '';
+ return '<span class="advance-cal-event advance-cal-main-event" title="'+esc(e.name)+'" style="--event-fill:'+e.color+';--event-ink:'+advanceCalInk(e.color)+'">'+esc(e.name)+'</span>'+(events.length>1?'<small class="advance-cal-more">+'+(events.length-1)+' more</small>':'');
+}
+function advanceOpenCalendarDay(s,date){
+ const items=advanceCalendarEvents(s).filter(e=>e.start<=date&&date<=e.end);
+ if(new Date(date+'T12:00:00Z').getUTCDay()===0)items.push({name:'Sunday Holiday',kind:'sunday',start:date,end:date,color:advanceCalendarKinds.sunday[1]});
+ const fmt=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'});
+ const html=items.map(e=>'<article class="advance-cal-popup-event"><strong>'+esc(e.name)+'</strong><small>'+esc(fmt(e.start)+(e.start!==e.end?' – '+fmt(e.end):''))+'</small>'+(e.detail?'<p>'+esc(e.detail)+'</p>':'')+'</article>').join('');
+ showDialog('Calendar · '+fmt(date),'<div class="advance-cal-popup">'+(html||'<p>No events scheduled for this date.</p>')+'</div>');
+}
+function advanceCalendarPanel(s){""")
+    old="""events.map((e,k)=>'<span class="advance-cal-event '+(k===0?'advance-cal-main-event':'')+'" style="--event-fill:'+e.color+';--event-ink:'+advanceCalInk(e.color)+'">'+esc(e.name)+(e.detail?'<small>'+esc(e.detail)+'</small>':'')+'</span>').join('')"""
+    rep(old,'advanceCalendarEventPreview(events)',2)
+    rep("aria-label=\"'+esc(date)+'\"'+advanceTestDateAttributes(s,date)", "aria-label=\"'+esc(date)+'\" role=\"button\" tabindex=\"0\" data-advance-calendar-day=\"'+esc(date)+'\"'+advanceTestDateAttributes(s,date)")
+    rep("return ' data-advance-test-date=\"'+esc(date)+'\"'+(advanceTestState(s).armed?' role=\"button\" tabindex=\"0\"':'');","return ' data-advance-test-date=\"'+esc(date)+'\"';")
+    rep("else{tile.removeAttribute('role');tile.removeAttribute('tabindex');}","else{tile.setAttribute('role','button');tile.setAttribute('tabindex','0');}")
+    rep("const b=e.target.closest?.('[data-advance-test-action],[data-advance-test-select],[data-advance-test-date]');","const b=e.target.closest?.('[data-advance-test-action],[data-advance-test-select],[data-advance-calendar-day]');")
+    rep("const s=wizardLiveSession();\n if(!advanceTestCanWrite(s)||advanceTestBusy)return;\n const state=advanceTestState(s);\n if(b.dataset.advanceTestDate){if(state.armed)await advanceTestSchedule(s,b.dataset.advanceTestDate);return;}","""const s=wizardLiveSession();
+ if(b.dataset.advanceCalendarDay){
+  if(!s)return;
+  if(advanceTestCanWrite(s)&&advanceTestState(s).armed){if(!advanceTestBusy)await advanceTestSchedule(s,b.dataset.advanceCalendarDay);}
+  else advanceOpenCalendarDay(s,b.dataset.advanceCalendarDay);
+  return;
+ }
+ if(!advanceTestCanWrite(s)||advanceTestBusy)return;
+ const state=advanceTestState(s);""")
+    rep("const tile=e.target.closest?.('[data-advance-test-date]');","const tile=e.target.closest?.('[data-advance-calendar-day]');")
+    rep("function advanceCalendarEventPreview(events){","""// Clearing the displayed zero only for editable fee fields does not change stored values.
+const advanceFeeZeroFields=new Set();
+function advanceFeeZeroRestore(input){
+ if(!advanceFeeZeroFields.delete(input))return;
+ if(input.value===''&&!input.validity.badInput)input.value='0';
+ input.classList.remove('advance-fee-zero-focus');
+}
+document.addEventListener('focusin',e=>{
+ const i=e.target;
+ if(i?.type!=='number'||i.readOnly||i.disabled||!i.value||Number(i.value)!==0)return;
+ if(!i.closest('.ad-fee-lines,[data-session-setup^="step6"],[data-ac-form="fee-structure"],[data-fee-fill],[data-session-setup="wizardbooks"],.advance-fee-ledger,[data-ledger-payment]'))return;
+ advanceFeeZeroFields.add(i);i.classList.add('advance-fee-zero-focus');i.value='';
+},true);
+document.addEventListener('focusout',e=>advanceFeeZeroRestore(e.target),true);
+document.addEventListener('keydown',e=>{if(e.key==='Enter')advanceFeeZeroRestore(e.target)},true);
+document.addEventListener('submit',e=>{for(const i of advanceFeeZeroFields)if(i.form===e.target)advanceFeeZeroRestore(i)},true);
+function advanceCalendarEventPreview(events){""")
+    p.write_text(s)
+    p=root/'compact.css'
+    p.write_text(p.read_text()+"""
+/* Compact, equal-height calendar cells; full information belongs to the date dialog. */
+html body .advance-year-calendar .advance-cal-tile,html body .advance-year-calendar .advance-cal-blank{box-sizing:border-box;height:72px!important;min-height:72px!important;max-height:72px!important;overflow:hidden}
+html body .advance-year-calendar .advance-cal-tile{cursor:pointer;gap:2px;padding:3px 2px!important}
+html body .advance-year-calendar .advance-cal-events{min-height:0;overflow:hidden;gap:1px;flex:1}
+html body .advance-year-calendar .advance-cal-event{white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;display:block;flex:none;font-size:10px!important;padding:2px!important;max-width:100%}
+.advance-cal-more{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:9px!important;color:var(--day-ink)!important}
+.advance-cal-tile:focus-visible{outline:2px solid #236b98!important;outline-offset:-2px}
+.advance-cal-popup{display:grid;gap:8px;max-height:65vh;overflow:auto}
+.advance-cal-popup-event{display:grid;gap:4px;border:1px solid currentColor;border-radius:8px;padding:10px;overflow-wrap:anywhere}
+.advance-cal-popup-event p{margin:0}
+.advance-fee-zero-focus::placeholder{opacity:0!important}
+@media(min-width:760px){html body .advance-year-calendar .advance-cal-tile,html body .advance-year-calendar .advance-cal-blank{height:88px!important;min-height:88px!important;max-height:88px!important}}
+""")
+    subprocess.run(['node','--check',str(root/'academic.js')],check=True)
+    print('PASS seasonal correction, compact calendar, event popup, and zero focus syntax')
+
+
+    subprocess.run(['node','-e',"const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),p=process.argv[1],s=fs.readFileSync(p+'/academic.js','utf8'),css=fs.readFileSync(p+'/compact.css','utf8');\nconst pick=(a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)));\nconst summer={start:'2026-06-01',end:'2026-07-31',days:61},winter={start:'2026-12-20',end:'2026-12-28',days:9};\nconst draft=()=>({step2:{winter:{...summer},summer:{...winter}},step4:{terms:[{start:'2026-01-01'}]}});\nconst A={sessionSetupDraft:draft(),sessionDefaultTemplates:{3:{draft:draft()},4:{draft:draft()}},sessionPermanentDefaults:{3:draft()},sessions:[{wizardSettings:draft(),holidays:[{name:'Winter Vacation',...summer},{name:'Summer Vacation',...winter},{name:'Public Holiday',...winter}]}]};\nconst listeners={},dialog={};const ctx={A,document:{addEventListener:(n,fn)=>(listeners[n]??=[]).push(fn)},esc:x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('\"','&quot;'),advanceCalInk:()=> '#fff',advanceCalendarKinds:{sunday:['Sunday','#aaa']},advanceCalendarEvents:()=>[{name:'Long Event & detail',start:'2026-06-01',end:'2026-07-31',kind:'vacation',color:'#123456',detail:'Complete details'}],showDialog:(title,html)=>Object.assign(dialog,{title,html})};\nvm.createContext(ctx);\nvm.runInContext(pick('function advanceVacationSeason','if(!A.familyRegistry'),ctx);\nfor(const d of [A.sessionSetupDraft,A.sessionDefaultTemplates[3].draft,A.sessionDefaultTemplates[4].draft,A.sessionPermanentDefaults[3],A.sessions[0].wizardSettings]){assert.deepEqual(d.step2.winter,winter);assert.deepEqual(d.step2.summer,summer);assert.equal(d.step4.terms[0].start,'2026-01-01')}\nassert.deepEqual(A.sessions[0].holidays.map(x=>x.name),['Summer Vacation','Winter Vacation','Public Holiday']);\nconst snapshot=JSON.stringify(A);vm.runInContext('advanceNormalizeSavedVacations(A)',ctx);assert.equal(JSON.stringify(A),snapshot);\nvm.runInContext(pick('const advanceFeeZeroFields','function advanceCalendarPanel'),ctx);\nconst input={type:'number',value:'0',readOnly:false,disabled:false,closest:()=>true,classList:{add(){},remove(){}},validity:{badInput:false},form:{}};\nlisteners.focusin[0]({target:input});assert.equal(input.value,'');listeners.focusout[0]({target:input});assert.equal(input.value,'0');\nlisteners.focusin[0]({target:input});input.value='1250';listeners.focusout[0]({target:input});assert.equal(input.value,'1250');\ninput.value='0';listeners.focusin[0]({target:input});listeners.keydown[0]({target:input,key:'Enter'});assert.equal(input.value,'0');\nconst html=vm.runInContext(\"advanceCalendarEventPreview([{name:'Very long event',color:'#123456',detail:'secret detail'},{name:'Other',color:'#123456'}])\",ctx);assert.match(html,/\\+1 more/);assert.doesNotMatch(html,/secret detail/);\nvm.runInContext(\"advanceOpenCalendarDay({},'2026-06-22')\",ctx);assert.match(dialog.html,/Long Event &amp; detail/);assert.match(dialog.html,/Complete details/);assert.match(dialog.html,/01 Jun 2026 – 31 Jul 2026/);\nassert.match(s,/step2:\\{winter:\\{start:d\\('12-20'\\)/);assert.doesNotMatch(s,/Agreed payable fee/);assert.match(css,/height:72px!important;min-height:72px!important;max-height:72px!important/);assert.match(s,/else advanceOpenCalendarDay\\(s,b.dataset.advanceCalendarDay\\)/);\nconsole.log('PASS saved and new vacations, idempotent migration with preserved dates, compact calendar details, and safe zero fee editing');\n",str(root)],check=True)
+
 def main():
     root=Path(sys.argv[1]); live=read(sys.argv[2]); sha=os.environ['GITHUB_SHA']
     policy=read(HERE/'release-policy.json'); data=make_release(live,sha,policy,registry())
@@ -342,6 +453,7 @@ def main():
     # Install release metadata.
     (root/'developer-release.js').write_text((HERE/'developer-release.js').read_text())
     apply_full_owner_authority(root)
+    apply_vacation_calendar_fees(root)
     subprocess.run(['node',str(HERE/'test-full-owner.cjs'),str(root)],check=True)
     p=root/'index.html'; s=p.read_text()
     assert '</body>' in s and 'developer-release.js' not in s
