@@ -2,11 +2,11 @@ from pathlib import Path
 def patch(file,a,b):
  p=Path(file);s=p.read_text();assert s.count(a)==1,(file,a[:80],s.count(a));p.write_text(s.replace(a,b,1))
 # Only these explicitly public fields ever leave the private workspace.
-patch('bootstrap.js','function advanceCachedBranding(){',"""const publicSchoolKeys=['name','owner','phone','address','logo','photo','uiTheme'];
+patch('bootstrap.js','function advanceCachedBranding(){',"""const publicSchoolKeys=['name','owner','phone','address','logo','photo','uiTheme','uiDesign'];
 const publicSchoolThemeIds=["prism-ocean","royal-mosaic","garden-studio","sunset-gallery","nordic-canvas","candy-boutique","desert-atlas","alpine-paper","midnight-jewel","noir-aurora","velvet-lounge","cosmic-onyx"];
 function publicSchoolFields(source){
  const limits={name:150,owner:150,phone:100,address:500,logo:350000,photo:350000},out={};
- for(const k of publicSchoolKeys){if(k==='uiTheme'){if(publicSchoolThemeIds.includes(source?.uiTheme))out.uiTheme=source.uiTheme;continue;}let v=typeof source?.[k]==='string'?source[k]:'';out[k]=v.length<=limits[k]?v:'';}
+ for(const k of publicSchoolKeys){if(k==='uiDesign'){const a=typeof source?.uiDesign==='string'?source.uiDesign.split(':'):[];if(a.length===2&&['classic','seventeen','erp','bento','crystal','premium'].includes(a[0])&&publicSchoolThemeIds.includes(a[1]))out.uiDesign=source.uiDesign;continue;}if(k==='uiTheme'){if(publicSchoolThemeIds.includes(source?.uiTheme))out.uiTheme=source.uiTheme;continue;}let v=typeof source?.[k]==='string'?source[k]:'';out[k]=v.length<=limits[k]?v:'';}
  return out;
 }
 async function advanceReadPublicSchool(){

@@ -19,3 +19,4 @@ def apply(root):
     runpy.run_path(str(HERE/'advance-startup-theme.py'))['apply'](root)
     subprocess.run(['node','--check',str(app)],check=True)
     subprocess.run(['node',str(HERE/'test-advance-themes.cjs')],check=True)
+    runpy.run_path(str(HERE/'advance-design-build.py'))['apply'](root)

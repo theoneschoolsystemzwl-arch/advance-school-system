@@ -1,0 +1,28 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const source=fs.readFileSync(path.join(__dirname,'advance-design-studio.js'),'utf8');
+const theme=JSON.parse(fs.readFileSync(path.join(__dirname,'advance-theme-palettes.json'),'utf8'));
+let owner=true, saves=0, renderCount=0, published=[];
+const state={school:{uiTheme:theme[0].id}},dataset={language:'en'};
+const c={advanceThemePresets:theme,advanceThemeSaved:()=>state.school.uiTheme,advanceThemeLabel:(en)=>en,owner:()=>owner,ownerSettingsOpen:true,S:state,BOOT:{mode:'owner',cloud:true,flush:async()=>{}},WORKSPACE:'owner',document:{documentElement:{dataset},addEventListener(){}},window:{AdvanceApplyStartupTheme:()=>{},AdvancePublishPublicSchool:async p=>published.push(p.uiDesign)},esc:String,save:()=>{saves++;return true},render:()=>{renderCount++},toast:()=>{}};
+vm.createContext(c);vm.runInContext(source,c);
+const get=x=>vm.runInContext(x,c);
+(async()=>{
+ assert.equal(get('advanceDesignStyles.length'),6);
+ assert.equal(get('advanceDesignIds.length'),12);
+ assert.equal(get('advanceDesignPanel().match(/data-design-style=/g).length'),6);
+ assert.equal(get('advanceDesignPanel().match(/data-design-theme=/g).length'),12);
+ assert.equal(get('advanceDesignSaved().id'),'classic');
+ assert.equal(get('advanceDesignParse("bad:prism-ocean")'),null);
+ assert.equal(get('advanceDesignParse("bento:bad")'),null);
+ assert.ok(await get('advanceDesignSelect("bento","royal-mosaic")'));
+ assert.equal(state.school.uiDesign,'bento:royal-mosaic');
+ assert.ok(await get('advanceDesignSelect("erp","garden-studio")'));
+ assert.equal(state.school.uiDesignThemes.bento,'royal-mosaic');
+ assert.ok(await get('advanceDesignSelect("bento", S.school.uiDesignThemes.bento)'));
+ get('advanceDesignRefresh()');assert.equal(dataset.tossDesign,'bento');assert.equal(dataset.tossDesignTheme,'royal-mosaic');
+ assert.deepEqual(published,['bento:royal-mosaic','erp:garden-studio','bento:royal-mosaic']);
+ owner=false;assert.equal(get('advanceDesignPanel()'),'');assert.equal(await get('advanceDesignSelect("premium","prism-ocean")'),false);assert.equal(saves,3);
+ c.WORKSPACE='public';assert.equal(get('advanceDesignSaved().id'),'bento');
+ c.BOOT.publicBranding.uiDesign='invalid';assert.equal(get('advanceDesignSaved().id'),'classic');
+ console.log('Six designs, 72 style/theme combinations, school-only owner saves, theme recall, invalid values, and public fallback verified.');
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -209,5 +209,29 @@ const themeFamilies=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(here
 
 
 
+
+  // Real browser layout and CSS-variable contrast checks for all six designs.
+  const ds=fs.readFileSync(path.join(here,'advance-design-studio.js'),'utf8');
+  const designPresets=JSON.parse(fs.readFileSync(path.join(here,'advance-theme-palettes.json'),'utf8'));
+  const state={school:{uiTheme:themes[0]}};
+  const ctx={advanceThemePresets:designPresets,advanceThemeSaved:()=>state.school.uiTheme,advanceThemeLabel:en=>en,S:state,owner:()=>true,ownerSettingsOpen:true,BOOT:{mode:'owner'},WORKSPACE:'owner',document:{documentElement:{dataset:{language:'en'}},addEventListener(){}},window:{},esc:String};
+  vm.createContext(ctx);vm.runInContext(ds,ctx);
+  const studio=vm.runInContext('advanceDesignPanel()',ctx);
+  const fixture='<!doctype html><html data-language="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style></head><body><div id="root"><header class="top">TOSS Master</header><main class="wrap"><section class="hero"><h1>Owner Dashboard</h1></section>'+studio+'</main><nav class="bottom"><button>Dashboard</button><button>Fees</button></nav></div></body></html>';
+  const hex=h=>{if(h.length===4)h='#'+h.slice(1).split('').map(c=>c+c).join('');return [...h.slice(1).matchAll(/../g)].map(a=>parseInt(a[0],16)).concat(1)};
+  for(const width of [390,1100]){
+    const p=await browser.newPage({viewport:{width,height:844}});
+    try{
+      await p.setContent(fixture);
+      for(const id of ['classic','seventeen','erp','bento','crystal','premium'])for(const theme of themes){
+        await p.evaluate(({id,theme,family})=>Object.assign(document.documentElement.dataset,{tossDesign:id,tossDesignTheme:theme,advanceTheme:theme,advanceFamily:family}),{id,theme,family:themeFamilies[theme]});
+        const info=await p.evaluate(()=>{const c=getComputedStyle(document.documentElement);const panel=document.querySelector('#toss-design-studio');return {page:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,panel:panel.clientWidth,panelScroll:panel.scrollWidth,styles:panel.querySelectorAll('[data-design-style]').length,themes:panel.querySelectorAll('[data-design-theme]').length,ink:c.getPropertyValue('--appearance-ink').trim(),paper:c.getPropertyValue('--appearance-paper').trim(),surface:c.getPropertyValue('--appearance-surface').trim(),accent:c.getPropertyValue('--appearance-accent').trim(),onAccent:c.getPropertyValue('--appearance-on-accent').trim()}});
+        assert.equal(info.styles,6);assert.equal(info.themes,12);
+        assert.ok(info.scroll<=info.page+2&&info.panelScroll<=info.panel+2,JSON.stringify({width,id,theme,info}));
+        for(const [a,b] of [[info.ink,info.paper],[info.accent,info.surface],[info.accent,info.onAccent]])assert.ok(math.ratio(hex(a),hex(b))>=4.5,JSON.stringify({id,theme,a,b}));
+      }
+    }finally{await p.close()}
+  }
+  console.log('Design Studio: all 72 combinations fit mobile and desktop; palette contrast verified.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

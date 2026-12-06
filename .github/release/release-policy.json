@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Restore original TOSS Syllabus Generator inside Examination (Master review)",
-  "notesUr": "پرانے ٹاس سلیبس جنریٹر کی اصل کوڈنگ، کلاس اور سیشن کے ساتھ لنک، خودکار تقسیم اور A4 پرنٹ۔ صرف ماسٹر پر چیک کرنے کے لیے۔",
+  "title": "Six selectable TOSS Design Studio layouts (Master review)",
+  "notesUr": "چھ ڈیزائن، ہر ڈیزائن کی بارہ تھیمز، مالک کی الگ محفوظ سیٹنگ۔ موجودہ ڈیزائن اور سکول ریکارڈ برقرار؛ صرف ماسٹر پر آزمائش۔",
   "requiredFeatures": [],
   "masterOnly": true
 }
