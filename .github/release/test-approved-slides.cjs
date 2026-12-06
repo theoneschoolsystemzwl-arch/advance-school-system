@@ -1,0 +1,13 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const s=fs.readFileSync(require('path').join(process.argv[2],'academic.js'),'utf8');
+const helper=s.slice(s.indexOf('const tossSlidesMaster'),s.indexOf('const card=(s,style,i)=>'));
+const proj=s.slice(s.indexOf(' const approved={};'),s.indexOf(' lanes=laneConfig().map((l,i)=>{const keys='));
+const markup=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+const C={document:{documentElement:{dataset:{tossPictureMaster:'true',language:'en'}}},E:markup,lanes:[{height:100,seconds:5}],fiveHeightAttr:()=>'',fiveHeightStyle:()=>'',fiveDuration:()=>5,category:r=>r.category,portrait:(p,n)=>p?'<img src="'+markup(p)+'">':markup(n),month:'2026-12',x:{name:'2026'},feeOk:true,fee:{total:100000,received:80000,today:5000},money:n=>'PKR '+n/100,canParents:true,canStudent:true,people:[{},{}],groups:[[{}],[{}]],canAttend:true,working:true,d:'2026-12-07',attendanceRows:a=>[a.length,1,0,0,a.length-1,'50%'],pct:(a,b)=>b?(100*a/b)+'%':'—',staff:[{r:{role:'Teacher'}},{r:{role:'Admin'}}],allowed:k=>k===17,canExam:true,grouped:{paid:[{title:'FEE RECEIVED',name:'Father',sub:'AC1',result:'PKR 50'}],pending:[{title:'PAYMENT DUE',name:'Parent',sub:'AC2',result:'PKR 200'}],friday:[{title:'FIRST POSITION',cat:'FRIDAY TEST · 2026-12-04',name:'Student',sub:'Nursery · Roll 1'}],exam:[{title:'FIRST POSITION',cat:'EXAM RESULT · THIRD TERM',name:'<Student>',sub:'Nursery · Roll 1',photo:'data:image/png;base64,abc',result:'Grade A · 88%',detail:'354 / 400'}]}};
+vm.createContext(C);vm.runInContext(helper+'\n'+proj+'\nthis.out=approved',C);
+assert.equal(Object.keys(C.out).length,9);assert.equal(C.out.fees[0].visual.rows[1][1],'PKR 800');assert.equal(C.out.fees[0].visual.rows[2][1],'PKR 200');
+for(const k of ['fees','students','attendance','teachersummary','paid','friday','exam','staffsummary']){C.slide=C.out[k][0];const h=vm.runInContext("tossApprovedSlidesCard(slide,'fade',0)",C);assert.match(h,/toss-approved-slide/);assert.match(h,new RegExp('data-five-jump="'+k+'"'));assert.doesNotMatch(h,/undefined|NaN/);if(k==='exam'){assert.match(h,/&lt;Student>/);assert.match(h,/data:image/)}}
+C.canParents=false;C.canExam=false;C.canStudent=false;C.canAttend=false;
+vm.runInContext('{'+proj+'\nthis.restricted=approved}',C);assert.deepEqual(Object.keys(C.restricted),['fees','paid','pending']);assert.equal(C.restricted.paid[0].visual.paid[0].name,'AC1');
+C.document.documentElement.dataset.tossPictureMaster='false';vm.runInContext('{'+proj+'\nthis.child=approved}',C);assert.equal(Object.keys(C.child).length,0);
+console.log('PASS eight approved layouts, fee math, actual rank photos, permission boundaries and child guard');
