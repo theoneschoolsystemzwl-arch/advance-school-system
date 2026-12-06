@@ -197,6 +197,120 @@ const event=()=>({target:{matches:()=>true,querySelector:()=>({style:{}})},submi
 ''',str(p)],check=True)
 
 
+def apply_full_owner_authority(root):
+    """Delegate school operations without changing authenticated Owner identity or developer scope."""
+    from pathlib import Path
+    import subprocess
+    root=Path(root)
+    def edit(file,changes):
+        p=root/file;s=p.read_text()
+        for a,b in changes:
+            assert s.count(a)==1,(file,a[:120],s.count(a))
+            s=s.replace(a,b,1)
+        p.write_text(s)
+    # Authority is read from the UID-bound, owner-only Firestore grant, not from the workspace or account profile.
+    edit('bootstrap.js',[
+      ("return {f,profile:snap.data().profile,account}}", """const a=snap.data(),authority=a.role==='Admin'?f.db.doc(db,'advanceRoleAuthority',id):null;
+ const profile={...a.profile,fullOwnerAuthority:false};
+ if(authority){try{const grant=await f.db.getDocFromServer(authority);profile.fullOwnerAuthority=verifiedFullOwnerGrant(grant.data(),authentication.currentUser.uid)}catch(e){console.warn('Owner authority not available',e)}}
+ return {f,profile,account,authority}}"""),
+      ("async function adminContext(", """function verifiedFullOwnerGrant(grant,uid){return !!uid&&grant?.fullOwnerAuthority===true&&grant.grantedToUid===uid}
+function schoolOwnerAuthority(){return !!cloud&&!!cloud.authentication.currentUser&&(mode==='owner'&&cloud.authentication.currentUser.uid===OWNER_UID||mode==='admin'&&adminProfile?.role==='Admin'&&adminProfile.fullOwnerAuthority===true)}
+let authorityWatch=null;
+async function adminContext("""),
+      ("await loadCloud(x.f,x.profile);adminWatch=", """await loadCloud(x.f,x.profile);
+ if(x.authority)authorityWatch=x.f.db.onSnapshot(x.authority,{includeMetadataChanges:true},s=>{
+  if(s.metadata.fromCache||s.metadata.hasPendingWrites)return;
+  const next=verifiedFullOwnerGrant(s.data(),authentication.currentUser?.uid);
+  if(next!==adminProfile.fullOwnerAuthority){adminProfile.fullOwnerAuthority=next;location.reload()}
+ },()=>{if(adminProfile?.fullOwnerAuthority){adminProfile.fullOwnerAuthority=false;location.reload()}});
+ adminWatch="""),
+      ("adminWatch?.()},reset:", "adminWatch?.();authorityWatch?.()},reset:"),
+      ("if(mode!=='owner'||!cloud||cloud.authentication.currentUser?.uid!==OWNER_UID)throw Error('Only the authenticated school owner can use backup and recovery.');","if(!schoolOwnerAuthority())throw Error('Full Owner Authority required for backup and recovery.');"),
+      ("if(mode!=='owner'||!cloud||cloud.authentication.currentUser?.uid!==OWNER_UID)return;\n const p=publicSchoolFields", "if(!schoolOwnerAuthority())return;\n const p=publicSchoolFields"),
+      ("if(mode!=='owner'||!cloud||cloud.authentication.currentUser?.uid!==OWNER_UID)throw Error('Verified Owner required');","if(!schoolOwnerAuthority())throw Error('Full Owner Authority required');"),
+    ])
+    edit('app.js',[
+      ("function owner(){return auth?.role==='Owner'}","""function owner(){return auth?.role==='Owner'}
+function advanceSchoolOwnerAuthority(){return owner()||!!(advanceFullAdmin()&&BOOT.adminProfile?.fullOwnerAuthority===true)}
+window.AdvanceSchoolOwnerAuthority=advanceSchoolOwnerAuthority;"""),
+      ("queued&&owner()&&S.publicPageConfig","queued&&advanceSchoolOwnerAuthority()&&S.publicPageConfig"),
+      ("function advanceRememberBranding(){if(!owner()","function advanceRememberBranding(){if(!advanceSchoolOwnerAuthority()"),
+      ("if(!owner()||WORKSPACE!=='owner'||!BOOT.cloud)return;","if(!advanceSchoolOwnerAuthority()||WORKSPACE!=='owner'||!BOOT.cloud)return;"),
+      ("window.AdvancePublicProjection=null;if(owner())","window.AdvancePublicProjection=null;if(advanceSchoolOwnerAuthority())"),
+      ("if(!owner()||WORKSPACE!=='owner'||!BOOT.cloud||f.dataset.busy)return;","if(!advanceSchoolOwnerAuthority()||WORKSPACE!=='owner'||!BOOT.cloud||f.dataset.busy)return;"),
+      ("if(!owner()||!BOOT.cloud)throw Error('Owner session changed.');","if(!advanceSchoolOwnerAuthority()||!BOOT.cloud)throw Error('Owner authority changed.');"),
+      ("if(!owner()||g!==group||!q)return;","if(!advanceSchoolOwnerAuthority()||g!==group||!q)return;"),
+      ("+(owner()&&window.AdvancePermanentSessionPanel?","+(advanceSchoolOwnerAuthority()&&window.AdvancePermanentSessionPanel?"),
+      ("if(!owner()||!ownerSettingsOpen)advanceThemeDraft=null;","if(!advanceSchoolOwnerAuthority()||!ownerSettingsOpen)advanceThemeDraft=null;"),
+      ("if(!b||b.disabled||!owner()||!ownerSettingsOpen||advanceThemeSaving)return;","if(!b||b.disabled||!advanceSchoolOwnerAuthority()||!ownerSettingsOpen||advanceThemeSaving)return;"),
+      ("if(!owner()||!ownerSettingsOpen||advanceDesignBusy||!advanceDesignParse", "if(!advanceSchoolOwnerAuthority()||!ownerSettingsOpen||advanceDesignBusy||!advanceDesignParse"),
+      ("if(!b||b.disabled||!owner()||!ownerSettingsOpen||advanceDesignBusy)return;","if(!b||b.disabled||!advanceSchoolOwnerAuthority()||!ownerSettingsOpen||advanceDesignBusy)return;"),
+      ("if(auth&&owner()&&S.publicPageConfig","if(auth&&advanceSchoolOwnerAuthority()&&S.publicPageConfig"),
+      ("...(owner()?[['appearance'","...(advanceSchoolOwnerAuthority()?[['appearance'"),
+      ("+(admin?'Admin':'Owner')+' Settings Dashboard", "+(admin?(advanceSchoolOwnerAuthority()?'Administrator · Full Owner Authority':'Admin'):'Owner')+' Settings Dashboard"),
+      ("case 'employee-directory':if(owner())","case 'employee-directory':if(advanceSchoolOwnerAuthority())"),
+      ("if(advancePublicRefreshBusy||!owner()||!BOOT.cloud","if(advancePublicRefreshBusy||!advanceSchoolOwnerAuthority()||!BOOT.cloud"),
+    ])
+    p=root/'app.js';s=p.read_text()
+    # The two remaining owner-only early returns are theme and design panels, not the actual-owner identity or Master controls.
+    assert s.count("if(!owner())return '';")==2
+    s=s.replace("if(!owner())return '';","if(!advanceSchoolOwnerAuthority())return '';")
+    # School profile and Owner profile remain distinct. Give full Admin all SCHOOL profile fields, without replacing identity.
+    p.write_text(s)
+    # All academic Owner gates represent school-local operation; the role identity remains unchanged.
+    p=root/'academic.js';s=p.read_text()
+    assert 'function transferAuthorized(){return owner()' in s
+    s=s.replace('owner()','advanceSchoolOwnerAuthority()').replace("typeof owner==='function'", "typeof advanceSchoolOwnerAuthority==='function'")
+    p.write_text(s)
+    edit('employee.js',[
+      ("let info,editable=owner();try{", "let info,editable=owner()||advanceSchoolOwnerAuthority()&&auth.id!==id;try{"),
+      ("loading.remove();if(r.role==='Admin')editable=false;", """loading.remove();
+ if(r.role==='Admin'&&owner()){
+  const full=E('section');full.className='panel full-owner-authority';
+  const title=E('label');const check=E('input');check.type='checkbox';check.disabled=true;check.name='full-owner-authority';check.setAttribute('aria-label','Full Owner Authority');title.append(check,E('strong','Full Owner Authority · Admin = Owner'));
+  const msg=E('p','Checking Owner authority…');full.append(title,E('p','All operational and school settings powers, including session data transfer, deletion, backup, and public page. The real Owner retains control of this grant, personal identity, and Developer settings.'),msg);box.append(full);
+  try{const a=await window.AdvanceRoles.ownerCall({action:'authorityStatus',id});if(!full.isConnected)return;check.checked=a.fullOwnerAuthority===true;check.disabled=info.status!=='active';msg.textContent=check.disabled?'Activate the Admin login first.':check.checked?'Enabled':'Disabled';const save=B('Save Full Owner Authority',async()=>{if(check.disabled)return;save.disabled=true;try{await window.AdvanceRoles.ownerCall({action:'fullOwnerAuthority',id,enabled:check.checked});msg.textContent=check.checked?'Saved · Full Owner Authority enabled':'Saved · Full Owner Authority revoked';toast(msg.textContent)}finally{save.disabled=false}});save.disabled=check.disabled;full.append(save)}catch(e){msg.textContent='Could not read authority: '+e.message}
+ }
+ if(r.role==='Admin')editable=false;"""),
+      ("Owner-only security and account controls remain protected.","Full Owner Authority may be enabled only by the actual Owner."),
+      ("headerSearch:async(g,q)=>{if(!owner())","headerSearch:async(g,q)=>{if(!advanceSchoolOwnerAuthority())"),
+    ])
+    edit('role-accounts.js',[
+      ("if(action==='authority'){if(!owner())throw Error('Only Owner can grant role authority');const a=(await f.db.getDocFromServer(account)).data();if(payload.enabled&&(!a||a.status!=='active'||a.role!=='Admin'))throw Error('Activate this Admin account first');await f.db.setDoc(f.db.doc(db,'advanceRoleAuthority',id),{canEditRoles:payload.enabled===true,grantedToUid:a?.uid||'',updatedAt:f.db.serverTimestamp()});return {status:'saved'}}", """if(action==='authority'||action==='fullOwnerAuthority'){
+ if(!owner()||roleOf(id)!=='Admin')throw Error('Only the actual Owner can grant Admin authority');
+ const ref=f.db.doc(db,'advanceRoleAuthority',id);
+ await f.db.runTransaction(db,async tx=>{
+  const accountSnap=await tx.get(account),priorSnap=await tx.get(ref),a=accountSnap.data(),prior=priorSnap.data();
+  if(payload.enabled&&(!a||a.status!=='active'||a.role!=='Admin'||!a.uid))throw Error('Activate this Admin account first');
+  const uid=a?.uid||'',same=!!uid&&prior?.grantedToUid===uid;
+  const next={canEditRoles:same&&prior.canEditRoles===true,fullOwnerAuthority:same&&prior.fullOwnerAuthority===true,grantedToUid:uid,updatedAt:f.db.serverTimestamp()};
+  next[action==='authority'?'canEditRoles':'fullOwnerAuthority']=payload.enabled===true;
+  tx.set(ref,next);
+ });return {status:'saved'}
+}"""),
+      ("return {enabled:snap.exists()&&snap.data().canEditRoles===true&&a?.status==='active'&&snap.data().grantedToUid===a.uid}","const grant=snap.data(),valid=a?.status==='active'&&a.role==='Admin'&&!!a.uid&&grant?.grantedToUid===a.uid,fullOwnerAuthority=!!valid&&grant.fullOwnerAuthority===true;return {enabled:!!valid&&(grant.canEditRoles===true||fullOwnerAuthority),roleAuthority:!!valid&&grant.canEditRoles===true,fullOwnerAuthority}"),
+    ])
+    edit('employee.js',[
+      ("check.disabled=false;row.append(save)}catch(e){msg.textContent=e.message}}}", """check.disabled=false;row.append(save);
+ const full=E('input');full.type='checkbox';full.name='full-owner-authority';full.checked=info.fullOwnerAuthority===true;full.setAttribute('aria-label','Full Owner Authority');const label2=E('label');label2.className='full-owner-authority';label2.append(full,E('strong','Full Owner Authority · Admin = Owner'));const note=E('p',full.checked?'Enabled':'Disabled');const saveFull=B('Save Full Owner Authority',async()=>{saveFull.disabled=true;try{await window.AdvanceRoles.ownerCall({action:'fullOwnerAuthority',id:r.id,enabled:full.checked});note.textContent=full.checked?'Saved · Enabled':'Saved · Revoked';toast(note.textContent)}finally{saveFull.disabled=false}});row.append(label2,E('small','All school operations, including session transfer, school settings and backup. Only the actual Owner can change this grant.'),note,saveFull)
+ }catch(e){msg.textContent=e.message}}}"""),
+    ])
+    # The ordinary role-authority switch displays its own flag, not the derived full-authority result.
+    edit('employee.js', [("check.checked=info.enabled;msg.textContent=info.enabled?", "check.checked=info.roleAuthority;msg.textContent=info.roleAuthority?")])
+    # Developer panel stays inaccessible. The full Admin gets just school backup/recovery.
+    edit('developer-release.js',[
+      ("const host=document.querySelector('#owner-settings');if(!host||typeof window.owner!=='function'||!window.owner())return;", """const host=document.querySelector('#owner-settings');if(!host||typeof window.owner!=='function')return;
+ if(!window.owner()){
+  if(window.AdvanceSchoolOwnerAuthority?.()&&!host.querySelector('[data-admin-owner-backup]')){const panel=tag('section');panel.dataset.adminOwnerBackup='1';panel.className='panel section';panel.append(backupPanel());host.append(panel)}
+  return;
+ }""")
+    ])
+    p=root/'compact.css';p.write_text(p.read_text()+"\n.full-owner-authority{border:2px solid #159366!important;padding:12px!important;margin:8px 0!important}.full-owner-authority label{display:flex;align-items:center;gap:10px}.full-owner-authority input{width:22px;height:22px;accent-color:#15803d}#owner-settings[data-settings-pane]:not([data-settings-pane=system]) [data-admin-owner-backup]{display:none!important}\n")
+    for file in ['app.js','academic.js','employee.js','role-accounts.js','bootstrap.js','developer-release.js']:
+        subprocess.run(['node','--check',str(root/file)],check=True)
+
+
 def main():
     root=Path(sys.argv[1]); live=read(sys.argv[2]); sha=os.environ['GITHUB_SHA']
     policy=read(HERE/'release-policy.json'); data=make_release(live,sha,policy,registry())
@@ -227,6 +341,8 @@ def main():
         subprocess.run(['node','--check',str(root/name)],check=True)
     # Install release metadata.
     (root/'developer-release.js').write_text((HERE/'developer-release.js').read_text())
+    apply_full_owner_authority(root)
+    subprocess.run(['node',str(HERE/'test-full-owner.cjs'),str(root)],check=True)
     p=root/'index.html'; s=p.read_text()
     assert '</body>' in s and 'developer-release.js' not in s
     p.write_text(embed_release(s,data).replace('</body>',f'<script src="/developer-release.js?v={sha}" defer></script></body>'))
