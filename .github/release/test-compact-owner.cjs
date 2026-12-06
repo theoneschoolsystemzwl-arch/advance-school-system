@@ -1,0 +1,17 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const root=process.argv[2],app=fs.readFileSync(root+'/app.js','utf8'),acad=fs.readFileSync(root+'/academic.js','utf8'),css=fs.readFileSync(root+'/compact.css','utf8');
+const start=app.indexOf('function banner(small=false)'),end=app.indexOf('function head(){',start);
+const ctx={owner:()=>true,advanceFullAdmin:()=>false,advanceFullTeacher:()=>false,S:{school:{name:'Example School',owner:'Example Owner',designation:'Director',qualification:'IT',phone:'03000000000',email:'owner@example.com',birthDate:'2000-01-01',joiningDate:'2026-01-01',photo:'data:image/gif;base64,R0lGODlhAQABAAAAACw='}},advanceOwnerPhotoAllowed:()=>true,esc:String,auth:{id:'O1'},ownerSettingsOpen:false,button:(a,l)=>'<button data-action="'+a+'">'+l+'</button>',advanceSchoolLogo:()=>'<span>Logo</span>'};
+const html=vm.runInNewContext(app.slice(start,end)+';banner(true)',ctx);
+for(const v of ['toss-owner-compact','Example School','Example Owner','Director','IT','03000000000','owner@example.com','2000-01-01','2026-01-01','data-owner-photo-zoom','data-action="owner"','Owner Settings'])assert.ok(html.includes(v),v);
+assert.ok(css.includes('width:clamp(46.4px,15.2vw,80px)!important'));
+assert.ok(!acad.includes('data-ledger-search class="advance-fee-search"'));
+assert.ok(acad.includes('window.AdvanceFeeHeaderSearch'));
+const i=acad.indexOf('function advanceLedgerPage(x)'),j=acad.indexOf('if(!p||!q)return dir;',i)+'if(!p||!q)return dir;'.length;
+const js=acad.slice(i,j)+'}';
+const ledgerCtx={ledgerCanView:()=>true,idNumber:x=>Number(x.replace(/\D/g,'')),ledgerSearch:'',ledgerAccount:'',ledgerParentProfile:(x,a)=>a.profile,advanceLedgerMonths:()=>Array(12),picker:()=>'',esc:String};
+const render=vm.runInNewContext(js+';advanceLedgerPage',ledgerCtx);
+const session={name:'2026',start:'2026-01-01',end:'2026-12-31',status:'Active',familyAccounts:{AC1:{number:'AC1',profile:{father:{name:'First Example',phone:'123'}}},AC2:{number:'AC2',profile:{father:{name:'Second Example',phone:'456'}}}}};
+let result=render(session);assert.match(result,/2 Parent AC/);assert.match(result,/AC1/);assert.match(result,/AC2/);assert.doesNotMatch(result,/data-ledger-search/);
+ledgerCtx.ledgerSearch='456';result=render(session);assert.match(result,/AC2/);assert.doesNotMatch(result,/data-id="AC1"/);
+console.log('PASS owner information and settings preserved; duplicate fee search removed; existing global search filter retained.');

@@ -2225,3 +2225,9 @@ python3 .release-input/.github/release/advance-owner-session-delete.py hosting-p
 node --check hosting-public/academic.js
 node .release-input/.github/release/test-owner-session-delete.cjs hosting-public/academic.js
 printf '%s\n' '#owner-settings [data-backup-recovery] [hidden]{display:none!important}' '#owner-settings [data-backup-recovery] details{padding:8px;margin:6px 0;border:1px solid currentColor;border-radius:8px}' '#owner-settings [data-backup-recovery] summary{font-weight:800;cursor:pointer}' '#owner-settings [data-backup-recovery] a[download]{display:block;margin:6px 0;overflow-wrap:anywhere}' >> hosting-public/compact.css
+
+# Compact only the owner card and remove the duplicate search inside Parent Fee.
+python3 .release-input/.github/release/advance-compact-owner.py hosting-public
+node --check hosting-public/app.js
+node --check hosting-public/academic.js
+node .release-input/.github/release/test-compact-owner.cjs hosting-public

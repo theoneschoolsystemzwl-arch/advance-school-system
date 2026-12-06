@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Owner session deletion and simpler encrypted school backup",
-  "notesUr": "اونر کسی بھی سیشن کو بند ہونے کا انتظار کیے بغیر حذف کر سکتا ہے۔ محفوظ بیک اپ ڈاؤن لوڈ اور ریکوری کے واضح الگ مراحل۔",
+  "title": "Compact owner card and remove duplicate Parent Fee search",
+  "notesUr": "اونر کارڈ کمپیکٹ، تصویر 20 فیصد چھوٹی، پیرنٹ فیس کی اضافی سرچ ختم اور اصل سرچ برقرار۔",
   "requiredFeatures": [],
-  "masterOnly": false
+  "masterOnly": true
 }
