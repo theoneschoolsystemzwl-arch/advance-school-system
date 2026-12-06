@@ -31,6 +31,10 @@ const makeClient=()=>{
  z.ctx.base=seed;z.ctx.local=copy(seed);z.ctx.remote=copy(seed);z.ctx.local.academic.familyRegistry.parents.AC3={number:'AC3',name:'X'};z.ctx.remote.academic.familyRegistry.parents.AC3={number:'AC3',name:'Y'};
  assert.throws(()=>z.run('advanceWorkspaceMerge(base,local,remote)'),e=>e.code==='workspace-conflict');
  z.ctx.local=copy(seed);z.ctx.remote=copy(seed);z.ctx.local.academic.sessions[0].familyAccounts.AC1.feeLedgerMonths.jan.paid=20;z.ctx.remote.academic.sessions[0].familyAccounts.AC1.feeLedgerMonths.jan.paid=30;assert.throws(()=>z.run('advanceWorkspaceMerge(base,local,remote)'),e=>e.code==='workspace-conflict');
+ // Equal fee amounts submitted independently must not produce two receipts for one ledger amount.
+ z.ctx.local=copy(seed);z.ctx.remote=copy(seed);
+ for(const [v,id] of [[z.ctx.local,'P1'],[z.ctx.remote,'P2']]){const a=v.academic.sessions[0].familyAccounts.AC1;a.feeLedgerMonths.jan.paid=20;a.feeLedgerPayments=[{id,amountCents:10}];}
+ assert.throws(()=>z.run('advanceWorkspaceMerge(base,local,remote)'),e=>e.code==='workspace-conflict');
  // Two simultaneous submissions of the same record preserve server data, never overwrite.
  const p=makeClient(),q=makeClient();p.ctx.rev=q.ctx.rev=server.revision;p.ctx.lastSaved=q.ctx.lastSaved=server.snapshot;const pData=JSON.parse(server.snapshot),qData=copy(pData);pData.school.phone='3';qData.school.phone='4';
  const outcomes=await Promise.allSettled([p.save(pData),q.save(qData)]);assert.equal(outcomes.filter(v=>v.status==='fulfilled').length,1);assert.equal(outcomes.filter(v=>v.status==='rejected'&&v.reason.code==='workspace-conflict').length,1);

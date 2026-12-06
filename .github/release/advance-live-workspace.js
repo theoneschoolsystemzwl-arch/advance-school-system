@@ -7,7 +7,11 @@ function advanceWorkspaceMerge(base,local,remote,path=[]){
  // A financial month is one transaction, not an arbitrary collection of independent fields.
  if(path.length>=2&&['feeLedgerMonths','feeLedgerLocks'].includes(path.at(-2)))return conflict();
  if([base,local,remote].every(obj)){
-  if(path.at(-2)==='familyAccounts'&&!eq(base.feeLedgerMonths,local.feeLedgerMonths)&&!eq(base.feeLedgerMonths,remote.feeLedgerMonths)&&!eq(local.feeLedgerMonths,remote.feeLedgerMonths))return conflict();
+  if(path.at(-2)==='familyAccounts'){
+   const financial=v=>['feeLedgerMonths','feeLedgerPayments','feeLedgerLocks','feeLedgerLockAudit'].map(k=>v[k]);
+   const [b,l,r]=[base,local,remote].map(financial);
+   if(!eq(b,l)&&!eq(b,r)&&!eq(l,r))return conflict();
+  }
   const out={};for(const k of new Set([...Object.keys(remote),...Object.keys(local),...Object.keys(base)])){
    const v=advanceWorkspaceMerge(base[k],local[k],remote[k],[...path,k]);
    if(v!==undefined)Object.defineProperty(out,k,{value:v,enumerable:true,writable:true,configurable:true});
