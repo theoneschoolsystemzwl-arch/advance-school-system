@@ -9,8 +9,8 @@ const {chromium}=require('playwright');
  const WORKSPACE='owner',auth={role:'Owner',id:'O1'},S={school:{name:'Test School',owner:'Test Owner'},employeeDirectory:{records:{O1:{id:'O1',role:'Owner',employeeId:'EMP1',name:'Test Owner'}},next:{Teacher:1},accepted:{}}};
  const BOOT={cloud:true,advanceAgreementDraftScope:()=> 'test-owner-uid',advanceSalaryPolicyRead:async()=>({pointRate:100,revision:0}),advanceSalaryAssessmentRead:async()=>null,advanceEmploymentPrivateRead:async()=>({}),teacherAgreementPrivateRead:async()=>({}),advanceMonthlyPolicyRead:async()=>null};
  let tab=16,group=3,academicContentOpen=true,ownerSettingsOpen=false;
- const owner=()=>true,editor=()=>true,allowed=()=>true,advanceFullAdmin=()=>false,advanceFullTeacher=()=>false,advancePermissionRows=()=>[],today=()=> '2026-12-08',toast=(m)=>{window.lastToast=m;},render=()=>{},current=()=>({id:'s1',name:'2026',start:'2026-01-01',end:'2026-12-31',classes:[{id:'play',name:'Play',active:true}]});
- window.AdvanceTeacherAgreement={session:current,dates:(s,j,m)=>({start:j,min:'2026-01',max:'2026-12',month:m||'2026-12'})};
+ const owner=()=>true,editor=()=>true,allowed=()=>true,advanceFullAdmin=()=>false,advanceFullTeacher=()=>false,advancePermissionRows=()=>[],today=()=> '2026-12-08',toast=(m)=>{window.lastToast=m;},render=()=>{},mockSession=()=>({id:'s1',name:'2026',start:'2026-01-01',end:'2026-12-31',classes:[{id:'play',name:'Play',active:true}]});
+ window.AdvanceTeacherAgreement={staffSession:mockSession,session:mockSession,dates:(s,j,m)=>({start:j,min:'2026-01',max:'2026-12',month:m||'2026-12'})};
  `});
  await page.addScriptTag({content:fs.readFileSync(path.join(root,'employee.js'),'utf8')});
  await page.evaluate(()=>{window.AdvanceEmployee.resetRegistration();window.AdvanceEmployee.mountDirectory()});
@@ -23,6 +23,22 @@ const {chromium}=require('playwright');
  assert.equal(await form.locator('[name=salaryBasis]:visible').count(),0);
  assert.equal(await form.locator('[data-agreement-section=B] [name=agreementDuration]:visible').count(),1);
  assert.equal(await form.locator('[name=payPackageChoice]:visible').count(),3);
+ // No global current() exists in production: the academic bridge supplies the selected session.
+ assert.equal(await page.evaluate(()=>typeof current),'undefined');
+ assert.equal(await form.locator('[name=assignedClass]').count(),1);
+ const save=form.locator('[data-agreement-save]');
+ assert.equal(await save.isEnabled(),true);
+ await save.click();
+ assert.match(await form.locator('[data-agreement-save-status]').innerText(),/Save failed:.*Full name/);
+ assert.equal(await save.isEnabled(),true);
+ await form.locator('[name=name]').fill('Test Teacher');
+ await form.locator('[name=email]').fill('teacher@example.test');
+ await form.locator('[name=phone]').fill('03000000000');
+ await form.locator('[name=confirmed]').check();
+ await save.click();
+ assert.match(await form.locator('[data-agreement-save-status]').innerText(),/Select at least one skill or qualification/);
+ assert.equal(await save.isEnabled(),true);
+
  await form.getByLabel('I know English / English Teacher').check();
  await form.getByLabel('Teaching Experience (Years)').selectOption('3');
  await form.locator('.advance-skill-head').nth(1).click();
@@ -83,6 +99,13 @@ const {chromium}=require('playwright');
   assert.equal(await form.locator('[name=payScale]:visible').count(),0);
   assert.equal(await form.locator('[name=name]').inputValue(),'Existing '+id);
  }
+ 
+ // Setup failure must leave the button clickable and display the real error on tap.
+ await page.evaluate(()=>{window.AdvanceTeacherAgreement.session=()=>{throw Error('Select an open academic session first.')};tab=16;window.AdvanceEmployee.resetRegistration();window.AdvanceEmployee.mountDirectory()});
+ await page.waitForSelector('[data-agreement-save]');
+ assert.equal(await save.isEnabled(),true);
+ await save.click();
+ assert.match(await form.locator('[data-agreement-save-status]').innerText(),/Select an open academic session first/);
  assert.deepEqual(errors,[]);
  console.log('PASS fixed nine tabs, live 96 points × 100 − 600 = 9000, read-only agreement salary, all five existing employee edit routes and saved pay preserved');
  }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

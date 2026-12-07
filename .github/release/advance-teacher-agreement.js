@@ -33,6 +33,8 @@ function teacherAgreementDateBounds(session,joining,month){
 }
 function teacherAgreementSession(){const x=current();if(!x||['Closed','Historical'].includes(x.status))throw Error('Select an open academic session first.');return x}
 window.AdvanceTeacherAgreement={
+ // Staff UI lives in a separate script closure; use the actual selected academic session.
+ staffSession(){return current()||null},
  read(id){const x=current();if(!x)return null;const r=teacherRoster(x).find(r=>r.id===id);return r?{...r,sessionId:x.id,sessionName:x.name}:null},
  session(){const x=teacherAgreementSession();return {id:x.id,name:x.name,start:x.start,end:x.end}},
  dates(session,joining,month){return teacherAgreementDateBounds(session,joining,month)},

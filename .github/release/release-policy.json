@@ -1,7 +1,7 @@
 {
   "kind":"development",
-  "title":"Master employee agreement save-step checkpoints",
-  "notesUr":"ہر سکل، تعلیم، اسکول تجربہ اور فارم سیکشن کا الگ ڈرافٹ سیو؛ ڈاکومنٹس سمیت اسی ڈیوائس پر دوبارہ کھولیں۔ حتمی معاہدہ اور پے رول الگ۔",
+  "title":"Master agreement session bridge and actionable Save error messages",
+  "notesUr":"سیشن فنکشن اور Save Step کی خرابی دور، Save Agreement دبانے پر اصل ایرر واضح ہوگا۔",
   "requiredFeatures":[],
   "masterOnly":true
 }

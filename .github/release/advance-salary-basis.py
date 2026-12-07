@@ -180,3 +180,23 @@ html body #root#root#root .advance-skill-job{display:grid;gap:5px;padding:7px;bo
 html body #root#root#root .advance-step-save{width:100%;border:1px solid #674497!important;border-radius:7px;background:#f0eafa!important;color:#351567!important;font-weight:600;padding:9px!important}
 html body #root#root#root [data-draft-note]{display:block;color:var(--text,#356a48);font-size:12px;overflow-wrap:anywhere}
 """)
+
+ # The academic current() helper is private to academic.js. Never assume it is global.
+ p=root/'employee.js';s=p.read_text()
+ final('function advanceAppointmentControls(f,prior,role){',"""function advanceStaffSession(){return window.AdvanceTeacherAgreement.staffSession()}
+function advanceAppointmentControls(f,prior,role){""")
+ # Existing appointment, profile and payroll paths must all use the same live session.
+ s=s.replace('current()?.classes','advanceStaffSession()?.classes').replace('const x=current();','const x=advanceStaffSession();').replace('x=current();','x=advanceStaffSession();')
+ final("const readyMessage=E('p');","let setupError='';const readyMessage=E('p');")
+ final("try{categoryFields();readyMessage.hidden=true;}","try{categoryFields();setupError='';readyMessage.hidden=true;}")
+ final("catch(e){roleReady=false;try{f.advanceAgreementRefresh()}catch(layoutError){f.style.setProperty('display','none','important');readyMessage.textContent='New agreement could not open: '+layoutError.message;readyMessage.hidden=false;return}readyMessage.textContent='Agreement setup: '+e.message;readyMessage.hidden=false;}","catch(e){roleReady=false;setupError=e.message||'Agreement setup failed';try{f.advanceAgreementRefresh()}catch(layoutError){setupError+=' · Layout: '+layoutError.message}readyMessage.textContent='Agreement setup: '+setupError;readyMessage.hidden=false;}")
+ final("const saveButton=f.querySelector('button[type=submit]');if(saveButton)saveButton.disabled=!roleReady;","")
+ final("submit(f,'Save Agreement',async(fd,m)=>{","advanceAgreementSubmit(f,()=>!roleReady?(setupError||'Agreement is not ready. Select an open academic session.'):null,async(fd,m)=>{")
+ final("profileView(id,!oldRecord);});f.querySelector('button[type=submit]').disabled=!roleReady;}","profileView(id,!oldRecord);});}")
+ final('function advanceAgreementDraftStore(key,action,value){',(HERE/'advance-agreement-submit.js').read_text()+'\nfunction advanceAgreementDraftStore(key,action,value){')
+ p.write_text(s);subprocess.run(['node','--check',str(p)],check=True)
+ css=root/'compact.css';css.write_text(css.read_text()+"""
+html body #root#root#root [data-agreement-save-status]{white-space:normal;overflow-wrap:anywhere;padding:8px;border-radius:6px}
+html body #root#root#root [data-agreement-save-status]:empty{display:none}
+html body #root#root#root [data-agreement-save-status][data-error=true]{color:#a00025!important;background:#ffebee!important;border:1px solid #d88a9b!important;font-weight:600}
+""")

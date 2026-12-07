@@ -12,7 +12,7 @@ function advanceAgreementDraftStore(key,action,value){
 }
 function advanceAgreementDraft(form,context){
  let busy=false,message="";
- const key=()=>JSON.stringify([BOOT.advanceAgreementDraftScope(),current()?.id||'',context().role,context().id||'new']);
+ const key=()=>JSON.stringify([BOOT.advanceAgreementDraftScope(),advanceStaffSession()?.id||'',context().role,context().id||'new']);
  const controls=()=>Array.from(form.querySelectorAll('[data-agreement-section] input,[data-agreement-section] select,[data-agreement-section] textarea')).filter(n=>!n.closest('[data-point-skill],[data-agreement-salary-summary]')&&n.name&&n.type!=='hidden'&&!n.readOnly&&!n.disabled);
  const rows=()=>{const count=new Map();return controls().map(n=>{const stem=n.name+'|'+n.type+(['radio','checkbox'].includes(n.type)?'|'+n.value:'');const ix=(count.get(stem)||0)+1;count.set(stem,ix);return [stem+'|'+ix,n]})};
  const note=(text)=>{message=text;for(const n of form.querySelectorAll('[data-draft-note]'))n.textContent=message};
