@@ -24,7 +24,7 @@ previous_pay=desired[:desired.index('    // Private teacher agreement attachment
 if live[0]['content'].strip()==desired:
     print('Rules already current')
 else:
-    assert live[0]['content'].strip() in (expected,pre_pay,Path('/tmp/pre-full-owner.rules').read_text().strip(),previous_pay.strip(),Path('/tmp/public-school-baseline.rules').read_text().strip(),directory,legacy,motion_prior,height_prior,height_140_prior,theme_prior,design_prior),'Live rules differ from exact reviewed baseline; no update'
+    assert live[0]['content'].strip() in (expected,pre_pay,Path('/tmp/pre-staff-pay.rules').read_text().strip(),Path('/tmp/pre-full-owner.rules').read_text().strip(),previous_pay.strip(),Path('/tmp/public-school-baseline.rules').read_text().strip(),directory,legacy,motion_prior,height_prior,height_140_prior,theme_prior,design_prior),'Live rules differ from exact reviewed baseline; no update'
     # The rules API compiles before the release can be changed.
     new=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})
     assert call(release)['rulesetName']==old['rulesetName'],'Concurrent rules change; no update'

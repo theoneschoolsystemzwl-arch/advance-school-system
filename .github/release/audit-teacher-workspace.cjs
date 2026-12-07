@@ -31,6 +31,32 @@ const p=Object.fromEntries(keys.map(k=>[k,'write']));
  await assertSucceeds(setDoc(acc(owner,'A9'),{id:'A9',role:'Admin',uid:'payadmin',alias:'payadmin@test.invalid',status:'active',profile:{id:'A9',role:'Admin',permissions:adminPerms}}));
  await assertSucceeds(setDoc(doc(admin,'advanceAdminBindings','payadmin'),{id:'A9'}));
  await assertSucceeds(getDoc(payroll(admin)));
+ if(fs.readFileSync('firestore-owner.rules','utf8').includes('match /advanceStaffPayroll/')){
+  const staff=(d,id='A9_2026-01',session='s2026')=>doc(d,'advanceStaffPayroll',session,'months',id);
+  const record={sessionId:'s2026',role:'Admin',staffId:'A9',staffName:'Test Admin',month:'2026-01',payDate:'2026-01-31',basic:100000,bonus:10000,deduction:5000,net:105000,paid:50000,balance:55000,revision:1};
+  await assertSucceeds(setDoc(staff(owner),record));await assertSucceeds(getDoc(staff(admin)));
+  await assertFails(getDoc(staff(t)));await assertFails(getDoc(staff(other)));
+  await assertFails(updateDoc(staff(t),{revision:2,paid:55000,balance:50000}));
+  await assertFails(setDoc(staff(owner,'A9_2026-01','s2027'),record));
+  await assertFails(setDoc(staff(owner,'E1_2026-01'),{...record,staffId:'E1'}));
+  await assertSucceeds(setDoc(staff(admin,'E1_2026-01'),{...record,role:'Employee',staffId:'E1'}));
+  await assertFails(updateDoc(staff(admin),{revision:2,balance:1}));
+  await assertFails(updateDoc(staff(admin),{revision:3}));
+  await assertSucceeds(updateDoc(staff(admin),{revision:2,paid:55000,balance:50000}));
+  await assertSucceeds(setDoc(staff(owner,'O1_2026-01'),{...record,role:'Owner',staffId:'O1'}));
+  await assertFails(setDoc(staff(owner,'O2_2026-01'),{...record,role:'Owner',staffId:'O2'}));
+  const registry=d=>doc(d,'advanceStaffRegistry','identity');
+  const ids={ids:{O1:'EMP1',A9:'EMP2'},nextEmp:3,nextRole:{A:10,T:1,E:1},revision:1};
+  if(fs.readFileSync('firestore-owner.rules','utf8').includes('match /advanceStaffRegistry/identity')){
+    await assertSucceeds(setDoc(registry(owner),ids));
+    await assertSucceeds(getDoc(registry(admin)));await assertFails(getDoc(registry(t)));await assertFails(getDoc(registry(other)));
+    await assertFails(setDoc(registry(admin),{...ids,ids:{O1:'EMP1',A9:'EMP4'},revision:2}));
+    await assertFails(setDoc(registry(admin),{...ids,ids:{O1:'EMP1'},revision:2}));
+    await assertSucceeds(setDoc(registry(admin),{...ids,ids:{...ids.ids,T1:'EMP3'},nextEmp:4,nextRole:{A:10,T:2,E:1},revision:2}));
+  }
+  console.log('PASS private Admin/Employee payroll: role and session isolation, amounts, revision and Teacher denial');
+ }
+
  if(fs.readFileSync('firestore-owner.rules','utf8').includes('match /advanceTeacherAgreementPrivate/')){
  const agree=(d,session='s2026')=>doc(d,'advanceTeacherAgreementPrivate',session,'teachers','T1');
  const detail={sessionId:'s2026',teacherId:'T1',bankName:'Test Bank',accountNumber:'12345',documents:{qualification:{name:'test.pdf',mime:'application/pdf',base64:'JVBERg=='}},revision:1};
