@@ -31,3 +31,8 @@ p.write_text(s.replace(marker,'''    // Private staff personal data and salary r
       allow list, delete: if false;
     }
 '''+marker,1))
+
+# Save the exact previous release rules before compiling scoped class grants.
+Path('/tmp/pre-class-scope.rules').write_text(p.read_text())
+import runpy
+runpy.run_path(str(Path(__file__).with_name('advance-class-scope-rules.py')))

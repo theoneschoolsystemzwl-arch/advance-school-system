@@ -45,3 +45,8 @@ function profileRows(r){""")
  patch('academic.js',"['Basic pay',r.basic],['Bonus',r.bonus],['Deduction',r.deduction]","['Basic pay',r.basic],['Bonus',r.bonus],...(r.annualCycleMonth?[['Annual payout (included)',r.annualPayoutPaisa]]:[]),['Deduction',r.deduction]")
 
  patch('academic.js',"if(pkg)html+='<p>Payroll package: '+esc(advancePayPackageNames[pkg])","if(staffCalc?.daily)html+='<p>Daily payroll policy · statutory overtime paid monthly</p>';if(pkg)html+='<p>Payroll package: '+esc(advancePayPackageNames[pkg])")
+
+ # Install independently tested scoped class portal after payroll changes.
+ import runpy,subprocess
+ runpy.run_path(str(Path(__file__).with_name('advance-class-scope-build.py')))['apply'](root)
+ subprocess.run(['node',str(Path(__file__).with_name('test-class-scope.cjs'))],check=True)
