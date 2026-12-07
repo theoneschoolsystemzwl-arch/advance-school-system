@@ -109,3 +109,19 @@ html body #root#root#root#root#root .advance-linear-agreement .advance-sibling-c
 html body #root#root#root#root#root .advance-linear-agreement .advance-sibling-counts input{width:100%!important;min-width:0!important;max-width:100%!important}
 html body #root#root .advance-linear-agreement .advance-assessment-status{padding:7px;border:1px solid var(--appearance-edge,#b2c2d0);border-radius:6px;font-size:12px}
 """)
+ # Present the points total before the applicable basic pay is provided.
+ # This is an estimate only; the final agreement is still validated with a real basic wage.
+ p=root/'employee.js';s=p.read_text()
+ final('const rec=records(),model=advanceSmartSalary(rec);','const rec=records(),hasBasic=Number.isSafeInteger(rec.lawfulBasic)&&rec.lawfulBasic>0,model=advanceSmartSalary({...rec,lawfulBasic:hasBasic?rec.lawfulBasic:1});')
+ final('latest=model;applySalary.disabled=!policy||loading;','if(!hasBasic){result.textContent="Total Points: "+model.points+" | Points Pay: PKR "+model.premium.toLocaleString("en-PK")+" | Enter applicable basic wage to finalize.";return;}latest=model;applySalary.disabled=!policy||loading;')
+ p.write_text(s)
+ subprocess.run(['node','--check',str(p)],check=True)
+ css=root/'compact.css';css.write_text(css.read_text()+"""
+html body #root#root#root .advance-linear-agreement [data-agreement-section=B] table th:nth-child(1){width:25%!important}
+html body #root#root#root .advance-linear-agreement [data-agreement-section=B] table th:nth-child(2){width:60%!important}
+html body #root#root#root .advance-linear-agreement [data-agreement-section=B] table th:nth-child(3){width:15%!important}
+html body #root#root#root .advance-linear-agreement .advance-points-detail>select{grid-column:1/-1!important;min-width:0!important;width:100%!important}
+html body #root#root#root .advance-linear-agreement .advance-points-detail>input:not([type=checkbox]){min-width:0!important;width:100%!important}
+html body #root#root#root .advance-linear-agreement .advance-scale-worksheet table th:nth-child(3){display:none!important}
+html body #root#root#root .advance-linear-agreement .advance-scale-worksheet table th:nth-child(2){width:75%!important}
+""")
