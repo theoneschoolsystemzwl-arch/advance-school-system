@@ -1,7 +1,7 @@
 {
   "kind": "development",
-  "title": "Master employee folders, common payroll and monthly/yearly records",
-  "notesUr": "صرف ماسٹر: معاہدہ فارم، مالک، ایڈمن، ٹیچر، ورکر، وزیٹر، تنخواہ جنریٹر اور ریکارڈ۔ موجودہ شناخت، حاضری، تنخواہ محفوظ؛ تاریخ کی درستگی اور مشترکہ EMP ترتیب۔",
+  "title": "Master Silver, Gold and Platinum employee payroll packages",
+  "notesUr": "صرف ماسٹر: سلور، گولڈ، پلاٹینیم قواعد، ورکر، پیکیج وار تنخواہ اور ادا شدہ / بقایا فلٹر۔ پلاٹینیم میں اوورٹائم نہیں؛ سابقہ محفوظ تنخواہ برقرار۔",
   "requiredFeatures": [],
   "masterOnly": true
 }

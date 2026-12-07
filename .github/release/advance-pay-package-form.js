@@ -6,7 +6,7 @@ function advancePackageControls(f,prior,role){
  const adminLabel=E('label');adminLabel.append(administrator,E('span','Administrator (pay classification)'));adminLabel.hidden=role!=='Admin';
  section.append(adminLabel,choices);
  let value=prior?.payPackage||advanceDefaultPayPackage(role,administrator.checked),manual=!!prior?.payPackage;
- const descriptions={silver:'Assembly to dismissal · short leave deducted · separate overtime paid',gold:'Actual check-in to check-out · short leave deducted · separate overtime paid',platinum:'Management package · calculation pending confirmation'};
+ const descriptions={silver:'Assembly to dismissal · short leave deducted · separate overtime paid',gold:'Actual check-in to check-out · short leave deducted · separate overtime paid',platinum:'Fixed salary · only unapproved full-day absence deducted · no overtime or time bonus'};
  const refresh=()=>{for(const i of choices.querySelectorAll('input'))i.checked=i.value===value;};
  for(const p of ['silver','gold','platinum']){const l=E('label');l.className='advance-package-option';l.dataset.package=p;const check=E('input');check.type='radio';check.name='payPackageChoice';check.value=p;const detail=E('span');detail.append(E('strong',advancePayPackageNames[p]),E('small',descriptions[p]));l.append(check,detail);choices.append(l);check.addEventListener('change',()=>{value=p;manual=true;refresh()})}
  administrator.addEventListener('change',()=>{value=advanceDefaultPayPackage(role,administrator.checked);manual=false;refresh()});
