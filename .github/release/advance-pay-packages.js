@@ -26,3 +26,12 @@ function advancePackagePay({dates,attendance,timing,holiday,basic,payPackage,ove
  if(!Number.isFinite(rate)||rate<0)throw Error('Invalid agreement salary.');
  return {scheduled,regular,extra,overtime,leaveMinutes,present,eligible,workingDays,rate,base:(regular+extra)*rate,overtimePay:overtime*rate*(overtimeMode==='double'?2:1)};
 }
+
+// Merge existing self check-ins with Owner-recorded corrections, keeping deliberate
+// manual values and separately recorded leave/overtime. Local school time only.
+function advanceMergeStaffAttendance(ownerRecords,liveRows){
+ const result={...ownerRecords};
+ const fmt=value=>{if(!value)return '';const dt=new Date(value);if(!Number.isFinite(dt.valueOf()))return '';return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(dt)};
+ for(const row of liveRows||[]){if(!/^\d{4}-\d{2}-\d{2}$/.test(row.date||''))continue;const manual=result[row.date]||{};result[row.date]={in:fmt(row.in),out:fmt(row.out),...manual}}
+ return result;
+}

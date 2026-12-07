@@ -106,6 +106,7 @@ if(typeof document!=='undefined')document.addEventListener('click',async e=>{
  }catch(err){msg.textContent=err.message||'Operation failed.'}finally{b.disabled=false}
 },true);
 function unifiedPayMonths(x){""")
+  s=patch(s,"if(b.hasAttribute('data-unified-pay-refresh')){const x=current();","if(b.hasAttribute('data-unified-pay-refresh')){advanceStaffAttendanceCache.clear();const x=current();")
   # Staff payroll reads the saved effective-month agreement. Existing payroll keeps its amount.
   s=patch(s,"const basic=old?old.basic/100:(version?.salary??t.salary??'');const amount=k=>(old?.[k]||0)/100;", """const pkg=version?.payPackage||(!version?t.payPackage:'')||'';
  const baseSalary=version?.salary??t.salary??'';
@@ -114,11 +115,20 @@ function unifiedPayMonths(x){""")
  if(!old&&pkg&&!staffCalc?.ok)return html+'<p class="error">'+esc(staffCalc?.error||'Attendance not ready')+'</p></section>';
  const basic=old?old.basic/100:staffCalc?Math.round(staffCalc.pay.base*100)/100:baseSalary;const amount=k=>old?(old[k]||0)/100:k==='bonus'&&staffCalc?Math.round(staffCalc.pay.overtimePay*100)/100:0;
  if(pkg)html+='<p>Payroll package: '+esc(advancePayPackageNames[pkg])+(old?' · Saved month':' · Owner attendance register')+'</p>';""")
-  s=patch(s,"function staffPaySummary(r){", """function advanceStaffPackageCalculation(x,t,month,payPackage,basic){
+  s=patch(s,"function staffPaySummary(r){", """const advanceStaffAttendanceCache=new Map();
+function advanceStaffPackageCalculation(x,t,month,payPackage,basic){
  try{
+ let attendance=t.attendance||{};
+ if(t.id!=='O1'){
+ let source=advanceStaffAttendanceCache.get(t.id);
+ if(!source){source={loading:true};advanceStaffAttendanceCache.set(t.id,source);window.AdvanceRoles.ownerCall({action:'ownerAttendanceList',id:t.id}).then(v=>{source.rows=v.rows||[]}).catch(e=>{source.error=e.message||'Could not read self attendance'}).finally(()=>{source.loading=false;if([38,40,44,46].includes(tab))render()})}
+ if(source.loading)throw Error('Loading self-recorded attendance…');
+ if(source.error)throw Error(source.error+' · Refresh records to retry');
+ attendance=advanceMergeStaffAttendance(attendance,source.rows);
+ }
  const dates=days(x.start,x.end).filter(d=>d.startsWith(month));
- if(!dates.some(d=>t.attendance?.[d]))throw Error('Save attendance in the staff register before generating pay.');
- return {ok:true,pay:advancePackagePay({dates,attendance:t.attendance||{},timing:d=>taTiming(x,d),holiday:d=>taAuto(x,d),basic,payPackage,join:t.joiningDate,leave:t.leavingDate})};
+ if(!dates.some(d=>attendance[d]))throw Error('Save attendance in the staff register before generating pay.');
+ return {ok:true,pay:advancePackagePay({dates,attendance,timing:d=>taTiming(x,d),holiday:d=>taAuto(x,d),basic,payPackage,join:t.joiningDate,leave:t.leavingDate})};
  }catch(e){return {ok:false,error:e.message}}
 }
 function staffPaySummary(r){""")

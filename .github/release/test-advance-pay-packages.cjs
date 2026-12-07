@@ -9,3 +9,8 @@ a=calc({...base,payPackage:'gold',attendance:{'2026-12-01':{checkIn:'07:00',chec
 assert.throws(()=>calc({...base,payPackage:'platinum'}),/approved rule/);
 assert.throws(()=>calc({...base,payPackage:'silver',timing:()=>null}),/timings/);
 console.log('PASS package defaults, assembly clipping, early/late pay, leave and overtime overlap');
+
+const merge=ctx.advanceMergeStaffAttendance;
+const att=merge({'2026-12-01':{out:'15:15',overtimeIn:'16:00',overtimeOut:'17:00'}},[{date:'2026-12-01',in:'2026-12-01T02:00:00Z',out:'2026-12-01T09:00:00Z'}]);
+assert.equal(att['2026-12-01'].in,'07:00');assert.equal(att['2026-12-01'].out,'15:15');assert.equal(att['2026-12-01'].overtimeIn,'16:00');
+console.log('PASS staff self attendance merges with manual corrections in Pakistan time');
