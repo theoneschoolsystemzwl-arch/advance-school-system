@@ -2200,12 +2200,16 @@ jobs:
           cp /tmp/expected-teacher.rules /tmp/pre-pay.rules
           python3 .release-input/.github/release/advance-teacher-pay-rules.py /tmp/expected-teacher.rules
           python3 .release-input/.github/release/advance-staff-pay-rules.py /tmp/expected-teacher.rules
+          cp /tmp/expected-teacher.rules /tmp/pre-annual.rules
+          python3 .release-input/.github/release/advance-annual-storage-rules.py /tmp/expected-teacher.rules
+          python3 .release-input/.github/release/advance-salary-policy-rules.py /tmp/expected-teacher.rules
           cp /tmp/expected-teacher.rules firestore-owner.rules
           cp .release-input/.github/release/audit-teacher-workspace.cjs .
           cp .release-input/.github/release/audit-reusable-workspace-rules.cjs .
+          cp .release-input/.github/release/audit-annual-ledger.cjs .
           npm install --no-save --package-lock=false firebase@10.14.1 @firebase/rules-unit-testing@3.0.4
           printf '%s\n' '{"firestore":{"rules":"firestore-owner.rules"},"emulators":{"firestore":{"port":8080},"ui":{"enabled":false}}}' > spark-emulator.json
-          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-advance-spark --config spark-emulator.json "node audit-teacher-workspace.cjs && node audit-reusable-workspace-rules.cjs"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-advance-spark --config spark-emulator.json "node audit-teacher-workspace.cjs && node audit-reusable-workspace-rules.cjs && node audit-annual-ledger.cjs"
       - name: Validate and stage production assets
         run: bash --noprofile --norc -e .release-input/.github/release/advance-stage-production.sh
       - name: Integrate and test recovered TOSS Syllabus Generator (Master review)

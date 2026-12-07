@@ -26,7 +26,7 @@ assert luxe_prior!=desired
 if live[0]['content'].strip()==desired:
     print('Rules already current')
 else:
-    candidates=(expected,pre_pay,Path('/tmp/pre-staff-pay.rules').read_text().strip(),Path('/tmp/pre-full-owner.rules').read_text().strip(),previous_pay.strip(),Path('/tmp/public-school-baseline.rules').read_text().strip(),directory,legacy,motion_prior,height_prior,height_140_prior,theme_prior,design_prior,luxe_prior)
+    candidates=(expected,pre_pay,Path('/tmp/pre-annual.rules').read_text().strip(),Path('/tmp/pre-staff-pay.rules').read_text().strip(),Path('/tmp/pre-full-owner.rules').read_text().strip(),previous_pay.strip(),Path('/tmp/public-school-baseline.rules').read_text().strip(),directory,legacy,motion_prior,height_prior,height_140_prior,theme_prior,design_prior,luxe_prior)
     candidates+=tuple(s.replace('premium|luxe):','premium):') for s in candidates)
     assert live[0]['content'].strip() in candidates,'Live rules differ from exact reviewed baseline; no update'
     # The rules API compiles before the release can be changed.
