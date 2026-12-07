@@ -59,3 +59,6 @@ function profileRows(r){""")
 
  # Apply the same compact agreement structure to the saved profile and its export.
  runpy.run_path(str(Path(__file__).with_name('advance-compact-staff-profile.py')))['apply'](root)
+
+ # Separate salary assessment basis from attendance package on the actual new/edit form.
+ runpy.run_path(str(Path(__file__).with_name('advance-salary-basis.py')))['apply'](root)
