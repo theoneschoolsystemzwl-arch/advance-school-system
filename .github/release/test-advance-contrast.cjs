@@ -210,7 +210,7 @@ const themeFamilies=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(here
 
 
 
-  // Real browser layout and CSS-variable contrast checks for all six designs.
+  // Real browser layout and CSS-variable contrast checks for all seven designs.
   const ds=fs.readFileSync(path.join(here,'advance-design-studio.js'),'utf8');
   const designPresets=JSON.parse(fs.readFileSync(path.join(here,'advance-theme-palettes.json'),'utf8'));
   const state={school:{uiTheme:themes[0]}};
@@ -223,25 +223,25 @@ const themeFamilies=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(here
     const p=await browser.newPage({viewport:{width,height:844}});
     try{
       await p.setContent(fixture);
-      for(const id of ['classic','seventeen','erp','bento','crystal','premium'])for(const theme of themes){
+      for(const id of ['classic','seventeen','erp','bento','crystal','premium','luxe'])for(const theme of themes){
         await p.evaluate(({id,theme,family})=>Object.assign(document.documentElement.dataset,{tossDesign:id,tossDesignTheme:theme,advanceTheme:theme,advanceFamily:family}),{id,theme,family:themeFamilies[theme]});
         const info=await p.evaluate(()=>{const c=getComputedStyle(document.documentElement);const panel=document.querySelector('#toss-design-studio');return {page:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,panel:panel.clientWidth,panelScroll:panel.scrollWidth,styles:panel.querySelectorAll('[data-design-style]').length,themes:panel.querySelectorAll('[data-design-theme]').length,ink:c.getPropertyValue('--appearance-ink').trim(),paper:c.getPropertyValue('--appearance-paper').trim(),surface:c.getPropertyValue('--appearance-surface').trim(),accent:c.getPropertyValue('--appearance-accent').trim(),onAccent:c.getPropertyValue('--appearance-on-accent').trim()}});
-        assert.equal(info.styles,6);assert.equal(info.themes,12);
+        assert.equal(info.styles,7);assert.equal(info.themes,12);
         assert.ok(info.scroll<=info.page+2&&info.panelScroll<=info.panel+2,JSON.stringify({width,id,theme,info}));
         for(const [a,b] of [[info.ink,info.paper],[info.accent,info.surface],[info.accent,info.onAccent]])assert.ok(math.ratio(hex(a),hex(b))>=4.5,JSON.stringify({id,theme,a,b}));
       }
     }finally{await p.close()}
   }
-  console.log('Design Studio: all 72 combinations fit mobile and desktop; palette contrast verified.');
+  console.log('Design Studio: all 84 combinations fit mobile and desktop; palette contrast verified.');
   // Green indicators must retain their hard edge across all design/theme combinations.
   await page.setContent('<!doctype html><html data-language="ur"><head><style>'+css+'</style></head><body><div id="root"><div class="advance-owner-header"><button class="advance-owner-session-line advance-active-session-card" data-session-status="Active"><span class="advance-owner-session-state"><i id="owner-led"></i>فعال</span></button></div><div class="advance-session-manager-row" data-session-status="Active"><span class="advance-session-state"><i id="manager-led"></i>Active</span></div><div class="advance-session-manager-row" data-session-status="Upcoming"><span class="advance-session-state"><i id="future-led"></i>Upcoming</span></div><div class="advance-session-manager-row" data-session-status="Closed"><span class="advance-session-state"><i id="closed-led"></i>Closed</span></div><button class="advance-active-session-card"><span id="fallback-led" style="border-radius:50%;background:#8aff79;box-shadow:0 0 12px 4px #66ff75"></span>ACTIVE RUN</button></div></body></html>');
-  for(const id of ['classic','seventeen','erp','bento','crystal','premium'])for(const theme of themes){
+  for(const id of ['classic','seventeen','erp','bento','crystal','premium','luxe'])for(const theme of themes){
     await page.evaluate(({id,theme,family})=>Object.assign(document.documentElement.dataset,{tossDesign:id,tossDesignTheme:theme,advanceTheme:theme,advanceFamily:family}),{id,theme,family:themeFamilies[theme]});
     const leds=await page.evaluate(()=>['owner-led','manager-led','fallback-led','future-led','closed-led'].map(id=>{const s=getComputedStyle(document.getElementById(id));return {color:s.backgroundColor,shadow:s.boxShadow,filter:s.filter,opacity:s.opacity,animation:s.animationName,width:s.width,height:s.height}}));
     for(const v of leds.slice(0,3))assert.deepEqual(v,{color:'rgb(0, 200, 83)',shadow:'none',filter:'none',opacity:'1',animation:'none',width:'10px',height:'10px'},id+' '+theme);
     assert.notEqual(leds[3].color,leds[0].color);assert.notEqual(leds[4].color,leds[0].color);
   }
-  console.log('Active LEDs: crisp solid green in all 72 appearances; upcoming and closed unchanged.');
+  console.log('Active LEDs: crisp solid green in all 84 appearances; upcoming and closed unchanged.');
 
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

@@ -10,9 +10,9 @@ assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(earlyBranding)',c)),
 assert.equal(vm.runInContext('advanceDesignStyles.every(s=>advanceDesignIds.every(t=>advanceDesignParse(s.id+":"+t)!==null))',c),true);
 const get=x=>vm.runInContext(x,c);
 (async()=>{
- assert.equal(get('advanceDesignStyles.length'),6);
+ assert.equal(get('advanceDesignStyles.length'),7);
  assert.equal(get('advanceDesignIds.length'),12);
- assert.equal(get('advanceDesignPanel().match(/data-design-style=/g).length'),6);
+ assert.equal(get('advanceDesignPanel().match(/data-design-style=/g).length'),7);
  assert.equal(get('advanceDesignPanel().match(/data-design-theme=/g).length'),12);
  assert.equal(get('advanceDesignSaved().id'),'classic');
  assert.equal(get('advanceDesignParse("bad:prism-ocean")'),null);
@@ -24,8 +24,12 @@ const get=x=>vm.runInContext(x,c);
  assert.ok(await get('advanceDesignSelect("bento", S.school.uiDesignThemes.bento)'));
  get('advanceDesignRefresh()');assert.equal(dataset.tossDesign,'bento');assert.equal(dataset.tossDesignTheme,'royal-mosaic');
  assert.deepEqual(published,['bento:royal-mosaic','erp:garden-studio','bento:royal-mosaic']);
- owner=false;assert.equal(get('advanceDesignPanel()'),'');assert.equal(await get('advanceDesignSelect("premium","prism-ocean")'),false);assert.equal(saves,3);
+ assert.ok(await get('advanceDesignSelect("luxe","prism-ocean")'));assert.equal(state.school.uiDesign,'luxe:prism-ocean');
+ get('advanceDesignRefresh()');assert.equal(dataset.tossDesign,'luxe');
+ assert.ok(await get('advanceDesignSelect("luxe","cosmic-onyx")'));assert.equal(state.school.uiDesignThemes.luxe,'cosmic-onyx');
+ assert.ok(await get('advanceDesignSelect("bento","royal-mosaic")'));
+ owner=false;assert.equal(get('advanceDesignPanel()'),'');assert.equal(await get('advanceDesignSelect("premium","prism-ocean")'),false);assert.equal(saves,6);
  c.WORKSPACE='public';assert.equal(get('advanceDesignSaved().id'),'bento');
  c.BOOT.publicBranding.uiDesign='invalid';assert.equal(get('advanceDesignSaved().id'),'classic');
- console.log('Six designs, 72 style/theme combinations, school-only owner saves, theme recall, invalid values, and public fallback verified.');
+ console.log('Seven designs, 84 style/theme combinations, school-only owner saves, theme recall, invalid values, and public fallback verified.');
 })().catch(e=>{console.error(e);process.exitCode=1});

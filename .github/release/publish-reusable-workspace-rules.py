@@ -21,10 +21,14 @@ height_140_prior=runpy.run_path(str(Path(__file__).with_name('advance-public-sch
 theme_prior=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['branding_theme_baseline'](pre_pay).strip()
 design_prior=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['branding_design_baseline'](pre_pay).strip()
 previous_pay=desired[:desired.index('    // Private teacher agreement attachments')]+desired[desired.index('    // Confidential payroll:'):]
+luxe_prior=desired.replace('premium|luxe):','premium):')
+assert luxe_prior!=desired
 if live[0]['content'].strip()==desired:
     print('Rules already current')
 else:
-    assert live[0]['content'].strip() in (expected,pre_pay,Path('/tmp/pre-staff-pay.rules').read_text().strip(),Path('/tmp/pre-full-owner.rules').read_text().strip(),previous_pay.strip(),Path('/tmp/public-school-baseline.rules').read_text().strip(),directory,legacy,motion_prior,height_prior,height_140_prior,theme_prior,design_prior),'Live rules differ from exact reviewed baseline; no update'
+    candidates=(expected,pre_pay,Path('/tmp/pre-staff-pay.rules').read_text().strip(),Path('/tmp/pre-full-owner.rules').read_text().strip(),previous_pay.strip(),Path('/tmp/public-school-baseline.rules').read_text().strip(),directory,legacy,motion_prior,height_prior,height_140_prior,theme_prior,design_prior,luxe_prior)
+    candidates+=tuple(s.replace('premium|luxe):','premium):') for s in candidates)
+    assert live[0]['content'].strip() in candidates,'Live rules differ from exact reviewed baseline; no update'
     # The rules API compiles before the release can be changed.
     new=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})
     assert call(release)['rulesetName']==old['rulesetName'],'Concurrent rules change; no update'

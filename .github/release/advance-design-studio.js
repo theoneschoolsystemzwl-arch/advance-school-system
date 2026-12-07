@@ -5,16 +5,17 @@ const advanceDesignStyles=[
  {id:'erp',name:'Professional ERP',ur:'پروفیشنل ای آر پی',names:['Royal Campus Blue','Midnight Executive','Emerald Academy','Imperial Purple','Minimalist Slate','Warm Sunset Coral','Ocean Teal','Obsidian Gold','Nordic Frost','Crimson Scholar','Forest Sage','Cyber Indigo']},
  {id:'bento',name:'Bento Grid 2.0',ur:'بینٹو گرڈ',names:['Obsidian Dark','Nordic Frost','Emerald Executive','Royal Indigo','Sunset Amber','Midnight Cyber','Classic Navy','Slate Minimal','Crimson Prestige','Teal Horizon','Warm Sand','Violet Neon']},
  {id:'crystal',name:'Crystal Glass',ur:'کرسٹل گلاس',names:['Amethyst Night','Glacier Blue','Jade Crystal','Lavender Mist','Golden Crystal','Aurora Night','Sapphire Glass','Silver Cloud','Rose Quartz','Mint Glass','Champagne Pearl','Violet Aurora']},
+ {id:'luxe',name:'Crystal Luxe 2026',ur:'کرسٹل لکس 2026',names:['Ocean Sapphire','Emerald Pearl','Royal Amethyst','Rose Quartz','Amber Champagne','Glacier Silver','Midnight Sapphire','Jade Noir','Violet Velvet','Burgundy Ruby','Bronze Onyx','Graphite Diamond']},
  {id:'premium',name:'Premium Executive',ur:'پریمیم ایگزیکٹو',names:['Black Onyx','Platinum Blue','Imperial Emerald','Royal Amethyst','Amber Luxe','Midnight Platinum','Navy Executive','Silver Executive','Ruby Prestige','Jade Gold','Champagne Gold','Black Violet']}
 ];
 const advanceDesignIds=advanceThemePresets.map(p=>p.id);
-const advanceDesignDefault={classic:advanceDesignIds[0],seventeen:advanceDesignIds[0],erp:advanceDesignIds[0],bento:advanceDesignIds[1],crystal:advanceDesignIds[3],premium:advanceDesignIds[0]};
+const advanceDesignDefault={classic:advanceDesignIds[0],seventeen:advanceDesignIds[0],erp:advanceDesignIds[0],bento:advanceDesignIds[1],crystal:advanceDesignIds[3],premium:advanceDesignIds[0],luxe:advanceDesignIds[0]};
 let advanceDesignBusy=false;
 function advanceDesignParse(value){
  const [id,theme,...extra]=typeof value==='string'?value.split(':'):[];
  // Public branding is sanitized before the Design Studio constants initialize.
  // Keep this parser independent of all module-level state.
- return !extra.length&&/^(classic|seventeen|erp|bento|crystal|premium)$/.test(id||'')&&/^(prism-ocean|royal-mosaic|garden-studio|sunset-gallery|nordic-canvas|candy-boutique|desert-atlas|alpine-paper|midnight-jewel|noir-aurora|velvet-lounge|cosmic-onyx)$/.test(theme||'')?{id,theme}:null;
+ return !extra.length&&/^(classic|seventeen|erp|bento|crystal|premium|luxe)$/.test(id||'')&&/^(prism-ocean|royal-mosaic|garden-studio|sunset-gallery|nordic-canvas|candy-boutique|desert-atlas|alpine-paper|midnight-jewel|noir-aurora|velvet-lounge|cosmic-onyx)$/.test(theme||'')?{id,theme}:null;
 }
 function advanceDesignOwn(){return typeof WORKSPACE!=='undefined'&&WORKSPACE==='owner'&&BOOT.mode!=='admin';}
 function advanceDesignSaved(){
@@ -36,7 +37,7 @@ function advanceDesignPanel(){
  const label=(en,ur)=>advanceThemeLabel(en,ur);
  const styles=advanceDesignStyles.map((s,i)=>'<button type="button" class="design-tile" data-design-style="'+s.id+'" aria-pressed="'+(s.id===current.id)+'" '+(advanceDesignBusy?'disabled':'')+'><span class="design-mini" data-mini="'+s.id+'" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><strong>'+String(i+1).padStart(2,'0')+' · '+label(s.name,s.ur)+'</strong><small>12 '+label('themes','تھیمز')+'</small><span class="design-check">'+(s.id===current.id?'✓':'○')+'</span></button>').join('');
  const themes=advanceDesignIds.map((t,i)=>'<button type="button" class="design-theme" data-design-theme="'+t+'" data-preview-style="'+chosen.id+'" aria-pressed="'+(current.theme===t)+'" '+(advanceDesignBusy?'disabled':'')+'><span class="design-dot" aria-hidden="true"></span>'+esc(chosen.names?chosen.names[i]:label(advanceThemePresets[i].name,advanceThemePresets[i].ur))+(current.theme===t?' ✓':'')+'</button>').join('');
- return '<section class="panel" id="toss-design-studio"><h2>Design Studio · 6 Styles</h2><p>'+label('Select a design to apply it to this school only. Each design remembers its own theme. School records and permissions stay unchanged.','صرف اس سکول کے لیے ڈیزائن منتخب کریں۔ ہر ڈیزائن اپنی منتخب تھیم یاد رکھتا ہے۔ سکول ریکارڈ اور اختیارات تبدیل نہیں ہوں گے۔')+'</p><div class="design-grid">'+styles+'</div><h3>'+label(chosen.name,chosen.ur)+' · 12 Themes</h3><div class="design-theme-grid">'+themes+'</div><p role="status" class="muted">'+(advanceDesignBusy?label('Saving…','محفوظ ہو رہا ہے…'):label('Active: ','فعال: ')+label(chosen.name,chosen.ur))+'</p></section>';
+ return '<section class="panel" id="toss-design-studio"><h2>Design Studio · 7 Styles</h2><p>'+label('Select a design to apply it to this school only. Each design remembers its own theme. School records and permissions stay unchanged.','صرف اس سکول کے لیے ڈیزائن منتخب کریں۔ ہر ڈیزائن اپنی منتخب تھیم یاد رکھتا ہے۔ سکول ریکارڈ اور اختیارات تبدیل نہیں ہوں گے۔')+'</p><div class="design-grid">'+styles+'</div><h3>'+label(chosen.name,chosen.ur)+' · 12 Themes</h3><div class="design-theme-grid">'+themes+'</div><p role="status" class="muted">'+(advanceDesignBusy?label('Saving…','محفوظ ہو رہا ہے…'):label('Active: ','فعال: ')+label(chosen.name,chosen.ur))+'</p></section>';
 }
 async function advanceDesignSelect(id,theme){
  if(!owner()||!ownerSettingsOpen||advanceDesignBusy||!advanceDesignParse(id+':'+theme))return false;

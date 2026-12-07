@@ -2,7 +2,7 @@
 from pathlib import Path
 import colorsys, json, re, subprocess
 HERE=Path(__file__).resolve().parent
-STYLES=('classic','seventeen','erp','bento','crystal','premium')
+STYLES=('classic','seventeen','erp','bento','crystal','premium','luxe')
 IDS=[p['id'] for p in json.loads((HERE/'advance-theme-palettes.json').read_text())]
 def once(s,a,b):
     assert s.count(a)==1,(a[:100],s.count(a))
@@ -14,9 +14,11 @@ def palette_rules():
     out=['@media screen {']
     for st in STYLES[2:]:
         for i,(h,t) in enumerate(zip(hues,IDS)):
-            shift={'erp':0,'bento':.025,'crystal':.065,'premium':-.035}[st]
+            shift={'erp':0,'bento':.025,'crystal':.065,'premium':-.035,'luxe':0}[st]
             h+=shift
+            if st=='luxe': h=[.58,.42,.76,.94,.10,.52,.62,.43,.77,.97,.07,.62][i]
             dark=(i in (1,7,11) if st=='erp' else i in (0,5,11)) or st=='premium'
+            if st=='luxe': dark=i>=6
             ink='#f7f8fc' if dark else '#192638'
             paper=color(h,.32,.09 if dark else .94)
             surface=color(h,.25,.15 if dark else .99)
@@ -25,6 +27,11 @@ def palette_rules():
             vivid=color(h,.65,.73 if dark else .23)
             edge=color(h,.45,.46 if dark else .70)
             vals={'paper':paper,'surface':surface,'raised':raised,'edge':edge,'accent':accent,'ink':ink,'on-accent':'#111827' if dark else '#fff','header':raised,'detail':vivid,'nav':raised,'ribbon':raised,'field':surface,'muted':ink,'header-ink':ink,'line':edge,'scheme':'dark' if dark else 'light','font':'system-ui,Arial,sans-serif','secondary':vivid,'glow':edge}
+            if st=='luxe':
+                vals.update({'angle':'145deg','paper':color(h,.34,.10 if dark else .95),'surface':color(h,.30,.16 if dark else .99),'raised':color(h,.34,.23 if dark else .91),'edge':color(h,.45,.48 if dark else .73),'accent':color(h,.67,.80 if dark else .24),'on-accent':'#111827' if dark else '#ffffff','header':color(h,.35,.20 if dark else .92),'header-ink':ink,'detail':color(h,.60,.80 if dark else .24),'secondary':color(h+.028,.60,.84 if dark else .24),'glow':color(h,.60,.45 if dark else .76)})
+                if i==11:
+                    vals.update({'paper':'#181c23','surface':'#252b34','raised':'#353e4b','edge':'#677485','accent':'#d7e1ed','on-accent':'#111827','header':'#292f38','nav':'#353e4b','ribbon':'#353e4b','field':'#252b34','detail':'#b9cadb','secondary':'#e3eaf2','glow':'#56677b'})
+                accent=vals['accent']
             out.append(f'html[data-toss-design="{st}"][data-toss-design-theme="{t}"]'+'{'+''.join('--appearance-'+k+':'+v+';' for k,v in vals.items())+'}')
             out.append(f'.design-theme[data-preview-style="{st}"][data-design-theme="{t}"]'+'{--design-swatch:'+accent+'}')
     for p in json.loads((HERE/'advance-theme-palettes.json').read_text()):
@@ -57,7 +64,7 @@ def apply(root):
        d.tossDesign=a[0];d.tossDesignTheme=a[1];
        if(a[0]!=='classic'){
         window.AdvanceApplyStartupTheme?.(a[1]);
-        if(a[0]!=='seventeen'){const i=valid.themes.indexOf(a[1]);d.advanceMode=(a[0]==='premium'||(a[0]==='erp'?[1,7,11]:[0,5,11]).includes(i))?'dark':'light';d.advanceFamily=a[0]==='crystal'?'glass':'luminous';}
+        if(a[0]!=='seventeen'){const i=valid.themes.indexOf(a[1]);d.advanceMode=(a[0]==='premium'||(a[0]==='luxe'?i>=6:(a[0]==='erp'?[1,7,11]:[0,5,11]).includes(i)))?'dark':'light';d.advanceFamily=['crystal','luxe'].includes(a[0])?'glass':'luminous';}
         const meta=document.querySelector('meta[name="theme-color"]'),paper=getComputedStyle(document.documentElement).getPropertyValue('--appearance-paper').trim();if(meta&&/^#[0-9a-f]{6}$/i.test(paper))meta.content=paper;
        }
        return true;

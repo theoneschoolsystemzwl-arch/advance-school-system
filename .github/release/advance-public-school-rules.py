@@ -28,7 +28,7 @@ BLOCK=MARK+"""    match /advancePublicSchool/branding {
 PRE_THEME_BRANDING_BLOCK=BLOCK
 BLOCK=BLOCK.replace("hasOnly(['name','owner','phone','address','logo','photo'])", "hasOnly(['name','owner','phone','address','logo','photo','uiTheme'])").replace("request.resource.data.photo.size() <= 350000;", "request.resource.data.photo.size() <= 350000 && (!('uiTheme' in request.resource.data) || request.resource.data.uiTheme in ['prism-ocean','royal-mosaic','garden-studio','sunset-gallery','nordic-canvas','candy-boutique','desert-atlas','alpine-paper','midnight-jewel','noir-aurora','velvet-lounge','cosmic-onyx']);")
 PRE_DESIGN_BRANDING_BLOCK=BLOCK
-BLOCK=BLOCK.replace("'photo','uiTheme']", "'photo','uiTheme','uiDesign']").replace("]);", "] ) && (!('uiDesign' in request.resource.data) || (request.resource.data.uiDesign is string && request.resource.data.uiDesign.matches('^(classic|seventeen|erp|bento|crystal|premium):(prism-ocean|royal-mosaic|garden-studio|sunset-gallery|nordic-canvas|candy-boutique|desert-atlas|alpine-paper|midnight-jewel|noir-aurora|velvet-lounge|cosmic-onyx)$')));",1)
+BLOCK=BLOCK.replace("'photo','uiTheme']", "'photo','uiTheme','uiDesign']").replace("]);", "] ) && (!('uiDesign' in request.resource.data) || (request.resource.data.uiDesign is string && request.resource.data.uiDesign.matches('^(classic|seventeen|erp|bento|crystal|premium|luxe):(prism-ocean|royal-mosaic|garden-studio|sunset-gallery|nordic-canvas|candy-boutique|desert-atlas|alpine-paper|midnight-jewel|noir-aurora|velvet-lounge|cosmic-onyx)$')));",1)
 def branding_design_baseline(source):
     assert source.count(BLOCK)==1
     return source.replace(BLOCK,PRE_DESIGN_BRANDING_BLOCK,1)
@@ -155,7 +155,7 @@ def reviewed_prior_rules(source):
     for pay in (PAYROLL_RULES,guarded_payroll_rules()):
         if normalized.count(pay)==1:seeds.append(normalized.replace(pay,'',1))
     old_pages=(PAGE_BLOCK,PRE_80_HEIGHT_PAGE_BLOCK,PRE_HEIGHT_PAGE_BLOCK,PRE_MOTION_PAGE_BLOCK,LEGACY_PAGE_BLOCK)
-    old_branding=(BLOCK,PRE_DESIGN_BRANDING_BLOCK,PRE_THEME_BRANDING_BLOCK)
+    old_branding=(BLOCK,BLOCK.replace('premium|luxe):','premium):'),PRE_DESIGN_BRANDING_BLOCK,PRE_THEME_BRANDING_BLOCK)
     candidates={source.strip()}
     for seed in seeds:
         for branding in old_branding:
