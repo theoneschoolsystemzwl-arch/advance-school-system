@@ -1,6 +1,11 @@
 // Proposed qualification premium schedule. Rate is owner-configured, not an employee wage floor.
 const advanceDegreePoints=Object.freeze({'Matric Arts':25,'Matric Science':35,FA:35,'I.Com':50,ICS:53,FSc:55,BA:55,BSc:80,'BS (4 Years)':85,MA:80,MSc:110,MPhil:150,PhD:210});
 function advanceResultPoints(percent){return percent>=90?15:percent>=80?10:percent>=70?8:percent>=60?5:percent>=50?3:0}
+function advanceCompletedYears(start,end){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(start||'')||!/^\d{4}-\d{2}-\d{2}$/.test(end||'')||end<start||!Number.isFinite(Date.parse(start))||!Number.isFinite(Date.parse(end)))return null;
+ if(new Date(start).toISOString().slice(0,10)!==start||new Date(end).toISOString().slice(0,10)!==end)return null;
+ return Number(end.slice(0,4))-Number(start.slice(0,4))-(end.slice(5)<start.slice(5)?1:0);
+}
 function advanceSmartSalary({degrees=[],computer=false,computerYears=0,experience=[],training=[],pointRate=100,adjustment=0,lawfulBasic}){
  const integer=(v,n,max=100000000)=>{if(!Number.isSafeInteger(v)||v<0||v>max)throw Error('Invalid '+n);return v};
  integer(pointRate,'point rate');integer(lawfulBasic,'applicable basic wage');if(!lawfulBasic)throw Error('Enter applicable lawful basic wage');

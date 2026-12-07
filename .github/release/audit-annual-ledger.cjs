@@ -25,6 +25,16 @@ const {doc,setDoc,getDoc,writeBatch,updateDoc}=require('firebase/firestore');
  for(let i=2;i<=12;i++)await assertSucceeds(commit(i));
  await assertFails(updateDoc(month(owner,'2027-12'),{payoutPaisa:0}));
  await assertSucceeds(getDoc(ledger(owner)));await assertSucceeds(getDoc(pay(owner,'2027-12')));
+ const assess=d=>doc(d,'advanceSalaryAssessments','T1'),evidence=d=>doc(d,'advanceSalaryAssessments','T1','evidence','verified-certificate');
+ const a={employeeId:'T1',payload:'{}',pointRate:120,policyRevision:2,effectiveMonth:'2027-01',revision:1};
+ await assertSucceeds(setDoc(assess(owner),a));await assertFails(getDoc(assess(other)));await assertFails(setDoc(assess(other),a));
+ await assertSucceeds(setDoc(evidence(owner),{name:'proof.pdf',mime:'application/pdf',base64:'JVBERg==',kind:'experience'}));await assertFails(getDoc(evidence(other)));
+ const mp=d=>doc(d,'advanceMonthlyPayPolicies','T1'),policy={employeeId:'T1',effectiveMonth:'2027-01',minimumPaisa:4000000,payPackage:'silver',confirmed:true,forfeitureConfirmed:false,revision:1,previous:[]};
+ await assertSucceeds(setDoc(mp(owner),policy));await assertFails(getDoc(mp(other)));await assertFails(setDoc(mp(other),policy));await assertFails(updateDoc(mp(owner),{minimumPaisa:1,revision:2}));
+ const emp=d=>doc(d,'advanceEmploymentPrivate','T1','records','agreement'),details={motherName:'Test',familyFatherPhone:'',brotherCount:'1',sisterCount:'1',marriageDate:'',bankName:'',accountNumber:'',siblings:[],education:[],experienceHistory:[]};
+ await assertSucceeds(setDoc(emp(owner),{employeeId:'T1',recordKey:'agreement',revision:1,details}));await assertFails(getDoc(emp(other)));
+ const receipt=d=>doc(d,'advanceEmploymentPrivate','T1','records','receipt_s2027_2027-01');
+ await assertSucceeds(setDoc(receipt(owner),{employeeId:'T1',recordKey:'receipt_s2027_2027-01',revision:1,receipt:{name:'pay.pdf',mime:'application/pdf',base64:'JVBERg=='}}));await assertFails(getDoc(receipt(other)));
  console.log('PASS owner-only point policy and atomic 12-slip annual incentive');
  }finally{await env.cleanup()}
 })().catch(e=>{console.error(e);process.exitCode=1});

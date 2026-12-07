@@ -1,8 +1,8 @@
-# TOSS annual bonus and salary assessment
+# TOSS Smart Salary, Daily Payroll and Annual Incentive
 
-Master-only candidate. Existing saved payroll remains unchanged.
+Master-only implementation. No changes to previously saved payroll or child schools.
 
-- Persistent, Owner-only point policy (default 100 PKR). Owner salary worksheet calculates points/premium against the applicable minimum basic wage and can fill Agreement Pay.
-- Conditional annual incentive ledger is employee-specific across sessions, and records new chronological payslips with Owner confirmation. The 12th slip adds the accumulated amount, including rounded-up paisa for whole-PKR teacher payroll. Monthly entry and payslip are atomic and immutable.
-- No forfeiture of previous accruals without separate lawful review. Existing base pay and legally payable overtime are not deferred or changed. Daily attendance formula is still a tested candidate, not applied to wage entitlements.
-- Review qualification and employment evidence before applying the proposed amount. The worksheet itself is not a permanent evidence archive.
+- Owner-only point policy; private assessment and immutable uploaded evidence. Apply to Agreement Pay only after qualification/experience scoring and current applicable lawful basic wage verification.
+- New prospective daily payroll policy: monthly salary / all non-Sundays; verified unpaid full-day absences are deducted. Approved and protected leave are not deducted. Statutory overtime is paid in the month; separate annual incentives are additional.
+- Annual pay-slip cycle is employee-specific across sessions and unique per month. The 12th saved eligible slip includes the balance. Unvested conditional Sunday bonus reduction is available only with Owner-confirmed lawful written terms; prior earned amounts and extra-time credits remain protected.
+- Private family, bank details, payment receipts, and printable agreement profile. Appointment class and module requests saved, but class-specific teacher authorization requires separation of the existing all-or-none workspace and is not enabled.

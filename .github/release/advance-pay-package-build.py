@@ -11,8 +11,8 @@ def apply(root, review_private=False):
  def employee(s):
   s=patch(s,'function agreement(role,existing=null,source=null,mount=false){',(HERE/'advance-pay-packages.js').read_text()+'\n'+(HERE/'advance-pay-package-form.js').read_text()+'\nconst REVIEW_PRIVATE='+str(review_private).lower()+';\nfunction agreement(role,existing=null,source=null,mount=false){')
   s=patch(s,'let teacherControls=null,teacherSession=null,commonControls=null,authorityPanel=null,roleReady=false;',"""let teacherControls=null,teacherSession=null,commonControls=null,authorityPanel=null,packageControls=null,appointmentControls=null,appointmentSection=null,roleReady=false;
- const details=REVIEW_PRIVATE?advancePrivateAgreementDetails(f,r?.id):null;""")
-  s=patch(s,'authorityPanel?.remove();authorityPanel=unifiedStaffFormAuthorities(f,role,r);',"""authorityPanel?.remove();packageControls?.section.remove();appointmentSection?.remove();
+ let details=null;""")
+  s=patch(s,'authorityPanel?.remove();authorityPanel=unifiedStaffFormAuthorities(f,role,r);',"""authorityPanel?.remove();packageControls?.section.remove();appointmentSection?.remove();details?.host.remove();details=REVIEW_PRIVATE?advancePrivateAgreementDetails(f,r?.id,role):null;
  const prior=role==='Teacher'&&r?window.AdvanceTeacherAgreement.read(r.id):r;
  packageControls=advancePackageControls(f,prior||r||source,role);
  if(REVIEW_PRIVATE){const appointmentHost=E('div');appointmentHost.className='advance-appointment-host';f.append(appointmentHost);appointmentSection=appointmentHost;appointmentControls=advanceAppointmentControls(appointmentHost,prior||r||source,role);}

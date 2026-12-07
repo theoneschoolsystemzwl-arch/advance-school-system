@@ -459,7 +459,7 @@ def main():
     runpy.run_path(str(HERE/'advance-approved-slides.py'))['apply'](root)
     runpy.run_path(str(HERE/'advance-staff-tabs.py'))['apply'](root)
     runpy.run_path(str(HERE/'advance-unified-staff.py'))['apply'](root)
-    runpy.run_path(str(HERE/'advance-pay-package-build.py'))['apply'](root)
+    runpy.run_path(str(HERE/'advance-pay-package-build.py'))['apply'](root,review_private=True)
     runpy.run_path(str(HERE/'advance-package-pay-tabs.py'))['apply'](root)
     runpy.run_path(str(HERE/'advance-annual-review-build.py'))['apply'](root)
     subprocess.run(['node',str(HERE/'test-advance-annual-incentive.cjs')],check=True)

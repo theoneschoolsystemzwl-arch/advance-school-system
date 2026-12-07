@@ -65,4 +65,20 @@ function advanceAnnualMonthlyBase({month,agreementPaisa,payPackage,attendance={}
  const legalOT=aaMoney(lawfulOvertimePaisa),packageOT=payPackage==='gold'||payPackage==='silver'?aaMoney(contractualOvertimePaisa):0;
  return {workingDays:days.length,eligibleDays:eligible.length,personalDays:personal.length,dailyRatePaisa:Math.round(base/days.length),basePaisa:prorated-deduction,deductionPaisa:deduction,overtimePaisa:Math.max(legalOT,packageOT),monthlyPayPaisa:prorated-deduction+Math.max(legalOT,packageOT)};
 }
-if(typeof module!=='undefined')module.exports={advanceAnnualEligible,advanceAnnualMonth,advanceAnnualClose,advanceAnnualMonthlyBase};
+function advanceStatutoryOvertime({month,agreementPaisa,attendance={},timing,holiday,join='',leave=''}){
+ const dates=aaMonth(month),dayRate=aaMoney(agreementPaisa)/dates.filter(d=>aaDay(d)!==0).length;
+ let paisa=0,minutes=0;
+ for(const d of dates){if(join&&d<join||leave&&d>leave)continue;
+  const r=attendance[d]||{},t=timing(d)||{},a=aaMin(t.assemblyTime),b=aaMin(t.schoolOff);
+  const intervals=[[aaMin(r.checkIn??r.in),aaMin(r.checkOut??r.out)],[aaMin(r.overtimeIn),aaMin(r.overtimeOut)]].filter(([s,e])=>s!==null&&e!==null&&e>s).sort((a,b)=>a[0]-b[0]);
+  if(!intervals.length)continue;
+  if(a===null||b===null||b<=a)throw Error('School timings required to calculate payable overtime.');
+  const merged=[];for(const [s,e]of intervals){if(merged.length&&s<=merged.at(-1)[1])merged.at(-1)[1]=Math.max(e,merged.at(-1)[1]);else merged.push([s,e])}
+  const h=holiday(d),leaveFrom=aaMin(r.leaveOut),leaveTo=aaMin(r.leaveIn);
+  const outside=(s,e)=>{if(e<=s)return 0;return Math.max(0,e-s-(leaveFrom!==null&&leaveTo!==null?Math.max(0,Math.min(e,leaveTo)-Math.max(s,leaveFrom)):0))};
+  const count=merged.reduce((n,[s,e])=>n+(h==='H'||h==='S'||aaDay(d)===0?outside(s,e):outside(s,Math.min(e,a))+outside(Math.max(s,b),e)),0);
+  minutes+=count;paisa+=dayRate*count/(b-a)*(h==='H'?3:2);
+ }
+ return {minutes,paisa:Math.ceil(paisa)};
+}
+if(typeof module!=='undefined')module.exports={advanceAnnualEligible,advanceAnnualMonth,advanceAnnualClose,advanceAnnualMonthlyBase,advanceStatutoryOvertime};

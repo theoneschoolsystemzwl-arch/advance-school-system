@@ -6,7 +6,7 @@ function advancePackageControls(f,prior,role){
  const adminLabel=E('label');adminLabel.append(administrator,E('span','Administrator (pay classification)'));adminLabel.hidden=role!=='Admin';
  section.append(adminLabel,choices);
  let value=prior?.payPackage||advanceDefaultPayPackage(role,administrator.checked),manual=!!prior?.payPackage;
- const descriptions={silver:'Assembly to dismissal · short leave deducted · separate overtime paid',gold:'Actual check-in to check-out · short leave deducted · separate overtime paid',platinum:'Fixed salary · only unapproved full-day absence deducted · no overtime or time bonus'};
+ const descriptions={silver:'Daily policy · non-Sunday pay · perfect-week Sunday incentive',gold:'Daily policy · Sunday + extra-time annual incentive · separate monthly overtime',platinum:'Fixed pay · Sunday + extra-time annual incentive · statutory overtime where applicable'};
  const refresh=()=>{for(const i of choices.querySelectorAll('input'))i.checked=i.value===value;};
  for(const p of ['silver','gold','platinum']){const l=E('label');l.className='advance-package-option';l.dataset.package=p;const check=E('input');check.type='radio';check.name='payPackageChoice';check.value=p;const detail=E('span');detail.append(E('strong',advancePayPackageNames[p]),E('small',descriptions[p]));l.append(check,detail);choices.append(l);check.addEventListener('change',()=>{value=p;manual=true;refresh()})}
  administrator.addEventListener('change',()=>{value=advanceDefaultPayPackage(role,administrator.checked);manual=false;refresh()});
@@ -26,16 +26,16 @@ function advanceAgreementRepeater(parent,title,name,columns,existing){
  sec.append(B('+ Add new',()=>add()));parent.append(sec);
  return ()=>[...rows.children].map(row=>Object.fromEntries([...row.querySelectorAll('[data-row-key]')].map(i=>[i.dataset.rowKey,i.value.trim()]))).filter(r=>columns.some(([key,,type])=>!Array.isArray(type)&&r[key]));
 }
-function advanceAgreementDetails(f,prior){
+function advanceAgreementDetails(f,prior,role){
  const personal=E('section');personal.className='toss-agreement-card advance-agreement-row';personal.append(E('h3','A · Personal & family'));
  const values=[['motherName','Mother name','text'],['familyFatherPhone','Father phone','tel'],['brotherCount','Brothers','number'],['sisterCount','Sisters','number'],['marriageDate','Expected / actual marriage date','date']];
  for(const [key,label,type] of values)input(personal,label,key,type,false,prior?.[key]||'');
  f.append(personal);
- const bank=E('section');bank.className='toss-agreement-card advance-agreement-row';bank.append(E('h3','Bank / payment account (confidential)'));input(bank,'Bank or wallet service','bankName','text',false,prior?.bankName||'');input(bank,'Account number','accountNumber','text',false,prior?.accountNumber||'');f.append(bank);
+ const bank=E('section');bank.className='toss-agreement-card advance-agreement-row';bank.append(E('h3','Bank / payment account (confidential)'));input(bank,'Bank or wallet service','bankName','text',false,prior?.bankName||'');input(bank,'Account number','accountNumber','text',false,prior?.accountNumber||'');if(role!=='Teacher')f.append(bank);
  const siblings=advanceAgreementRepeater(f,'Family members','siblings',[['name','Name','text'],['relation','Relation',['Brother','Sister']],['qualification','Qualification','text']],prior?.siblings);
- const education=advanceAgreementRepeater(f,'B1 · Qualifications','education',[['year','Year','number'],['degree','Degree / qualification','text'],['grade','Grade','text'],['total','Total marks','number'],['obtained','Obtained marks','number'],['status','Status',['Passed / Clear','In progress','Unclear / Failed']]],prior?.education);
- const experience=advanceAgreementRepeater(f,'B2 · Employment experience','experienceHistory',[['year','Year','number'],['school','School','text'],['joining','Joining date','date'],['leaving','Leaving date','date'],['role','Designation','text'],['reason','Reason for leaving','text'],['salary','Previous salary','number'],['minutes','Total work minutes','number']],prior?.experienceHistory);
- return fd=>({...Object.fromEntries(values.map(([k])=>[k,String(fd.get(k)||'')])),siblings:siblings(),education:education(),experienceHistory:experience(),bankName:String(fd.get('bankName')||''),accountNumber:String(fd.get('accountNumber')||'')});
+ const education=role==='Teacher'?()=>prior?.education||[]:advanceAgreementRepeater(f,'B1 · Qualifications','education',[['year','Year','number'],['degree','Degree / qualification','text'],['grade','Grade','text'],['total','Total marks','number'],['obtained','Obtained marks','number'],['status','Status',['Passed / Clear','In progress','Unclear / Failed']]],prior?.education);
+ const experience=role==='Teacher'?()=>prior?.experienceHistory||[]:advanceAgreementRepeater(f,'B2 · Employment experience','experienceHistory',[['year','Year','number'],['school','School','text'],['joining','Joining date','date'],['leaving','Leaving date','date'],['role','Designation','text'],['reason','Reason for leaving','text'],['salary','Previous salary','number'],['minutes','Total work minutes','number']],prior?.experienceHistory);
+ return fd=>({...Object.fromEntries(values.map(([k])=>[k,String(fd.get(k)||'')])),siblings:siblings(),education:education(),experienceHistory:experience(),bankName:role==='Teacher'?String(prior?.bankName||''):String(fd.get('bankName')||''),accountNumber:role==='Teacher'?String(prior?.accountNumber||''):String(fd.get('accountNumber')||'')});
 }
 function advanceAppointmentControls(f,prior,role){
  const sec=E('section');sec.className='toss-agreement-card';
@@ -57,9 +57,9 @@ function advanceAppointmentControls(f,prior,role){
  f.append(sec);return fd=>({appointmentDuty:role==='Teacher'?type.value:'',assignedClasses:role==='Teacher'&&type.value==='Teacher'?fd.getAll('assignedClass'):[],requestedModuleAccess:role==='Teacher'&&type.value==='Coordinator'?fd.getAll('appointmentAccess'):[],employmentStatus:status.value});
 }
 
-function advancePrivateAgreementDetails(f,id){
+function advancePrivateAgreementDetails(f,id,role){
  const host=E('section');host.className='advance-appointment-host';host.append(E('p','Loading confidential agreement details…'));f.append(host);
  let get=null,prior={},failure=null;
- const pending=(id?BOOT.advanceEmploymentPrivateRead(id,'agreement'):Promise.resolve({})).then(v=>{prior=v;host.replaceChildren();get=advanceAgreementDetails(host,v.details||{})}).catch(e=>{failure=e;host.replaceChildren(E('p','Private agreement unavailable · '+e.message))});
- return async fd=>{await pending;if(failure||!get)throw Error('Unable to load confidential agreement.');return {expected:prior.revision||0,details:get(new FormData(f))}};
+ const pending=(id?BOOT.advanceEmploymentPrivateRead(id,'agreement'):Promise.resolve({})).then(v=>{prior=v;host.replaceChildren();get=advanceAgreementDetails(host,v.details||{},role)}).catch(e=>{failure=e;host.replaceChildren(E('p','Private agreement unavailable · '+e.message))});
+ const prepare=async fd=>{await pending;if(failure||!get)throw Error('Unable to load confidential agreement.');return {expected:prior.revision||0,details:get(new FormData(f))}};prepare.host=host;return prepare;
 }

@@ -2201,8 +2201,13 @@ jobs:
           python3 .release-input/.github/release/advance-teacher-pay-rules.py /tmp/expected-teacher.rules
           python3 .release-input/.github/release/advance-staff-pay-rules.py /tmp/expected-teacher.rules
           cp /tmp/expected-teacher.rules /tmp/pre-annual.rules
+          cp /tmp/pre-annual.rules /tmp/pre-completion.rules
+          python3 .release-input/.github/release/advance-annual-storage-rules-v1.py /tmp/pre-completion.rules
+          python3 .release-input/.github/release/advance-salary-policy-rules.py /tmp/pre-completion.rules
           python3 .release-input/.github/release/advance-annual-storage-rules.py /tmp/expected-teacher.rules
           python3 .release-input/.github/release/advance-salary-policy-rules.py /tmp/expected-teacher.rules
+          python3 .release-input/.github/release/advance-payroll-completion-rules.py /tmp/expected-teacher.rules
+          python3 .release-input/.github/release/advance-employment-private-rules.py /tmp/expected-teacher.rules
           cp /tmp/expected-teacher.rules firestore-owner.rules
           cp .release-input/.github/release/audit-teacher-workspace.cjs .
           cp .release-input/.github/release/audit-reusable-workspace-rules.cjs .

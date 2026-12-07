@@ -7,11 +7,24 @@ s=s.replace(marker,'''    // Conditional incentive ledger. Month entries are imm
     match /advanceAnnualIncentive/{employeeId} {
       function annualId() { return employeeId.matches('O1|[ATE][1-9][0-9]{0,8}'); }
       function annualReader() { return owner() || (request.auth != null && exists(adminBinding()) && delegatedAdmin()); }
+      function annualWriter(month) {
+        return owner() || (request.auth != null && exists(adminBinding()) && delegatedAdmin() &&
+          exists(/databases/$(database)/documents/advanceMonthlyPayPolicies/$(employeeId)) &&
+          get(/databases/$(database)/documents/advanceMonthlyPayPolicies/$(employeeId)).data.confirmed == true &&
+          get(/databases/$(database)/documents/advanceMonthlyPayPolicies/$(employeeId)).data.effectiveMonth <= month);
+      }
       function annualEntry(d) { return getAfter(/databases/$(database)/documents/advanceAnnualIncentive/$(employeeId)/months/$(d.lastMonth)).data; }
-      function annualSum(d) { return annualEntry(d).sundayPaisa + annualEntry(d).extraPaisa; }
+      function annualSum(d) { return annualEntry(d).sundayPaisa + annualEntry(d).extraPaisa - annualEntry(d).forfeitedPaisa; }
+      function priorSunday() { return resource.data.get('sundayBalancePaisa',0); }
+      function priorExtra() { return resource.data.get('extraBalancePaisa',resource.data.balancePaisa); }
+      function validSplit(d) {
+        return (!('sundayBalancePaisa' in d) && !('extraBalancePaisa' in d)) ||
+          (d.sundayBalancePaisa is int && d.sundayBalancePaisa >= 0 && d.extraBalancePaisa is int &&
+          d.extraBalancePaisa >= 0 && d.balancePaisa == d.sundayBalancePaisa + d.extraBalancePaisa);
+      }
       function ledgerValid(d) {
-        return annualId() && d.keys().hasOnly(['employeeId','count','balancePaisa','lastMonth','revision']) &&
-          d.employeeId == employeeId && d.count is int && d.count >= 0 && d.count <= 11 &&
+        return annualId() && d.keys().hasOnly(['employeeId','count','balancePaisa','lastMonth','revision','sundayBalancePaisa','extraBalancePaisa']) &&
+          d.employeeId == employeeId && d.count is int && d.count >= 0 && d.count <= 11 && validSplit(d) &&
           d.balancePaisa is int && d.balancePaisa >= 0 && d.balancePaisa <= 120000000000 &&
           d.lastMonth is string && d.lastMonth.matches('[0-9]{4}-(0[1-9]|1[0-2])') &&
           d.revision is int && d.revision > 0 &&
@@ -20,11 +33,15 @@ s=s.replace(marker,'''    // Conditional incentive ledger. Month entries are imm
           getAfter(/databases/$(database)/documents/advanceAnnualIncentive/$(employeeId)/months/$(d.lastMonth)).data.revision == d.revision;
       }
       allow get: if annualReader();
-      allow create: if owner() && ledgerValid(request.resource.data) && request.resource.data.revision == 1 && request.resource.data.count == 1 && request.resource.data.balancePaisa == annualSum(request.resource.data);
-      allow update: if owner() && ledgerValid(request.resource.data) &&
+      allow create: if annualWriter(request.resource.data.lastMonth) && ledgerValid(request.resource.data) && request.resource.data.revision == 1 && request.resource.data.count == 1 && request.resource.data.balancePaisa == annualSum(request.resource.data) && annualEntry(request.resource.data).forfeitedPaisa == 0 && (!('sundayBalancePaisa' in request.resource.data) || (request.resource.data.sundayBalancePaisa == annualEntry(request.resource.data).sundayPaisa && request.resource.data.extraBalancePaisa == annualEntry(request.resource.data).extraPaisa));
+      allow update: if annualWriter(request.resource.data.lastMonth) && ledgerValid(request.resource.data) &&
         request.resource.data.revision == resource.data.revision + 1 &&
         request.resource.data.lastMonth > resource.data.lastMonth &&
         request.resource.data.count == (resource.data.count == 11 ? 0 : resource.data.count + 1) &&
+        annualEntry(request.resource.data).forfeitedPaisa <= priorSunday() &&
+        (!('sundayBalancePaisa' in request.resource.data) || resource.data.count == 11 ||
+          (request.resource.data.sundayBalancePaisa == priorSunday() + annualEntry(request.resource.data).sundayPaisa - annualEntry(request.resource.data).forfeitedPaisa &&
+           request.resource.data.extraBalancePaisa == priorExtra() + annualEntry(request.resource.data).extraPaisa)) &&
         (resource.data.count == 11 ?
           annualEntry(request.resource.data).payoutPaisa >= resource.data.balancePaisa + annualSum(request.resource.data) &&
           annualEntry(request.resource.data).payoutPaisa <= resource.data.balancePaisa + annualSum(request.resource.data) + 99 :
@@ -44,7 +61,10 @@ s=s.replace(marker,'''    // Conditional incentive ledger. Month entries are imm
           d.employeeId == employeeId && d.month == month && month.matches('[0-9]{4}-(0[1-9]|1[0-2])') &&
           d.sessionId is string && d.sessionId.matches('[-a-zA-Z0-9_]{1,100}') &&
           d.cycleMonth is int && d.cycleMonth >= 1 && d.cycleMonth <= 12 &&
-          annualMoney(d.sundayPaisa) && annualMoney(d.extraPaisa) && d.forfeitedPaisa == 0 &&
+          annualMoney(d.sundayPaisa) && annualMoney(d.extraPaisa) && annualMoney(d.forfeitedPaisa) &&
+          (d.forfeitedPaisa == 0 || (exists(/databases/$(database)/documents/advanceMonthlyPayPolicies/$(employeeId)) &&
+          get(/databases/$(database)/documents/advanceMonthlyPayPolicies/$(employeeId)).data.forfeitureConfirmed == true &&
+          get(/databases/$(database)/documents/advanceMonthlyPayPolicies/$(employeeId)).data.effectiveMonth <= month)) &&
           annualMoney(d.payoutPaisa) && (d.cycleMonth == 12 || d.payoutPaisa == 0) &&
           d.qualifiedSundays is list && d.qualifiedSundays.size() <= 5 &&
           d.extraMinutes is int && d.extraMinutes >= 0 && d.extraMinutes <= 44640 &&
@@ -54,7 +74,7 @@ s=s.replace(marker,'''    // Conditional incentive ledger. Month entries are imm
           (d.cycleMonth == 12 ? getAfter(/databases/$(database)/documents/advanceAnnualIncentive/$(employeeId)).data.count == 0 : getAfter(/databases/$(database)/documents/advanceAnnualIncentive/$(employeeId)).data.count == d.cycleMonth);
         }
         allow get, list: if annualReader();
-        allow create: if owner() && monthValid(request.resource.data);
+        allow create: if annualWriter(month) && monthValid(request.resource.data);
         allow update, delete: if false;
       }
     }
