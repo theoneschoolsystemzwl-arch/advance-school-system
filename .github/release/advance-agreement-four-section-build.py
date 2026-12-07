@@ -12,6 +12,12 @@ def apply(root):
     anchor="photo.closest('.toss-agreement-card').dataset.tossAgreementDocuments='true';}"
     replace(anchor,anchor+"\n f.advanceAgreementRefresh=()=>advanceFourSectionAgreement(f,role,{details,smartWorksheet,monthlyPolicyControls,packageControls,appointmentSection,teacherControls,authorityPanel});f.advanceAgreementRefresh();")
     replace("get=advanceAgreementDetails(host,v.details||{},role)}","get=advanceAgreementDetails(host,v.details||{},role);if(host.isConnected)f.advanceAgreementRefresh?.()}")
+    # New registrations open Teacher first, unless the Owner still needs their EMP1 agreement.
+    replace("function unifiedStaffStartRole(){return owner()&&!data().records.O1?'Owner':'Employee'}","function unifiedStaffStartRole(){return owner()&&!data().records.O1?'Owner':unifiedStaffCanEdit('Teacher')?'Teacher':'Employee'}")
+    replace("const row=label=>{const tr=E('tr'),l=E('td',label),v=E('td'),p=E('td','—');tr.append(l,v,p);table.append(tr);return {tr,v,p}};","const row=label=>{const tr=E('tr'),l=E('td',label),cell=E('td'),v=E('div'),p=E('td','—');v.className='advance-points-detail';cell.append(v);tr.append(l,cell,p);table.append(tr);return {tr,v,p}};")
+    replace("const b=E('div'),l=E('label',label),file=controls(l,'file',{label});","const b=E('details'),heading=E('summary',label),l=E('label','Upload certificate'),file=controls(l,'file',{label});b.append(heading);")
+    replace("const training=row('Professional training')","table.insertBefore(exp.tr,computer.tr);const training=row('Professional training')")
+    replace("years.disabled=!has.checked;claimed.disabled=expSelect.value==='new';","years.disabled=!has.checked;years.hidden=!has.checked;claimed.disabled=expSelect.value==='new';claimed.hidden=expSelect.value==='new';")
     # Admins input the same private education/work history when only the Owner can approve point assessments.
     replace("const education=role==='Teacher'?()=>prior?.education||[]:","const education=role==='Teacher'&&owner()?()=>prior?.education||[]:")
     replace("const experience=role==='Teacher'?()=>prior?.experienceHistory||[]:","const experience=role==='Teacher'&&owner()?()=>prior?.experienceHistory||[]:")

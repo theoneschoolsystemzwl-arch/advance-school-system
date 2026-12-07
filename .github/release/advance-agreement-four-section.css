@@ -17,3 +17,17 @@ html body #root#root .advance-four-section .advance-agreement-section table td:f
 html body #root#root .advance-four-section .advance-agreement-section table td:last-child {width:17%}
 html body #root#root .advance-four-section .advance-agreement-section table td input:not([type=checkbox]),html body #root#root .advance-four-section .advance-agreement-section table td select {box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%!important}
 @media(min-width:700px){html body #root#root .advance-four-section .advance-agreement-grid {grid-template-columns:repeat(3,minmax(0,1fr))}html body #root#root .advance-four-section .advance-agreement-tabs button {font-size:14px!important}}
+/* Simple v2: one continuous page with compact personal and sibling count lines. */
+html body #root#root .advance-linear-agreement .advance-agreement-section {display:grid!important;gap:6px!important}
+html body #root#root .advance-linear-agreement .advance-agreement-legacy {display:none!important}
+html body #root#root .advance-linear-agreement .advance-agreement-family {display:grid;gap:6px;margin-top:2px;border-top:1px solid var(--appearance-edge,#adb9c0);padding-top:5px}
+html body #root#root .advance-linear-agreement .advance-agreement-family h4 {font-size:13px!important;margin:0!important}
+html body #root#root .advance-linear-agreement .advance-sibling-counts {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+html body #root#root .advance-linear-agreement .advance-sibling-counts label {display:flex!important;align-items:center;gap:6px;font-size:12px!important;padding:0!important;margin:0!important}
+html body #root#root .advance-linear-agreement .advance-sibling-counts input {width:65px!important;min-width:0!important;margin:0!important}
+html body #root#root .advance-linear-agreement .advance-points-detail {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;min-width:0}
+html body #root#root .advance-linear-agreement .advance-points-detail>details,html body #root#root .advance-linear-agreement .advance-points-detail>button,html body #root#root .advance-linear-agreement .advance-points-detail>small {grid-column:1/-1}
+html body #root#root .advance-linear-agreement .advance-points-detail>details {margin:0;padding:3px;border:1px solid var(--appearance-edge,#adb9c0);border-radius:5px;font-size:11px}
+html body #root#root .advance-linear-agreement .advance-points-detail>details input {font-size:11px!important}
+html body #root#root .advance-linear-agreement .advance-points-detail>input[hidden],html body #root#root .advance-linear-agreement [hidden] {display:none!important}
+html body #root#root .advance-linear-agreement .toss-compact-role-choice {grid-template-columns:repeat(2,minmax(0,1fr))!important}

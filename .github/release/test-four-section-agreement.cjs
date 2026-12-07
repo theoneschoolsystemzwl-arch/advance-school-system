@@ -1,24 +1,43 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
 const {chromium}=require('playwright');
 (async()=>{const exe=process.env.CHROME_PATH||process.env.CONTRAST_CHROME||['/usr/bin/google-chrome','/opt/google/chrome/chrome','/usr/lib/chromium/chromium',chromium.executablePath()].find(x=>fs.existsSync(x));const browser=await chromium.launch({headless:true,...(exe?{executablePath:exe}:{}),args:['--no-sandbox']});try{
- const page=await browser.newPage({viewport:{width:390,height:844}});
- await page.setContent('<div id="root"><form id="f"><fieldset><label>Role<input name="employeeRole" type="checkbox" value="Teacher" checked></label></fieldset><h3>EMP3 · T1</h3></form></div>');
- if(process.argv[2]){const css=['styles.css','academic.css','language.css','compact.css'].map(n=>fs.readFileSync(path.join(process.argv[2],n),'utf8')).join('\n');await page.addStyleTag({content:css});await page.evaluate(()=>{document.documentElement.dataset.tossPictureMaster='true';document.documentElement.dataset.language='en'})}else await page.addStyleTag({content:fs.readFileSync(path.join(__dirname,'advance-agreement-four-section.css'),'utf8')});
- await page.addScriptTag({content:'function E(t,x){const n=document.createElement(t);if(x!==undefined)n.textContent=x;return n}\n'+fs.readFileSync(path.join(__dirname,'advance-agreement-four-section.js'),'utf8')});
- await page.evaluate(()=>{const f=document.querySelector('#f');window.f=f;window.add=(p,n,value,type='text')=>{const l=E('label',n),i=E('input');i.type=type;i.name=n;i.value=value;l.append(i);p.append(l);return i};const base=E('section');f.append(base);for(const n of ['name','fatherName','phone','cnic','dob','email','address','qualification','experience','salary','designation','joiningDate'])add(base,n,n==='name'?'Ayesha':'');const teacher=E('fieldset');f.append(teacher);for(const n of ['maritalStatus','fatherPhone','agreementPay','teacherPaySystem','bonusPayRule','payRuleUnlock','agreementType','agreementDuration','payRuleEffectiveMonth','overtimeRateMode','leavingDate','payMode'])add(teacher,n,n==='agreementPay'?'10000':n==='payMode'?'Bank Transfer':n==='teacherPaySystem'?'time':'');const docs=E('section');docs.className='teacher-agreement-private';add(docs,'privateBank','Test Bank');add(docs,'privateAccount','1234');add(docs,'private_idCard','','file');teacher.append(docs);
- const host=E('section');host.textContent='Loading';f.append(host);const packageCard=E('section');packageCard.className='advance-package-card';packageCard.append(E('h3','C · Payroll Package'));for(const v of ['silver','gold','platinum']){const i=add(packageCard,'payPackageChoice',v,'radio');i.checked=v==='silver'}f.append(packageCard);
- const appoint=E('div');appoint.append(E('h3','D · Appointment'));add(appoint,'employmentStatus','Active');f.append(appoint);const smart=E('section');smart.append(E('h3','Smart Salary Points'));const summary=E('section');summary.dataset.agreementSalarySummary='true';summary.textContent='Total points';smart.append(summary);f.append(smart);window.parts={teacherControls:{p:teacher},details:{host},packageControls:{section:packageCard,get value(){return packageCard.querySelector(':checked').value}},appointmentSection:appoint,smartWorksheet:{section:smart}};const final=E('section');add(final,'confirmed','yes','checkbox');f.append(final);const save=E('button','Save');save.type='submit';f.append(save);advanceFourSectionAgreement(f,'Teacher',parts);});
- assert.equal(await page.locator('[data-agreement-section]:visible').count(),1);assert.equal(await page.locator('[data-agreement-section=A] [name=name]').inputValue(),'Ayesha');assert.equal(await page.locator('[name=teacherPaySystem]:visible').count(),0);assert.equal(await page.locator('[name=bonusPayRule]:visible').count(),0);
- await page.getByRole('button',{name:'C · Pay',exact:true}).click();assert.equal(await page.locator('[name=payPackageChoice]:visible').count(),3);assert.equal(await page.locator('[name=salary]:visible').count(),0);assert.equal(await page.locator('[name=agreementPay]:visible').count(),1);assert.equal(await page.locator('[name=overtimeRateMode]:visible').count(),0);
- await page.locator('[name=payPackageChoice][value=gold]').check();assert.equal(await page.locator('[name=overtimeRateMode]:visible').count(),1);
- await page.locator('[name=payMode]').fill('Cash');await page.locator('[name=payMode]').dispatchEvent('change');assert.equal(await page.locator('[name=privateBank]:visible').count(),0);
- // Async private record loading followed by a relayout must preserve every input and the active section.
- await page.evaluate(()=>{const h=parts.details.host;h.replaceChildren();const p=E('section');add(p,'motherName','Mother');add(p,'familyFatherPhone','555');h.append(p);advanceFourSectionAgreement(f,'Teacher',parts)});
- assert.equal(await page.locator('[data-agreement-section=C]:visible').count(),1);assert.equal(await page.locator('[name=agreementPay]').inputValue(),'10000');assert.equal(await page.locator('[name=payPackageChoice][value=gold]').isChecked(),true);
- await page.getByRole('button',{name:'A · Personal',exact:true}).click();assert.equal(await page.locator('[name=motherName]:visible').inputValue(),'Mother');
- // Restore, remove the old role-specific fieldset, and re-form a Worker agreement without stale teacher fields.
- await page.evaluate(()=>{advanceResetAgreementLayout(f);parts.teacherControls.p.remove();parts.smartWorksheet.section.remove();parts.packageControls.section.remove();parts.appointmentSection.remove();window.parts={details:parts.details};const common=E('fieldset');add(common,'agreementType','Permanent');add(common,'payMode','Cash');f.append(common);const p=E('section');for(const v of ['silver','gold','platinum'])add(p,'payPackageChoice',v,'radio');p.querySelector('[value=silver]').checked=true;f.append(p);parts.packageControls={section:p,value:'silver'};advanceFourSectionAgreement(f,'Employee',parts)});
- await page.getByRole('button',{name:'C · Pay',exact:true}).click();assert.equal(await page.locator('[name=salary]:visible').count(),1);assert.equal(await page.locator('[name=agreementPay]').count(),0);assert.equal(await page.locator('[name=payPackageChoice]:visible').count(),3);
- const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);assert.equal(overflow,false);
- console.log('PASS mobile four-section layout, one package only, role switch, async details, hidden legacy, conditional bank/overtime, data retained');
+ const root=process.argv[2],page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.setContent('<!doctype html><html data-language="en" data-toss-picture-master="true"><body><div id="root"><div id="employee-directory-page"></div></div><dialog id="dialog"></dialog></body></html>');
+ const css=['styles.css','academic.css','language.css','compact.css'].map(n=>fs.readFileSync(path.join(root,n),'utf8')).join('\n');await page.addStyleTag({content:css});
+ await page.addScriptTag({content:`
+ const WORKSPACE='owner',auth={role:'Owner',id:'O1'},S={school:{name:'Test School',owner:'Test Owner'},employeeDirectory:{records:{O1:{id:'O1',role:'Owner',employeeId:'EMP1',name:'Test Owner'}},next:{Teacher:1},accepted:{}}};
+ const BOOT={cloud:true,advanceSalaryPolicyRead:async()=>({pointRate:100,revision:0}),advanceSalaryAssessmentRead:async()=>null,advanceEmploymentPrivateRead:async()=>({}),teacherAgreementPrivateRead:async()=>({}),advanceMonthlyPolicyRead:async()=>null};
+ let tab=16,group=3,academicContentOpen=true,ownerSettingsOpen=false;
+ const owner=()=>true,editor=()=>true,allowed=()=>true,advanceFullAdmin=()=>false,advanceFullTeacher=()=>false,advancePermissionRows=()=>[],today=()=> '2026-12-08',toast=(m)=>{window.lastToast=m;},render=()=>{},current=()=>({id:'s1',name:'2026',start:'2026-01-01',end:'2026-12-31',classes:[{id:'play',name:'Play',active:true}]});
+ window.AdvanceTeacherAgreement={session:current,dates:(s,j,m)=>({start:j,min:'2026-01',max:'2026-12',month:m||'2026-12'})};
+ `});
+ await page.addScriptTag({content:fs.readFileSync(path.join(root,'employee.js'),'utf8')});
+ // Open the actual shipped registration route, not a mock layout function.
+ await page.evaluate(()=>{window.AdvanceEmployee.resetRegistration();window.AdvanceEmployee.mountDirectory()});
+ await page.waitForSelector('[name=motherName]:visible');
+ const form=page.locator('form[data-agreement-revision="simple-v2"]');
+ assert.equal(await form.count(),1);assert.equal(await form.locator('[data-agreement-section]:visible').count(),4);
+ assert.equal(await form.locator('[name=employeeRole][value=Teacher]').isChecked(),true);
+ assert.equal(await form.locator('[data-agreement-section=A]>h3').textContent(),'A · Teacher Information');
+ const personal=await form.locator('[data-agreement-section=A] label :is(input,select):visible').evaluateAll(es=>es.map(e=>e.name));
+ assert.deepEqual(personal,['name','cnic','dob','maritalStatus','phone','email','address','photo','fatherName','familyFatherPhone','motherName','brotherCount','sisterCount']);
+ const status=await form.locator('[name=maritalStatus] option').allTextContents();assert.deepEqual(status.sort(),['Engaged','Married','Unmarried'].sort());
+ await form.locator('[name=maritalStatus]').selectOption('Engaged');assert.equal(await form.locator('[name=marriageDate]:visible').count(),1);await form.locator('[name=maritalStatus]').selectOption('Single');assert.equal(await form.locator('[name=marriageDate]:visible').count(),0);
+ assert.equal(await form.locator('[data-agreement-section=B] table:visible').count(),1);
+ assert.equal(await form.locator('[data-agreement-section=B] table tr').nth(1).locator('td').first().textContent(),'Teaching experience');
+ assert.equal(await form.locator('.advance-sibling-counts [name=brotherCount]').count(),1);assert.equal(await form.locator('.advance-sibling-counts [name=sisterCount]').count(),1);
+ assert.equal(await form.locator('.advance-agreement-repeat:visible').count(),0);
+ await form.locator('[name=brotherCount]').fill('4');await form.locator('[name=sisterCount]').fill('3');await form.locator('[name=name]').fill('Ayesha');
+ assert.equal(await form.locator('[name=teacherPaySystem]:visible,[name=bonusPayRule]:visible,[name=salary]:visible,[name=qualification]:visible,[name=experience]:visible,[name=gender]:visible,[name=department]:visible,[name=age]:visible').count(),0);
+ assert.equal(await form.locator('[name=payPackageChoice]:visible').count(),3);assert.equal(await form.locator('[name=agreementPay]:visible').count(),1);
+ await form.locator('[name=payPackageChoice][value=gold]').check();assert.equal(await form.locator('[name=overtimeRateMode]:visible').count(),1);
+ await form.locator('[name=payMode]').selectOption('Cash');assert.equal(await form.locator('[name=privateBank]:visible').count(),0);
+ // Verify real role-switch handler also completely replaces the Teacher-only controls.
+ await form.locator('[name=employeeRole][value=Employee]').check();await page.waitForSelector('[data-agreement-section=A]>h3:text("Worker Information")');
+ assert.equal(await form.locator('[name=agreementPay]').count(),0);assert.equal(await form.locator('[name=salary]:visible').count(),1);assert.equal(await form.locator('[name=payPackageChoice]:visible').count(),3);
+ assert.equal(await form.locator('[name=name]').inputValue(),'Ayesha');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>window.lastToast||''),'');
+ console.log('PASS actual shipped registration route: Teacher default, exact basic/family fields, three marital choices, one salary ledger, one pay package, role switch, mobile width');
  }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
