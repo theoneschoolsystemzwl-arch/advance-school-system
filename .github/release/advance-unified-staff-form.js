@@ -56,3 +56,15 @@ function unifiedStaffOwnerPanel(box,r){
  if(!r){box.append(E('p','Register your existing Owner profile as EMP1.'),B('+ Owner Agreement',()=>agreement('Owner')));return}
  box.append(E('h3',unifiedStaffLabel(r)),E('p','Linked to the existing Owner profile and login.'),B('Edit agreement',()=>agreement('Owner','O1')),B('View Profile',()=>profileView('O1')),B('Attendance record',()=>attendance('O1')));
 }
+
+function unifiedStaffRosterPanel(box,role,selected=''){
+ const records=Object.values(data().records).filter(r=>r.role===role&&r.status!=='Deleted').sort((a,b)=>Number((unifiedStaffId(a.id)||'EMP999999999').slice(3))-Number((unifiedStaffId(b.id)||'EMP999999999').slice(3))||a.id.localeCompare(b.id,undefined,{numeric:true}));
+ if(role==='Owner'&&!records.length){box.append(E('p','Register your existing Owner profile as EMP1.'),B('+ Owner Agreement',()=>agreement('Owner')));return}
+ if(!records.length){box.append(E('p','No '+(role==='Employee'?'Worker':role)+' agreements yet.'));return}
+ const grid=E('div');grid.className='emp-roster';
+ for(const raw of records){const r=raw.id==='O1'?unifiedStaffOwnerRecord()||raw:raw,b=B('',()=>profileView(r.id));b.className='emp-card';b.setAttribute('aria-pressed',String(selected===r.id));
+  if(/^data:image\/(jpeg|png|webp);base64,/.test(r.photo||'')||/^\/school-gallery\/[\w.-]+\.jpg$/.test(r.photo||'')){const img=E('img');img.src=r.photo;img.alt='';b.append(img)}else{const initial=E('span',r.name?.slice(0,1)||'?');initial.className='emp-fallback';b.append(initial)}
+  b.append(E('strong',unifiedStaffId(r.id)||r.id),E('small',r.name||r.id),E('small',r.id));grid.append(b)
+ }
+ box.append(grid);
+}

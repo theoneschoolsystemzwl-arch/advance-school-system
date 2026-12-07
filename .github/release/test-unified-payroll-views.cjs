@@ -1,0 +1,18 @@
+const fs=require('fs'),vm=require('vm'),a=require('node:assert/strict'),path=require('path');
+const records={T2:{id:'T2',employeeId:'EMP4',role:'Teacher',name:'Teacher Two'},A1:{id:'A1',employeeId:'EMP2',role:'Admin',name:'Admin One'},O1:{id:'O1',employeeId:'EMP1',role:'Owner',name:'Owner'},E1:{id:'E1',employeeId:'EMP3',role:'Employee',name:'Worker'}};
+const x={id:'s26',name:'2026',start:'2026-01-01',end:'2026-12-31'};
+const teacher=[{teacherId:'T2',teacherName:'Teacher Two',month:'2026-01',net:2500,paid:2000,balance:500,payDate:'2026-01-31'}];
+const staff=[{staffId:'O1',staffName:'Owner',role:'Owner',month:'2026-01',net:100000,paid:100000,balance:0,payDate:'2026-01-30'},{staffId:'A1',staffName:'Admin One',role:'Admin',month:'2026-02',net:200000,paid:100000,balance:100000}];
+const c={S:{employeeDirectory:{records},school:{}},window:{AdvanceStaffPayPage:(n,embedded)=>'staff:'+n+':'+embedded},document:{addEventListener(){}},A:{sessions:[x]},current:()=>x,today:()=> '2026-01-01',days:()=>Array.from({length:12},(_,i)=>'2026-'+String(i+1).padStart(2,'0')+'-01'),payRows:{s26:teacher},staffPayRows:{s26:staff},teacherRoster:()=>[records.T2],staffPayRoster:(x,role)=>Object.values(records).filter(r=>r.role===role),payFetch(){},staffPayFetch(){},payLoading:{},staffPayLoading:{},payError:{},staffPayError:{},payAccess:()=>true,staffPayAccess:()=>true,esc:String,staffPayMoney:n=>'PKR '+n/100,opt:(v,l)=>'<option value="'+v+'">'+l+'</option>',payState:()=>({}),payGenerate:()=>'<form>Teacher Pay</form>',render(){},paySelection:{},staffPayState:{},payBusy:false,staffPayBusy:false};
+vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(__dirname,'advance-unified-staff-pay.js'),'utf8'),c);
+const run=s=>vm.runInContext(s,c);
+a.deepEqual(JSON.parse(run('JSON.stringify(unifiedPayRoster(current()).map(x=>x.id))')),['O1','A1','E1','T2']);
+a.deepEqual(JSON.parse(run('JSON.stringify(unifiedPayTotals(unifiedPayRows(current())))')),{net:550000,paid:400000,balance:150000});
+let h=run('window.AdvanceUnifiedPayrollPage(44)');a.match(h,/Select an employee/);a.ok(h.indexOf('EMP1')<h.indexOf('EMP2')&&h.indexOf('EMP2')<h.indexOf('EMP3'));a.doesNotMatch(h,/staff:|Teacher Pay<\/form>/);
+run("unifiedPayView.id='O1'");h=run('window.AdvanceUnifiedPayrollPage(44)');a.match(h,/staff:46:true/);a.equal(run('unifiedPayEffective(44)'),46);a.equal(c.staffPayState.id,'O1');
+run("unifiedPayView.id='T2'");h=run('window.AdvanceUnifiedPayrollPage(44)');a.match(h,/Teacher Pay<\/form>/);a.equal(c.paySelection.teacher,'T2');
+h=run('window.AdvanceUnifiedPayrollPage(45)');a.match(h,/PKR 3500/);a.match(h,/2026-01-31/);
+run("unifiedPayView.mode='Employee'");h=run('window.AdvanceUnifiedPayrollPage(45)');a.match(h,/2026-12/);a.match(h,/PKR 2500/);
+run("unifiedPayView.mode='Overall'");h=run('window.AdvanceUnifiedPayrollPage(45)');a.match(h,/Year total/);a.match(h,/2026-12/);
+run("unifiedPayView.mode='Yearly'");h=run('window.AdvanceUnifiedPayrollPage(45)');a.match(h,/Months saved/);a.match(h,/PKR 5500/);
+console.log('PASS all roles in EMP order, selected pay form only, monthly/employee/matrix/yearly records, cents conversion and totals.');

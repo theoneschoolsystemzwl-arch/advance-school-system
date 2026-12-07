@@ -41,7 +41,7 @@ window.AdvanceTeacherAgreement={
   const x=teacherAgreementSession();if(x.id!==sessionId)throw Error('Session changed. Reopen the agreement.');
   const existing=old&&teacherRoster(x).find(r=>r.id===entry.id);
   if(old&&!existing)throw Error('Transfer this teacher into the selected session first.');
-  const start=existing?.joiningDate||entry.joiningDate||x.start;
+  const start=entry.joiningDate||existing?.joiningDate||x.start;
   if(!validISO(start)||start>x.end||(!old&&start<x.start))throw Error('Joining date must be in the selected session.');
   const bounds=teacherAgreementDateBounds(x,start,entry.payRuleEffectiveMonth),month=bounds.month;
   // For a locked existing agreement preserve its valid saved month unless explicitly unlocked.
@@ -57,7 +57,7 @@ window.AdvanceTeacherAgreement={
   if(entry.agreementEnd&&(!validISO(entry.agreementEnd)||entry.agreementEnd<(entry.agreementStart||x.start)||entry.agreementEnd>x.end))throw Error('Invalid agreement end date.');
   if(entry.leavingDate&&(!validISO(entry.leavingDate)||entry.leavingDate<start||entry.leavingDate>x.end))throw Error('Invalid leave date.');
   const prior=clone(x.teacherMembership||{}),snap=teacherAgreementSnapshot(entry);
-  snap.payRuleHistory=teacherAgreementMonthHistory(existing,entry,month);snap.payRuleFrozen=true;snap.payRuleLockedAt=new Date().toISOString();snap.salary=String(entry.agreementPay);
+  snap.payRuleHistory=teacherAgreementMonthHistory(existing,entry,month);snap.payRuleFrozen=true;snap.payRuleLockedAt=new Date().toISOString();snap.salary=String(entry.agreementPay);snap.joiningDate=old?.joiningDate&&old.joiningDate<x.start&&existing?.joiningDate!==old.joiningDate?old.joiningDate:start;
   x.teacherMembership??={};x.teacherMembership[entry.id]={...x.teacherMembership[entry.id],profile:snap,start,status:entry.leavingDate?'Leave':'Active',leave:entry.leavingDate||''};
   return {rollback(){x.teacherMembership=prior},profile:snap}
  },

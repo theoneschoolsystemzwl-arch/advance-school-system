@@ -17,7 +17,7 @@ assert.equal(run("teacherAgreementRule(teacherRoster(A.sessions[0])[0],'2026-06'
 selected=y;assert.throws(()=>api.save({...entry,payRuleEffectiveMonth:'2027-01'},S.employeeDirectory.records.T1,'s27'),/Transfer/);
 y.teacherMembership={T1:{profile:{name:'Teacher One'},start:'2027-02-01',status:'Active',source:'s26'}};
 assert.equal(run("teacherAgreementRule(teacherRoster(A.sessions[1])[0],'2027-02')"),null);
-api.save({...entry,agreementStart:'2027-02-01',agreementEnd:'2027-12-31',payRuleEffectiveMonth:'2027-02'},S.employeeDirectory.records.T1,'s27');
+api.save({...entry,joiningDate:'2027-02-01',agreementStart:'2027-02-01',agreementEnd:'2027-12-31',payRuleEffectiveMonth:'2027-02'},S.employeeDirectory.records.T1,'s27');
 assert.equal(run("teacherAgreementRule(teacherRoster(A.sessions[1])[0],'2027-02').basic"),30000);
 assert.equal(x.teacherMembership.T1.profile.agreementPay,'30000');assert.equal(y.teacherMembership.T1.start,'2027-02-01');
 // Regression: joining changes after the form has opened; stale January must
@@ -48,6 +48,14 @@ assert.equal(month.value,'2026-01');join.value='2026-12-06';join.fire('change');
 form.querySelector('[name=agreementPay]').value='28000';assert.equal(ui.values({get:()=>''}).payRuleEffectiveMonth,'2026-12');
 ui.cleanup();assert.equal(join.min,'');assert.equal(join.events.change.length,0);
 const future=E('form'),futureJoin=input(future,'Joining date','joiningDate','date',true,'2026-12-06');formCtx.teacherAgreementControls(future,null,y);assert.equal(futureJoin.value,'2027-01-01');assert.equal(future.querySelector('[name=payRuleEffectiveMonth]').value,'2027-01');
+// Existing agreement dates are editable and persisted, with saved payroll untouched.
+const edit=E('form'),editJoin=input(edit,'Joining date','joiningDate','date',true,'2026-01-01');
+formCtx.teacherAgreementControls(edit,{...entry,sessionId:'s26',payRuleFrozen:true},x);
+assert.equal(editJoin.readOnly,false);const editMonth=edit.querySelector('[name=payRuleEffectiveMonth]');assert.equal(editMonth.readOnly,false);
+editJoin.value='2026-02-15';editJoin.fire('change');editMonth.value='2026-07';editMonth.fire('change');
+assert.equal(edit.querySelector('[name=payRuleUnlock]').checked,true);
+api.save({...entry,joiningDate:'2026-02-15',payRuleEffectiveMonth:'2026-07',payRuleUnlock:true},S.employeeDirectory.records.T1,'s26');
+assert.equal(x.teacherMembership.T1.start,'2026-02-15');assert.equal(x.teacherMembership.T1.profile.payRuleEffectiveMonth,'2026-07');
 console.log('PASS effective month follows joining date, upcoming session defaults, stale-month save recovery, frozen rule protection');
 const root=process.argv[2];if(root){const a=fs.readFileSync(path.join(root,'academic.js'),'utf8'),e=fs.readFileSync(path.join(root,'employee.js'),'utf8');assert.match(a,/Agreement pay rule \(locked\)/);assert.match(a,/Payable Regular Hours/);assert.match(e,/Teacher Agreement/);assert.match(e,/AdvanceTeacherAgreement.openAttendance/);assert.doesNotMatch(a,/number\('basic','Monthly agreement pay'/)}
 console.log('PASS original Teacher Agreement, fixed rule history, lock/unlock, saved-month rule and session isolation, linked attendance and payroll.');

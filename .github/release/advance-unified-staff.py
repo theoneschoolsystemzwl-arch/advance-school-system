@@ -11,28 +11,25 @@ def apply(root):
  start=s.index('function advanceStaffSubnav(){');end=s.index('function advanceNumberedTab(n){',start)
  s=s[:start]+"""
 function advanceStaffSubnav(){
- if(group!==3||!academicContentOpen)return '';
- const parent=advanceStaffParent(tab),role=({17:'Admin',18:'Teacher',19:'Employee',43:'Owner'})[parent];
- if(!role)return '';
- const entries=parent===18?[[42,'Teacher Attendance'],[28,'Pay Generate'],[29,'Pay Record']]:parent===17?[[38,'Pay Generate'],[39,'Pay Record']]:parent===19?[[40,'Pay Generate'],[41,'Pay Record']]:[[46,'Pay Generate'],[47,'Pay Record']];
- const item=(n,label)=>'<button type="button" data-action="tab" data-i="'+n+'" class="'+(tab===n?'active':'')+'" aria-current="'+(tab===n?'page':'false')+'">'+esc(label)+'</button>';
- return '<div class="toss-staff-subnav" aria-label="'+role+' tools">'+item(parent,role+' Directory')+entries.filter(([n])=>allowed(n)).map(([n,l])=>item(n,l)).join('')+'</div>';
+ if(group!==3||tab!==42)return '';
+ return '<div class="toss-staff-subnav"><button type="button" data-action="tab" data-i="18">Back to Teacher</button></div>';
 }
 function advanceUnifiedStaffTabs(){
  if(group!==3)return '';
- const item=(n,label)=>allowed(n)?'<button type="button" class="advance-compact-subtab '+(advanceStaffParent(tab)===n?'active':'')+'" data-action="tab" data-i="'+n+'" aria-current="'+(advanceStaffParent(tab)===n?'page':'false')+'">'+esc(label)+'</button>':'';
- return item(43,'Owner')+item(44,'Pay Generate')+item(45,'Pay Record');
+ const active=([28,38,40,46].includes(tab)?44:[29,39,41,47].includes(tab)?45:tab===42?18:tab);
+ const item=(n,label)=>allowed(n)?'<button type="button" class="advance-compact-subtab '+(active===n?'active':'')+'" data-action="tab" data-i="'+n+'" aria-current="'+(active===n?'page':'false')+'">'+esc(label)+'</button>':'';
+ return [[16,'Agreement Form'],[43,'Owner'],[17,'Admin'],[18,'Teacher'],[19,'Worker'],[20,'Visitor'],[44,'Pay Generator'],[45,'Pay Record']].map(([n,label])=>item(n,label)).join('');
 }
 """+s[end:]
  s=patch(s,"function advanceNumberedTab(n){if(n===16)return '';","function advanceNumberedTab(n){if(n===16)return '<button type=\"button\" class=\"advance-compact-subtab '+(tab===16?'active':'')+'\" data-action=\"tab\" data-i=\"16\">Employee Registration</button>';")
- s=patch(s," +tabs+'</div>'+advanceStaffSubnav()"," +tabs+advanceUnifiedStaffTabs()+'</div>'+advanceStaffSubnav()")
+ s=patch(s," +tabs+'</div>'+advanceStaffSubnav()"," +(group===3?advanceUnifiedStaffTabs():tabs)+'</div>'+advanceStaffSubnav()")
  s=patch(s,"function allowed(n,mode='view'){","function allowed(n,mode='view'){if(n===16)return owner()||advanceFullAdmin();if(n===43)return owner();if([44,45,46,47].includes(n))return owner()||advanceFullAdmin();")
  s=patch(s,"function page(n){if([38,39,40,41].includes(n))return window.AdvanceStaffPayPage?.(n)||'';","function page(n){if([28,29,38,39,40,41,44,45,46,47].includes(n))return window.AdvanceUnifiedPayrollPage?.(n)||'';if(n===16||n===43)return allowed(n)?'<section id=\"employee-directory-page\" class=\"panel section\"></section>':'';")
  # Remove unreachable legacy routes only after keeping permission slots intact.
  s=patch(s,"if(n===16)return '<section class=\"panel\">'+button('employee-folder','Add Employee','primary')+'</section>';","")
  s=patch(s,"if(auth&&tab>=17&&tab<=20&&academicContentOpen&&allowed(tab))","if(auth&&(tab>=16&&tab<=20||tab===43)&&academicContentOpen&&allowed(tab))")
  assert s.count("if(n>=17&&n<=20)window.AdvanceEmployee?.resetDirectory()")==2
- s=s.replace("if(n>=17&&n<=20)window.AdvanceEmployee?.resetDirectory()", "if(n===16)window.AdvanceEmployee?.resetRegistration();if(n===44||n===45)window.AdvanceResetUnifiedPayroll?.(n);if(n>=17&&n<=20||n===43)window.AdvanceEmployee?.resetDirectory()")
+ s=s.replace("if(n>=17&&n<=20)window.AdvanceEmployee?.resetDirectory()", "if(n===16)window.AdvanceEmployee?.resetRegistration();if(n===44||n===45)window.AdvanceResetUnifiedPayroll?.(n);if(n>=17&&n<=20||n===43){window.AdvanceEmployee?.resetRegistration();window.AdvanceEmployee?.resetDirectory()}")
  s=patch(s,"if(tab===16&&editor(16))window.AdvanceEmployee?.folder()","")
  # The authority controls are now accessed from Admin Agreement/profile, not Owner Settings.
  s=patch(s,":tile('role-authority','🔐','Admin Role Authority','Access controls')",":''")
@@ -44,8 +41,9 @@ function advanceUnifiedStaffTabs(){
  const d=data();let r=existing?d.records[existing]:null;if(existing&&(!r||r.role!==role))throw Error('Staff category mismatch');
  if(role==='Owner'){r=unifiedStaffOwnerRecord();source=unifiedStaffOwnerSource()}
  unifiedStaffRegistration={role,existing,source};
- if(tab!==16||group!==3||!academicContentOpen){group=3;tab=16;academicContentOpen=true;ownerSettingsOpen=false;render();return}
- const box=panel('Employee Registration / Agreement');""")
+ const target=existing?unifiedStaffTab(role):16;
+ if(tab!==target||group!==3||!academicContentOpen){group=3;tab=target;academicContentOpen=true;ownerSettingsOpen=false;render();return}
+ const box=panel(existing?role+' Agreement':'Employee Registration / Agreement');if(existing)unifiedStaffRosterPanel(box,role,existing);""")
  s=patch(s,"const preview=E('h3',r?.id||serial(role));for(const kind of [role]){","const preview=E('h3',r?unifiedStaffLabel(r):unifiedStaffPreview(role));let allocation=null;for(const kind of unifiedStaffRoles){")
  s=patch(s,"radio.type='radio';radio.name='employeeRole';","radio.type='checkbox';radio.name='employeeRole';")
  s=patch(s,"radio.disabled=!!r;","radio.disabled=!!r||!unifiedStaffCanEdit(kind)||(kind==='Owner'&&!!d.records.O1);")
@@ -72,17 +70,17 @@ function advanceUnifiedStaffTabs(){
  s=patch(s,"let teacherChange=null;const oldRecord=d.records[id];","if(!r&&role==='Admin'&&owner())entry.pendingAuthority={role:fd.has('requestedRoleAuthority'),fullOwner:fd.has('requestedFullOwnerAuthority')};if(!r&&role==='Teacher'&&owner()){entry.permissions=Object.fromEntries([...fd.entries()].filter(([k,v])=>/^teacherGrant-[0-9]+$/.test(k)&&['read','write'].includes(v)).map(([k,v])=>[k.slice(13),v]));if(advancePermissionRows(false).every(([k])=>entry.permissions[k]==='write'))entry.permissions['11']='write'}if(role!=='Teacher')entry.agreementHistory=unifiedStaffAgreementHistory(r,entry);let teacherChange=null;const oldRecord=d.records[id];")
  s=patch(s,"d.records[id]=entry;r=entry;d.next[role]=","const priorSchool=role==='Owner'?{...S.school}:null;d.records[id]=entry;unifiedStaffApplyIds(reserved.next.ids);r=entry;if(role==='Owner'){Object.assign(S.school,{owner:entry.name,email:entry.email,phone:entry.phone,qualification:entry.qualification,designation:entry.designation,birthDate:entry.dob,joiningDate:entry.joiningDate,photo:entry.photo})}d.next[role]=")
  s=patch(s,"if(oldRecord)d.records[id]=oldRecord;else delete d.records[id];throw e","if(oldRecord)d.records[id]=oldRecord;else delete d.records[id];if(priorSchool)Object.assign(S.school,priorSchool);r=oldRecord||null;throw e")
- s=patch(s,"preview.textContent=id;selectedFolder=entry.role;selectedProfile=id;ensureDirectory();profileView(id,true);","preview.textContent=unifiedStaffLabel(entry);selectedFolder=entry.role;selectedProfile=id;unifiedStaffRegistration={role:unifiedStaffStartRole(),existing:null,source:null};ensureDirectory();profileView(id,true);")
+ s=patch(s,"preview.textContent=id;selectedFolder=entry.role;selectedProfile=id;ensureDirectory();profileView(id,true);","preview.textContent=unifiedStaffLabel(entry);selectedFolder=entry.role;selectedProfile=id;unifiedStaffRegistration={role:unifiedStaffStartRole(),existing:null,source:null};ensureDirectory();profileView(id,!oldRecord);")
  # Keep one entry form, distinguish the Owner role directory from ordinary staff.
  s=patch(s,"function folder(){guard();directory('Employee')}","function folder(){guard();unifiedStaffRegistration={role:unifiedStaffStartRole(),existing:null,source:null};agreement(unifiedStaffRegistration.role)}")
- s=patch(s,"const role=staffTabs[tab-17];if(!role||!allowed(tab))return;","if(tab===16){const q=unifiedStaffRegistration;return agreement(q.role||unifiedStaffStartRole(),q.existing,q.source,true)}const role=tab===43?'Owner':staffTabs[tab-17];if(!role||!allowed(tab))return;")
+ s=patch(s,"const role=staffTabs[tab-17];if(!role||!allowed(tab))return;","if(tab===16){const q=unifiedStaffRegistration;return agreement(q.role||unifiedStaffStartRole(),q.existing,q.source,true)}const role=tab===43?'Owner':staffTabs[tab-17];if(!role||!allowed(tab))return;if(unifiedStaffRegistration.existing&&unifiedStaffRegistration.role===role){const q=unifiedStaffRegistration;return agreement(q.role,q.existing,q.source,true)}")
  s=patch(s,"const target=17+staffTabs.indexOf(selectedFolder);","const target=unifiedStaffTab(selectedFolder);")
  s=patch(s,"if(target<17||!allowed(target))","if(!target||!allowed(target))")
  s=patch(s,"if(!staffTabs.includes(role))return;","if(![...staffTabs,'Owner'].includes(role))return;")
- s=patch(s,"const box=panel(role);if(['Admin','Teacher','Employee'].includes(role))box.append(B('+ New '+role,()=>agreement(role)));","const box=panel(role==='Employee'?'Worker':role);if(role==='Owner')return unifiedStaffOwnerPanel(box,unifiedStaffOwnerRecord());")
+ s=patch(s,"const box=panel(role);if(['Admin','Teacher','Employee'].includes(role))box.append(B('+ New '+role,()=>agreement(role)));","const box=panel(role==='Employee'?'Worker':role);if(unifiedStaffRoles.includes(role)){unifiedStaffRosterPanel(box,role);return;}")
  s=patch(s,"const name=E('strong',r.id+' · '+r.name)","const name=E('strong',unifiedStaffLabel(r))")
  s=patch(s,"const r=data().records[id];if(!r||r.status==='Deleted')throw Error('Profile not found');selectedProfile=id;","const r=id==='O1'?unifiedStaffOwnerRecord():data().records[id];if(!r||r.status==='Deleted'||id==='O1'&&!owner())throw Error('Profile not found');selectedProfile=id;")
- s=patch(s,"const box=panel(id+' · '+r.name);","const box=panel(unifiedStaffLabel(r));")
+ s=patch(s,"const box=panel(id+' · '+r.name);","const box=panel(unifiedStaffLabel(r));unifiedStaffRegistration={role:'',existing:null,source:null};unifiedStaffRosterPanel(box,r.role,id);")
  s=patch(s,"line(box,'Account ID',r.id);line(box,'Profile status',r.status);","if(!agreementProfile&&r.role!=='Teacher')for(const [k,l] of teacherExtraFields)line(box,l,r[k]);line(box,'Employee ID',unifiedStaffId(r.id));line(box,'Account ID',r.id);line(box,'Profile status',r.status);")
  s=patch(s,"line(box,'Agreement terms',r.terms);box.append(B('Edit agreement'","line(box,'Agreement terms',r.terms);if(r.role==='Owner'){box.append(B('Edit agreement',()=>agreement('Owner','O1')),B('Attendance record',()=>attendance('O1')),B('Back to Owner',()=>directory('Owner')));return}box.append(B('Edit agreement'")
  s=patch(s,"function attendance(id){guard();const r=data().records[id],box=panel(id+' · Attendance');","function attendance(id){guard();if(id==='O1'&&!owner())throw Error('Only Owner may edit Owner attendance');const r=data().records[id],box=panel(unifiedStaffLabel(r)+' · Attendance');")
@@ -93,6 +91,7 @@ function advanceUnifiedStaffTabs(){
  s=s.replace("[r.id,r.name,r.phone,r.email].some","[r.id,unifiedStaffId(r.id),r.name,r.phone,r.email].some")
  # Display the EMP ID on PDF/print as metadata. Original account key remains unchanged.
  s=patch(s,"['Account ID',r.id],['Category',r.role]","['Employee ID',unifiedStaffId(r.id)],['Account ID',r.id],['Category',r.role]")
+ s=patch(s,"entry.joiningDate=oldRecord?.joiningDate||entry.joiningDate;","entry.joiningDate=teacherChange.profile.joiningDate||entry.joiningDate;")
  p.write_text(s)
  p=root/'academic.js';s=p.read_text()
  s=patch(s,"const staffPayRole=n=>[38,39].includes(n)?'Admin':'Employee';","const staffPayRole=n=>[46,47].includes(n)?'Owner':[38,39].includes(n)?'Admin':'Employee';")
@@ -110,12 +109,27 @@ function advanceUnifiedStaffTabs(){
  s=patch(s,"if([28,29].includes(tab)&&paySelection.session===x.id)render()","if(([28,29].includes(tab)&&paySelection.session===x.id)||[44,45].includes(tab)&&(current()?.id===x.id||unifiedPayRole==='Teacher'&&paySelection.session===x.id))render()")
  s=patch(s,"payButton('teacher',t.id,t.id+' · '+t.name","payButton('teacher',t.id,unifiedPayEmpLabel(t.id,t.name)")
  s=patch(s,"const prevPage=page;",(HERE/'advance-unified-staff-pay.js').read_text()+"\nconst prevPage=page;")
+ s=patch(s,"window.AdvanceStaffPayPage=function(n){","window.AdvanceStaffPayPage=function(n,embedded=false){")
+ s=patch(s,"html+='<label>'+role+select('id',","if(!embedded)html+='<label>'+role+select('id',")
  p.write_text(s)
  p=root/'bootstrap.js';s=p.read_text();s=patch(s,"window.__advanceBoot={mode,initial,adminProfile,persist,flush,staffPayRead,staffPayWrite,",(HERE/'advance-unified-staff-identity.js').read_text()+"\nwindow.__advanceBoot={mode,initial,adminProfile,persist,flush,advanceStaffIdentity,staffPayRead,staffPayWrite,");p.write_text(s)
- p=root/'language.js';s=p.read_text();s=patch(s,"const originals=new WeakMap()","Object.assign(dict,{'Employee Registration':'ملازم رجسٹریشن','Employee Registration / Agreement':'ملازم رجسٹریشن اور معاہدہ','Employee ID':'ملازم آئی ڈی','Worker':'ورکر','Pay Generate':'تنخواہ بنائیں','Pay Record':'تنخواہ ریکارڈ','Owner Agreement':'مالک معاہدہ','Owner Directory':'مالک ریکارڈ','Employee Pay Record':'تمام ملازمین کی تنخواہ','Employee Pay Generate':'ملازم تنخواہ بنائیں','All Employee Pay Record':'تمام تنخواہ ریکارڈ','Role & Authority':'اختیارات'});const originals=new WeakMap()");p.write_text(s)
+ p=root/'language.js';s=p.read_text();s=patch(s,"const originals=new WeakMap()","Object.assign(dict,{'Agreement Form':'معاہدہ فارم','Pay Generator':'تنخواہ بنائیں','Monthly':'ماہانہ','Employee':'ملازم','Overall':'مجموعی','Yearly':'سالانہ','Employee Registration':'ملازم رجسٹریشن','Employee Registration / Agreement':'ملازم رجسٹریشن اور معاہدہ','Employee ID':'ملازم آئی ڈی','Worker':'ورکر','Pay Generate':'تنخواہ بنائیں','Pay Record':'تنخواہ ریکارڈ','Owner Agreement':'مالک معاہدہ','Owner Directory':'مالک ریکارڈ','Employee Pay Record':'تمام ملازمین کی تنخواہ','Employee Pay Generate':'ملازم تنخواہ بنائیں','All Employee Pay Record':'تمام تنخواہ ریکارڈ','Role & Authority':'اختیارات'});const originals=new WeakMap()");p.write_text(s)
  p=root/'compact.css';p.write_text(p.read_text()+"""
 html[data-toss-picture-master="true"][data-language] body #root#root#root#root#root .toss-compact-agreement .toss-compact-role-choice{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 .toss-compact-role-choice label:has(input:checked){border-color:var(--appearance-accent,#5947aa)!important;box-shadow:inset 0 0 0 1px currentColor}
+.emp-roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(106px,1fr));gap:6px;margin:8px 0}
+.emp-roster button.emp-card{display:grid;place-items:center;gap:3px;min-width:0;min-height:86px;padding:6px;white-space:normal;overflow-wrap:anywhere;border:1px solid var(--appearance-edge,#c6c9cc);border-radius:10px}
+.emp-card img,.emp-card .emp-fallback{display:grid;place-items:center;width:38px;height:38px;object-fit:cover;border-radius:50%;background:var(--appearance-raised,#d9e8e8);font-size:18px}
+.emp-card small,.emp-card strong{font-size:11px;line-height:1.2}
+.emp-card[aria-pressed=true]{outline:2px solid var(--appearance-accent,#286b8c);outline-offset:1px}
+.emp-pay-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.emp-pay-tabs button{min-width:0;white-space:normal;font-size:12px}
+.emp-pay-scroll{overflow:auto;max-width:100%}
+.emp-pay-table{border-collapse:collapse;width:100%;font-size:12px;white-space:nowrap}
+.emp-pay-table :is(th,td){padding:5px;border:1px solid var(--appearance-edge,#ddd);text-align:start}
+.emp-pay-table td:not(:first-child){text-align:end}
+
 """)
  for name in ('app.js','employee.js','academic.js','bootstrap.js','language.js'):subprocess.run(['node','--check',str(root/name)],check=True)
  subprocess.run(['node',str(HERE/'test-unified-staff.cjs'),str(root)],check=True)
+ subprocess.run(['node',str(HERE/'test-unified-payroll-views.cjs')],check=True)

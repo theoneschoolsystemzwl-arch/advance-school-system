@@ -8,7 +8,7 @@ function teacherAgreementControls(f,r,session){
  const p=E('fieldset');p.className='teacher-agreement-fields';p.append(E('legend','Teacher Agreement · '+session.name));
  const join=f.querySelector('[name=joiningDate]'),isExisting=!!r?.sessionId,api=window.AdvanceTeacherAgreement;
  const savedJoin=isExisting&&r.joiningDate;
- if(savedJoin){join.value=savedJoin;join.readOnly=true;join.min='';join.max=session.end}
+ if(savedJoin){join.value=savedJoin;join.readOnly=false;join.min=savedJoin<session.start?'':session.start;join.max=session.end}
  else{join.readOnly=false;join.min=session.start;join.max=session.end;if(!join.value||join.value<session.start||join.value>session.end)join.value=session.start}
  const initial=api.dates(session,join.value,r?.payRuleEffectiveMonth);
  const field=(name,label,type,value)=>{if(!Array.isArray(type))return input(p,label,name,type,false,value);const l=E('label',label),s=E('select');s.name=name;for(const v of type){const o=E('option',v);o.value=v;s.append(o)}s.value=type.includes(value)?value:type[0];l.append(s);p.append(l);return s};
@@ -34,12 +34,12 @@ function teacherAgreementControls(f,r,session){
   leave.min=b.start;leave.max=session.end;
   hint.textContent='Effective month: '+effective.value+' · Allowed '+b.min+' to '+b.max;
  }
- const onJoin=()=>{if(!join.value||join.value<session.start||join.value>session.end){if(!savedJoin)return}syncDates()};
+ const onJoin=()=>{if(!join.value||join.value>session.end||join.min&&join.value<join.min)return;syncDates();if(r?.payRuleFrozen&&effective.value!==r.payRuleEffectiveMonth){unlock.checked=true;refresh()}};
  join.addEventListener('input',onJoin);join.addEventListener('change',onJoin);
- effective.addEventListener('change',()=>{manualMonth=true;syncDates()});agreementStart.addEventListener('change',()=>{manualStart=true;syncDates()});
+ effective.addEventListener('change',()=>{manualMonth=true;syncDates();if(r?.payRuleFrozen&&effective.value!==r.payRuleEffectiveMonth){unlock.checked=true;refresh()}});agreementStart.addEventListener('change',()=>{manualStart=true;syncDates()});
  syncDates();
  const unlock=input(p,'Unlock pay rule for a new effective month','payRuleUnlock','checkbox');unlock.checked=false;unlock.closest('label').hidden=!r?.payRuleFrozen;
- function refresh(){const locked=!!r?.payRuleFrozen&&!unlock.checked;salary.readOnly=effective.readOnly=locked;rule.disabled=overtime.disabled=locked;bonus.disabled=locked||rule.value!=='time';if(rule.value!=='time')bonus.value='basic'}
+ function refresh(){const locked=!!r?.payRuleFrozen&&!unlock.checked;salary.readOnly=locked;effective.readOnly=false;rule.disabled=overtime.disabled=locked;bonus.disabled=locked||rule.value!=='time';if(rule.value!=='time')bonus.value='basic'}
  rule.addEventListener('change',refresh);unlock.addEventListener('change',refresh);refresh();f.append(p);const privatePrepare=teacherAgreementPrivateControls(p,session,r?.sessionId?r.id:null);
  return {p,privatePrepare,cleanup(){join.removeEventListener('input',onJoin);join.removeEventListener('change',onJoin);join.min='';join.max='';join.readOnly=false},values(fd){syncDates();const result=Object.fromEntries(teacherExtraFields.map(([k])=>[k,String(fd.get(k)||'')]));Object.assign(result,{agreementStart:agreementStart.value,agreementEnd:agreementEnd.value,agreementPay:salary.value,teacherPaySystem:rule.value,bonusPayRule:rule.value==='time'?bonus.value:'basic',overtimeRateMode:overtime.value,payRuleEffectiveMonth:effective.value,payRuleUnlock:unlock.checked});if(!/^\d+$/.test(result.agreementPay)||Number(result.agreementPay)>100000000)throw Error('Enter a valid monthly salary in whole PKR.');return result}}
 }
