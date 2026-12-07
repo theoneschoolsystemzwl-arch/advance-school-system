@@ -53,3 +53,6 @@ function profileRows(r){""")
 
  # Replace the visual agreement layout after all legacy handlers and private forms are installed.
  runpy.run_path(str(Path(__file__).with_name('advance-agreement-four-section-build.py')))['apply'](root)
+
+ # Use fresh HTML navigation and show the installed agreement revision.
+ runpy.run_path(str(Path(__file__).with_name('advance-master-freshness.py')))['apply'](root)

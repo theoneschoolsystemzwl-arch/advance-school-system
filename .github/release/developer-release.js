@@ -6,6 +6,34 @@ let installed=null,available=null,lastCheck=0,working=false;try{installed=JSON.p
 const valid=x=>x&&x.schema===1&&Number.isSafeInteger(x.releaseNumber)&&x.releaseNumber>0&&typeof x.softwareVersion==='string';
 async function get(url){const r=await fetch(url+'?v='+Date.now(),{cache:'no-store',credentials:'omit'});if(!r.ok)throw Error('Version unavailable');const x=await r.json();if(!valid(x))throw Error('Invalid version');return x}
 async function check(){if(working)return;working=true;try{if(!valid(installed))throw Error('Installed version unavailable');if(installed.edition!=='master'){try{available=await get(masterFeed)}catch{available=null}}else try{available=await get('/release-version.json')}catch{available=null}lastCheck=Date.now();}finally{working=false}}
+// The Master shell can stay open in an APK for hours. Never reload a form
+// automatically, but surface a verified newer hosted release immediately.
+let masterUpdateNotice=null,masterUpdateChecking=false;
+async function masterUpdatePoll(){
+ if(installed?.edition!=='master'||!valid(installed)||masterUpdateChecking||document.hidden)return;
+ masterUpdateChecking=true;
+ try{
+  const next=await get('/release-version.json');
+  if(next.edition!=='master'||next.releaseNumber<=installed.releaseNumber)return;
+  if(!masterUpdateNotice){
+   const box=tag('aside');box.id='advance-master-update-notice';box.setAttribute('role','status');
+   box.style.cssText='position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:10px;right:10px;z-index:2147483000;max-width:520px;margin:auto;background:#103753;color:#fff;border:2px solid #58d5ff;border-radius:12px;padding:10px;box-shadow:0 4px 16px #0006;display:flex;gap:8px;align-items:center;flex-wrap:wrap';
+   const info=tag('span');info.style.cssText='font-size:13px;color:#fff;flex:1;min-width:155px';box.append(info);
+   const update=tag('button',tr('Update now','ابھی اپڈیٹ کریں'));update.type='button';update.style.cssText='font-weight:700;border:0;padding:9px 12px;border-radius:8px;background:#d2f4ff;color:#183b4a';
+   update.onclick=()=>{
+    if(!confirm(tr('Install the latest version now? Make sure your open form has been saved.','نیا ورژن کھولیں؟ پہلے اپنا کھلا فارم محفوظ کر لیں۔')))return;
+    const url=new URL(location.href);url.searchParams.set('release',box.dataset.release);url.searchParams.set('fresh',String(Date.now()));location.replace(url.href);
+   };box.append(update);document.body.append(box);masterUpdateNotice=box;
+  }
+  masterUpdateNotice.dataset.release=String(next.releaseNumber);
+  masterUpdateNotice.firstElementChild.textContent=tr('New TOSS Master v','نیا TOSS Master v')+next.softwareVersion+tr(' available. Save your form and update.',' دستیاب ہے۔ فارم محفوظ کرکے اپڈیٹ کریں۔');
+ }catch{}finally{masterUpdateChecking=false}
+}
+if(installed?.edition==='master'){
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void masterUpdatePoll()});
+ window.addEventListener('focus',()=>void masterUpdatePoll());
+ setInterval(()=>void masterUpdatePoll(),60000);void masterUpdatePoll();
+}
 // All limits here are Firestore Spark free allowances, not an assurance of billing.
 const quotaFields=[
  ['reads','Document reads / day','روزانہ ریکارڈ پڑھنا',50000,''],
