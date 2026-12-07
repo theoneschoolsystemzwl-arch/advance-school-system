@@ -10,7 +10,7 @@ function advanceAnnualPayPanel({x,t,month,pkg,basic,attendance,old,contract}){
  const money=n=>'PKR '+(n/100).toLocaleString('en-PK',{maximumFractionDigits:2}),ledger=state.ledger;
  const grid=arr=>'<div class="teacher-pay-grid">'+arr.map(([k,v])=>'<div><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
  const summary=grid([['Pay slips in current cycle',ledger.count+' / 12'],['Unvested incentive balance',money(ledger.balancePaisa)]]);
- if(state.entry)return start+summary+grid([['Cycle pay slip',state.entry.cycleMonth+' / 12'],['Sunday incentive',money(state.entry.sundayPaisa)],['Extra-time incentive',money(state.entry.extraPaisa)],['Paid with this slip',money(state.entry.payoutPaisa)]])+end;
+ if(state.entry)return start+summary+grid([['Cycle pay slip',state.entry.cycleMonth+' / 12'],['Sunday incentive',money(state.entry.sundayPaisa)],['Extra-time incentive',money(state.entry.extraPaisa)],['Conditional Sunday adjustment',money(state.entry.forfeitedPaisa||0)],['Annual payout included in slip',money(state.entry.payoutPaisa)]])+end;
  if(old)return start+summary+'<p>Previous payslip is preserved. Annual incentive starts with a new payslip.</p>'+end;
  try{
  const snap=advanceAnnualSnapshot({x,t,month,pkg,basic,attendance,contract});

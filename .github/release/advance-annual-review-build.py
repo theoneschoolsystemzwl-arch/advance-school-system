@@ -38,6 +38,8 @@ function profileRows(r){""")
  if(old?.payRuleVersion==='daily-annual-v1'&&!old.annualCycleMonth){const n=v=>Math.max(0,Math.round(Number(v)||0)),gross=old.baseAttendancePay+old.overtimePay+n(adjust.bonus)+n(adjust.previous),net=Math.max(0,gross-n(adjust.advance)-n(adjust.cut)-n(adjust.tax)-n(adjust.fine)),paid=Math.min(net,n(adjust.paid));calc={...old,...adjust,gross,net,paid,balance:net-paid,status:paid===net?'Paid':paid?'Partial Paid':'Pending'};calcError=''}
  if(old?.annualCycleMonth&&calc){const paid=Math.min(old.net,Math.max(0,Math.round(Number(adjust.paid)||0)));calc={...old,paid,balance:old.net-paid,status:paid===old.net?'Paid':paid?'Partial Paid':'Pending'}}return {old,rule,basic,system,bonusRule,overtimeMode,adjust,dates,special,calc,calcError};""")
 
+ # Show the version of the daily rule on the saved pay slip instead of silently changing its formula.
+ patch('academic.js',"['Per day',payMoney(r.perDay)]","...(r.payRuleVersion==='daily-annual-v1'?[['Monthly rule','Daily · non-Sunday days']]:[]),['Per day',payMoney(r.perDay)]")
  # Preserve existing ledger payout in pay history by displaying a dedicated line.
  patch('academic.js',"function payGrid(r){return '<div class=\"teacher-pay-grid\">'+payFields(r).map","function payGrid(r){return '<div class=\"teacher-pay-grid\">'+(r.annualCycleMonth?[...payFields(r),['Annual Bonus payout',payMoney(r.annualPayoutPaisa/100)],['Annual cycle',r.annualCycleMonth+' / 12']]:payFields(r)).map")
  patch('academic.js',"['Basic pay',r.basic],['Bonus',r.bonus],['Deduction',r.deduction]","['Basic pay',r.basic],['Bonus',r.bonus],...(r.annualCycleMonth?[['Annual payout (included)',r.annualPayoutPaisa]]:[]),['Deduction',r.deduction]")
