@@ -12,7 +12,7 @@ async function advanceSalaryAssessmentRead(id){return advancePrivatePayRead('adv
 async function advanceMonthlyPolicyRead(id){return advancePrivatePayRead('advanceMonthlyPayPolicies',id)}
 function advanceOwnerPayCheck(f){if(mode!=='owner'||f.authentication.currentUser.uid!==OWNER_UID)throw Error('Only Owner can change salary assessment and pay policy.')}
 async function advanceSalaryAssessmentWrite(id,expected,record,files){
- if(!/^T[1-9][0-9]{0,8}$/.test(id)||!Number.isSafeInteger(expected)||expected<0||typeof record?.payload!=='string'||record.payload.length>90000||!Array.isArray(files)||files.length>50)throw Error('Invalid salary assessment');
+ if(!/^(O1|[ATE][1-9][0-9]{0,8})$/.test(id)||!Number.isSafeInteger(expected)||expected<0||typeof record?.payload!=='string'||record.payload.length>90000||!Array.isArray(files)||files.length>50)throw Error('Invalid salary assessment');
  const {f,db,ref}=advancePrivatePayRef('advanceSalaryAssessments',id);advanceOwnerPayCheck(f);
  const policy=f.db.doc(db,'advanceSalaryPolicy','current');
  return f.db.runTransaction(db,async tx=>{

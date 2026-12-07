@@ -28,6 +28,9 @@ if live[0]['content'].strip()==desired:
 else:
     candidates=(Path('/tmp/pre-class-scope.rules').read_text().strip(),expected,pre_pay,Path('/tmp/pre-annual.rules').read_text().strip(),Path('/tmp/pre-completion.rules').read_text().strip(),Path('/tmp/pre-staff-pay.rules').read_text().strip(),Path('/tmp/pre-full-owner.rules').read_text().strip(),previous_pay.strip(),Path('/tmp/public-school-baseline.rules').read_text().strip(),directory,legacy,motion_prior,height_prior,height_140_prior,theme_prior,design_prior,luxe_prior)
     candidates+=tuple(s.replace('premium|luxe):','premium):') for s in candidates)
+    # Exact prior production baseline before owner-only assessments were extended to other employee roles.
+    start=desired.index('    match /advanceSalaryAssessments/');end=desired.index('    // Prospective daily payroll policy',start)
+    candidates+=(desired[:start]+desired[start:end].replace("employeeId.matches('O1|[ATE][1-9][0-9]{0,8}')","employeeId.matches('T[1-9][0-9]{0,8}')")+desired[end:],)
     assert live[0]['content'].strip() in candidates,'Live rules differ from exact reviewed baseline; no update'
     # The rules API compiles before the release can be changed.
     new=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})

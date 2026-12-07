@@ -125,3 +125,41 @@ html body #root#root#root .advance-linear-agreement .advance-points-detail>input
 html body #root#root#root .advance-linear-agreement .advance-scale-worksheet table th:nth-child(3){display:none!important}
 html body #root#root#root .advance-linear-agreement .advance-scale-worksheet table th:nth-child(2){width:75%!important}
 """)
+ # Replace the legacy calculator with the approved fixed Point & Skill accordion.
+ p=root/'employee.js';s=p.read_text()
+ a=s.index('function advanceSmartSalaryWorksheet(');b=s.index('function advanceMonthlyPolicyControls(',a)
+ s=s[:a]+(HERE/'advance-point-skill-form.js').read_text()+'\n'+s[b:]
+ # Remove the previously injected basis function (the new unified worksheet owns it).
+ a=s.index('// Salary basis determines the agreed monthly amount');b=s.index('function agreement(role,',a)
+ s=s[:a]+s[b:]
+ final("smartWorksheet=advanceSmartSalaryWorksheet(f,role,r?.id);","smartWorksheet=advanceSmartSalaryWorksheet(f,role,r?.id,{...(r||source||{}),...(prior||{})});")
+ final("['B',role==='Teacher'?'Salary Points & Agreement':'Qualification & Agreement Pay']","['B','Point & Skill Based Salary']")
+ final("form.dataset.agreementRevision='points-v4';","form.dataset.agreementRevision='point-skill-v1';")
+ final("version.textContent='New Points Agreement · '+","version.textContent='Point & Skill Agreement · '+")
+ final("fields(['payScale',role==='Teacher'?'agreementPay':'salary'","fields([role==='Teacher'?'agreementPay':'salary'")
+ final("if(/Qualifications|Employment experience/.test(title))move(s,sections[1]);","if(!parts.smartWorksheet&&/Qualifications|Employment experience/.test(title))move(s,sections[1]);")
+ # All employee profiles and exports read the same calculation, with no Scale label.
+ final("r.role==='Teacher'?await BOOT.advanceSalaryAssessmentRead(r.id):null","await BOOT.advanceSalaryAssessmentRead(r.id)")
+ final("r.role==='Teacher'?BOOT.advanceSalaryAssessmentRead(r.id):Promise.resolve(null)","BOOT.advanceSalaryAssessmentRead(r.id)")
+ final("...(r.role==='Teacher'?[['Computer skills',s.computer?s.computerYears+' years':s.computer===false?'No':'—'],['Total points',s.model?.points],['Point value (PKR)',assessment?.pointRate],['Generated points pay (PKR)',s.model?.premium],['Adjustment +/- (PKR)',s.adjustment]]:[])","...['English','Math','Computer'].map((name,i)=>[name,s.stages?.[i]?.yes?(s.stages[i].years||0)+' years':'—']),['Total points',s.model?.points],['Point value (PKR)',assessment?.pointRate],['Generated points pay (PKR)',s.model?.premium],['Salary Minus (PKR)',s.minus??(s.adjustment==null?'':Math.max(0,-s.adjustment))]")
+ final("['Salary basis',v.salaryBasis==='points'?'Points Based Salary':'Scale Based Salary'],...(v.salaryBasis!=='points'?[['Pay scale',v.payScale]]:[]),","['Salary basis','Point & Skill Based Salary'],")
+ # Combine B + agreement details into the same card in the saved profile/PDF.
+ final("['B · Qualification & Experience',rows([","['B · Point & Skill Based Salary',rows([")
+ final("])],\n ['C · Agreement Pay',rows([",",")
+ final("['D · Appointment & Status'","['C · Appointment & Status'")
+ p.write_text(s)
+ subprocess.run(['node','--check',str(p)],check=True)
+ css=root/'compact.css';css.write_text(css.read_text()+"""
+html body #root#root#root .advance-point-skill{display:grid!important;gap:6px;min-width:0;padding:6px!important}
+html body #root#root#root .advance-skill-summary{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+html body #root#root#root .advance-skill-summary strong{background:#e5f4e9;color:#14552b!important;text-align:center;border-radius:7px;padding:9px}
+html body #root#root#root .advance-skill-stage{border:1px solid var(--appearance-edge,#c9bbdf);border-radius:9px;margin:6px 0;min-width:0;overflow:hidden}
+html body #root#root#root .advance-skill-head{width:100%;display:flex!important;align-items:center;gap:7px;justify-content:flex-start;padding:8px!important;text-align:left;min-width:0}
+html body #root#root#root .advance-skill-head b{background:#4a287c;color:white;border-radius:5px;padding:5px 8px}
+html body #root#root#root .advance-skill-head [data-skill-points]{margin-left:auto;white-space:nowrap;color:#12612e;background:#e3f5e9;padding:4px;border-radius:5px}
+html body #root#root#root .advance-skill-body{display:grid;gap:6px;padding:8px;border-top:1px solid var(--appearance-edge,#c9bbdf)}
+html body #root#root#root .advance-skill-classes,html body #root#root#root .advance-skill-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+html body #root#root#root .advance-skill-check{display:flex!important;align-items:center;justify-content:flex-start!important;gap:7px;padding:5px!important}
+html body #root#root#root .advance-skill-check input{width:16px!important;min-width:16px!important}
+html body #root#root#root .advance-skill-job{display:grid;gap:5px;padding:7px;border:1px solid var(--appearance-edge,#c9bbdf);border-radius:8px}
+""")

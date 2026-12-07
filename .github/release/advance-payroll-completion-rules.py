@@ -7,7 +7,7 @@ s=s.replace(marker,'''    // Confidential qualification and experience evidence;
     match /advanceSalaryAssessments/{employeeId} {
       function assessmentReader() { return owner() || (request.auth != null && exists(adminBinding()) && delegatedAdmin()); }
       function assessmentValid(d) {
-        return employeeId.matches('T[1-9][0-9]{0,8}') && d.employeeId == employeeId &&
+        return employeeId.matches('O1|[ATE][1-9][0-9]{0,8}') && d.employeeId == employeeId &&
           d.keys().hasOnly(['employeeId','payload','pointRate','policyRevision','effectiveMonth','revision']) &&
           d.payload is string && d.payload.size() <= 90000 &&
           d.pointRate is int && d.pointRate >= 0 && d.pointRate <= 100000 &&
@@ -21,7 +21,7 @@ s=s.replace(marker,'''    // Confidential qualification and experience evidence;
       allow list, delete: if false;
       match /evidence/{fileId} {
         function evidenceValid(d) {
-          return employeeId.matches('T[1-9][0-9]{0,8}') && fileId.matches('[a-z0-9-]{1,64}') &&
+          return employeeId.matches('O1|[ATE][1-9][0-9]{0,8}') && fileId.matches('[a-z0-9-]{1,64}') &&
             d.keys().hasOnly(['name','mime','base64','kind']) &&
             d.name is string && d.name.size() <= 250 && d.mime in ['application/pdf','image/jpeg','image/png'] &&
             d.base64 is string && d.base64.size() <= 164000 &&
