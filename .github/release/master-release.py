@@ -459,6 +459,7 @@ def main():
     runpy.run_path(str(HERE/'advance-approved-slides.py'))['apply'](root)
     runpy.run_path(str(HERE/'advance-staff-tabs.py'))['apply'](root)
     runpy.run_path(str(HERE/'advance-unified-staff.py'))['apply'](root)
+    runpy.run_path(str(HERE/'advance-pay-package-build.py'))['apply'](root)
     subprocess.run(['node',str(HERE/'test-approved-slides.cjs'),str(root)],check=True)
     subprocess.run(['node','--check',str(root/'employee.js')],check=True)
     subprocess.run(['node',str(HERE/'test-full-owner.cjs'),str(root)],check=True)

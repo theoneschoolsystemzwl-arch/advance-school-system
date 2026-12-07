@@ -1,0 +1,25 @@
+    // Staged only. Requires authorization audit and explicit separate rules rollout.
+    match /advanceEmploymentPrivate/{employeeId}/documents/{docId} {
+      function employmentAdmin() {
+        return owner() || (request.auth != null && exists(adminBinding()) && delegatedAdmin());
+      }
+      function validEmployment(d) {
+        return employeeId.matches('(O1|[ATE][1-9][0-9]{0,8})') &&
+          d.revision is int && d.revision > 0 &&
+          ((docId == 'agreement' && d.keys().hasOnly(['revision','details']) &&
+            d.details is map && d.details.keys().hasOnly(['motherName','familyFatherPhone','brotherCount','sisterCount','marriageDate','siblings','education','experienceHistory','bankName','accountNumber']) &&
+            d.details.siblings is list && d.details.siblings.size() <= 50 &&
+            d.details.education is list && d.details.education.size() <= 50 &&
+            d.details.experienceHistory is list && d.details.experienceHistory.size() <= 50) ||
+           (docId.matches('receipt_[-a-zA-Z0-9_]{1,100}_[0-9]{4}-(0[1-9]|1[0-2])') &&
+            d.keys().hasOnly(['revision','receipt']) && d.receipt is map &&
+            d.receipt.keys().hasOnly(['name','mime','base64']) &&
+            d.receipt.name is string && d.receipt.name.size() <= 250 &&
+            d.receipt.mime in ['application/pdf','image/jpeg','image/png'] &&
+            d.receipt.base64 is string && d.receipt.base64.size() <= 164000));
+      }
+      allow get: if employmentAdmin();
+      allow create: if employmentAdmin() && validEmployment(request.resource.data) && request.resource.data.revision == 1;
+      allow update: if employmentAdmin() && validEmployment(request.resource.data) && request.resource.data.revision == resource.data.revision + 1;
+      allow list, delete: if false;
+    }
