@@ -1,7 +1,7 @@
 {
-  "kind": "development",
-  "title": "Master replacement points agreement and existing staff edit",
-  "notesUr": "نیا پوائنٹس ایگریمنٹ، اسکیل کا اختیار، سلور گولڈ پلاٹینم پیکیج؛ سابقہ ملازمین کی شناخت اور محفوظ تنخواہ برقرار۔",
-  "requiredFeatures": [],
-  "masterOnly": true
+  "kind":"development",
+  "title":"Master combined salary points and agreement duration",
+  "notesUr":"سیکشن بی میں مکمل پوائنٹس لیجر، تنخواہ، ایگریمنٹ کی مدت اور سلور گولڈ پلاٹینم۔ پرانے ریکارڈ محفوظ۔",
+  "requiredFeatures":[],
+  "masterOnly":true
 }

@@ -76,3 +76,36 @@ html body #root#root .advance-scale-worksheet table tr>:nth-child(2){width:76%!i
  final("profileView(id,!oldRecord);});}","profileView(id,!oldRecord);});f.querySelector('button[type=submit]').disabled=!roleReady;}")
  p.write_text(s)
  subprocess.run(['node','--check',str(p)],check=True)
+ # One single B section: salary points ledger and all agreement-pay fields.
+ p=root/'employee.js';s=p.read_text()
+ a=s.index('function advanceFourSectionAgreement(');b=s.index('// Salary basis determines',a)
+ layout=s[a:b]
+ layout=layout.replace("['B',role==='Teacher'?'Qualification & Salary Points':'Qualification & Experience'],['C','Agreement Pay'],['D','Appointment & Status']","['B',role==='Teacher'?'Salary Points & Agreement':'Qualification & Agreement Pay'],['C','Appointment & Status']")
+ layout=layout.replace('sections[2]','sections[1]').replace('grids[2]','grids[1]').replace('sections[3]','sections[2]').replace('grids[3]','grids[2]')
+ layout=layout.replace("sections[1].insertBefore(summary,grids[1]);","sections[1].append(summary);")
+ layout=layout.replace("labelText('payMode','Payment method');","sections[1].append(grids[1]);labelText('payMode','Payment method');")
+ layout=layout.replace("sections[1].insertBefore(parts.salaryBasisControls.section,sections[1].children[1]);","sections[1].insertBefore(parts.salaryBasisControls.section,sections[1].children[1]);")
+ # Never display blank section B, even if a non-Owner has no private assessment.
+ layout=layout.replace("if(parts.smartWorksheet?.section){","if(!parts.smartWorksheet?.section&&role==='Teacher'){const status=E('p',owner()?'Salary points are unavailable. Reopen the agreement to retry.':'Qualification and experience details can be edited below. Only the Owner may approve salary points.');status.className='advance-assessment-status';sections[1].append(status)}\n if(parts.smartWorksheet?.section){")
+ layout=layout.replace("form.dataset.agreementRevision='points-v3';","form.dataset.agreementRevision='points-v4';")
+ s=s[:a]+layout+s[b:]
+ # Optional policy reads must not abort initialization before the visible salary ledger.
+ final("Promise.all([BOOT.advanceSalaryPolicyRead(),employeeId?BOOT.advanceSalaryAssessmentRead(employeeId):Promise.resolve(null)])","Promise.resolve().then(()=>Promise.all([BOOT.advanceSalaryPolicyRead(),employeeId?BOOT.advanceSalaryAssessmentRead(employeeId):Promise.resolve(null)]))")
+ final("(employeeId?BOOT.advanceMonthlyPolicyRead(employeeId):Promise.resolve(null)).then","Promise.resolve().then(()=>employeeId?BOOT.advanceMonthlyPolicyRead(employeeId):null).then")
+ # Create a visible qualification row immediately while loading a new record.
+ final("if(a)load(JSON.parse(a.payload));if(!qualifications.length)addDegree();","if(a){for(const q of qualifications)q.r.tr.remove();qualifications.length=0;load(JSON.parse(a.payload));}if(!qualifications.length)addDegree();")
+ final("return {section,prepare,setBasis(points,changed=false)","if(!employeeId&&!qualifications.length)addDegree();\n return {section,prepare,setBasis(points,changed=false)")
+ # Always initialize visible salary basis before optional appointment widgets.
+ old="if(REVIEW_PRIVATE){const appointmentHost=E('div');appointmentHost.className='advance-appointment-host';f.append(appointmentHost);appointmentSection=appointmentHost;appointmentControls=advanceAppointmentControls(appointmentHost,prior||r||source,role);}";assert s.count(old)==1;s=s.replace(old,'',1)
+ anchor="salaryBasisControls=advanceSalaryBasisControls(f,role,{...(r||source||{}),...(prior||{})},smartWorksheet);";assert s.count(anchor)==1
+ s=s.replace(anchor,anchor+"\n "+old,1)
+ # UI errors belong directly beneath the category selector, not offscreen.
+ final("readyMessage.hidden=true;box.append(readyMessage);","readyMessage.hidden=true;choices.before(readyMessage);")
+ final("node.matches('button[type=submit],p[role=status]')","node.matches('button[type=submit],p[role=status],p[role=alert]')")
+ p.write_text(s)
+ subprocess.run(['node','--check',str(p)],check=True)
+ css=root/'compact.css';css.write_text(css.read_text()+"""
+html body #root#root#root#root#root .advance-linear-agreement .advance-sibling-counts label{display:grid!important;grid-template-columns:minmax(0,1fr)!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;gap:3px!important}
+html body #root#root#root#root#root .advance-linear-agreement .advance-sibling-counts input{width:100%!important;min-width:0!important;max-width:100%!important}
+html body #root#root .advance-linear-agreement .advance-assessment-status{padding:7px;border:1px solid var(--appearance-edge,#b2c2d0);border-radius:6px;font-size:12px}
+""")
