@@ -50,3 +50,6 @@ function profileRows(r){""")
  import runpy,subprocess
  runpy.run_path(str(Path(__file__).with_name('advance-class-scope-build.py')))['apply'](root)
  subprocess.run(['node',str(Path(__file__).with_name('test-class-scope.cjs'))],check=True)
+
+ # Replace the visual agreement layout after all legacy handlers and private forms are installed.
+ runpy.run_path(str(Path(__file__).with_name('advance-agreement-four-section-build.py')))['apply'](root)

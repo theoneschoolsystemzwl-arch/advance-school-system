@@ -1,0 +1,19 @@
+/* One four-section registration workflow; legacy controls remain inaccessible visually. */
+html body #root#root .advance-four-section .advance-agreement-legacy,
+html body #root#root .advance-four-section [hidden] {display:none!important}
+html body #root#root .advance-four-section .advance-agreement-tabs {display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0;padding:0;min-width:0}
+html body #root#root .advance-four-section .advance-agreement-tabs button {font-size:11px!important;line-height:1.2!important;padding:7px 3px!important;min-width:0!important;white-space:normal!important;min-height:36px!important}
+html body #root#root .advance-four-section .advance-agreement-section {min-width:0!important;width:100%!important;display:grid;gap:8px!important;padding:9px!important}
+html body #root#root .advance-four-section .advance-agreement-grid {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;min-width:0}
+html body #root#root .advance-four-section .advance-agreement-grid>label {display:grid!important;grid-column:span 1!important;gap:3px;min-width:0;align-content:start;padding:0!important;margin:0!important;font-size:12px!important}
+html body #root#root .advance-four-section .advance-agreement-grid>label:has(textarea),html body #root#root .advance-four-section .advance-agreement-grid>label:has(input[type=file]),html body #root#root .advance-four-section .advance-agreement-grid>label:has([name=address]),html body #root#root .advance-four-section .advance-agreement-grid>label:has([name=confirmed]) {grid-column:1/-1!important}
+html body #root#root .advance-four-section .advance-agreement-grid>label input:not([type=checkbox]):not([type=file]),html body #root#root .advance-four-section .advance-agreement-grid>label select {box-sizing:border-box;min-width:0!important;width:100%!important;min-height:34px!important;font-size:13px!important}
+html body #root#root .advance-four-section .advance-agreement-step-actions {display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
+html body #root#root .advance-four-section .advance-agreement-step-actions button {min-width:78px;padding:7px!important}
+html body #root#root .advance-four-section .advance-package-options {display:grid!important;grid-template-columns:1fr!important;gap:6px}
+html body #root#root .advance-four-section .advance-agreement-section table {width:100%;table-layout:fixed;word-break:break-word;font-size:12px}
+html body #root#root .advance-four-section .advance-agreement-section table td,html body #root#root .advance-four-section .advance-agreement-section table th {padding:4px!important;vertical-align:top}
+html body #root#root .advance-four-section .advance-agreement-section table td:first-child {width:24%}
+html body #root#root .advance-four-section .advance-agreement-section table td:last-child {width:17%}
+html body #root#root .advance-four-section .advance-agreement-section table td input:not([type=checkbox]),html body #root#root .advance-four-section .advance-agreement-section table td select {box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%!important}
+@media(min-width:700px){html body #root#root .advance-four-section .advance-agreement-grid {grid-template-columns:repeat(3,minmax(0,1fr))}html body #root#root .advance-four-section .advance-agreement-tabs button {font-size:14px!important}}

@@ -244,4 +244,4 @@ const themeFamilies=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(here
   console.log('Active LEDs: crisp solid green in all 84 appearances; upcoming and closed unchanged.');
 
  }finally{await browser.close()}
-})().catch(e=>{console.error(e);process.exitCode=1})
+})().then(()=>execFileSync(process.execPath,[path.join(here,'test-four-section-agreement.cjs'),root],{stdio:'inherit'})).catch(e=>{console.error(e);process.exitCode=1})
