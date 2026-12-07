@@ -39,3 +39,40 @@ html body #root#root .advance-scale-worksheet table tr>:last-child{display:none!
 html body #root#root .advance-scale-worksheet table tr>:nth-child(2){width:76%!important}
 ''')
  subprocess.run(['node','--check',str(root/'employee.js')],check=True)
+ # Render only the replacement agreement, never the old blue-print cards.
+ # A session/permission error must not leave a half-built legacy form onscreen.
+ p=root/'employee.js';s=p.read_text()
+ def final(a,b):
+  nonlocal s
+  assert s.count(a)==1,(a[:100],s.count(a))
+  s=s.replace(a,b,1)
+ start=s.index("if(tossAgreementMaster()){f.classList.add('toss-compact-agreement');choices.classList.add('toss-compact-role-choice');tossCompactAgreementCards(f,")
+ end=s.index("const emailInput=",start)
+ assert 'Personal & contact details' in s[start:end]
+ s=s[:start]+"f.classList.add('toss-compact-agreement');choices.classList.add('toss-compact-role-choice');"+s[end:]
+ final("if(tossAgreementMaster()){tossCompactAgreementCards(f,[[\"Profile & confirmation\",[[\"photo\",6],[\"terms\",6],[\"confirmed\",6]]]]);photo.closest('.toss-agreement-card').dataset.tossAgreementDocuments='true';}","")
+ final("choices.addEventListener('change',()=>{try{categoryFields()}catch(e){toast(e.message)}});categoryFields();const photo=", "const photo=")
+ final("f.advanceAgreementRefresh=()=>advanceFourSectionAgreement(f,role,{details,smartWorksheet,monthlyPolicyControls,packageControls,appointmentSection,teacherControls,authorityPanel,salaryBasisControls});f.advanceAgreementRefresh();", """const readyMessage=E('p');readyMessage.setAttribute('role','alert');readyMessage.hidden=true;box.append(readyMessage);
+ f.advanceAgreementRefresh=()=>advanceFourSectionAgreement(f,role,{details,smartWorksheet,monthlyPolicyControls,packageControls,appointmentSection,teacherControls,authorityPanel,salaryBasisControls});
+ function initializeAgreement(){
+  try{categoryFields();readyMessage.hidden=true;}
+  catch(e){roleReady=false;try{f.advanceAgreementRefresh()}catch(layoutError){f.style.setProperty('display','none','important');readyMessage.textContent='New agreement could not open: '+layoutError.message;readyMessage.hidden=false;return}readyMessage.textContent='Agreement setup: '+e.message;readyMessage.hidden=false;}
+  const saveButton=f.querySelector('button[type=submit]');if(saveButton)saveButton.disabled=!roleReady;
+ }
+ choices.addEventListener('change',initializeAgreement);
+ initializeAgreement();""")
+ # Existing agreements keep their saved amount, while a new Owner-entered Teacher
+ # agreement starts in Points mode. Changing salary basis remains explicit.
+ final("let value=savedBasis==='points'&&role==='Teacher'?'points':'scale';","let value=role==='Teacher'&&(savedBasis==='points'||(!prior?.id&&!!worksheet))?'points':'scale';")
+ final("form.dataset.agreementRevision='simple-v2';","form.dataset.agreementRevision='points-v3';")
+ final("version.textContent='Compact Agreement · '+","version.textContent='New Points Agreement · '+")
+ # A legacy teacher can be opened without discarding basic identity information.
+ # Do not invent a session membership or silently transfer a teacher.
+ final("const prior=r?window.AdvanceTeacherAgreement.read(r.id):null;if(r&&!prior)throw Error('Transfer this teacher to the selected session first.');","const prior=r?window.AdvanceTeacherAgreement.read(r.id):null;if(r&&!prior)throw Error('Select the open session containing this teacher to edit payroll. Existing record is preserved.');")
+ # Preserve 0-valued sibling counts when the private data form is populated.
+ final("input(personal,label,key,type,false,prior?.[key]||'');","input(personal,label,key,type,false,prior?.[key]??'');")
+ final("if(type!=='file')i.value=value||'';","if(type!=='file')i.value=value??'';")
+ # Re-enable the correct Save state after the submit helper is attached.
+ final("profileView(id,!oldRecord);});}","profileView(id,!oldRecord);});f.querySelector('button[type=submit]').disabled=!roleReady;}")
+ p.write_text(s)
+ subprocess.run(['node','--check',str(p)],check=True)
