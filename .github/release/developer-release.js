@@ -29,7 +29,7 @@ async function masterUpdatePoll(){
   masterUpdateNotice.firstElementChild.textContent=tr('New TOSS Master v','نیا TOSS Master v')+next.softwareVersion+tr(' available. Save your form and update.',' دستیاب ہے۔ فارم محفوظ کرکے اپڈیٹ کریں۔');
  }catch{}finally{masterUpdateChecking=false}
 }
-if(installed?.edition==='master'){
+if(installed?.edition==='master'&&typeof document.addEventListener==='function'&&typeof window.addEventListener==='function'&&typeof setInterval==='function'){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void masterUpdatePoll()});
  window.addEventListener('focus',()=>void masterUpdatePoll());
  setInterval(()=>void masterUpdatePoll(),60000);void masterUpdatePoll();
