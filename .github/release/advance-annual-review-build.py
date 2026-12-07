@@ -56,3 +56,6 @@ function profileRows(r){""")
 
  # Use fresh HTML navigation and show the installed agreement revision.
  runpy.run_path(str(Path(__file__).with_name('advance-master-freshness.py')))['apply'](root)
+
+ # Apply the same compact agreement structure to the saved profile and its export.
+ runpy.run_path(str(Path(__file__).with_name('advance-compact-staff-profile.py')))['apply'](root)
