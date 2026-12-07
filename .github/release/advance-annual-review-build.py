@@ -9,6 +9,8 @@ def apply(root):
   p.write_text(prefix+'\n'+s.replace(anchor,replacement,1))
  patch('employee.js','let teacherControls=null,teacherSession=null,commonControls=null,authorityPanel=null,packageControls=null,appointmentControls=null,appointmentSection=null,roleReady=false;','let teacherControls=null,teacherSession=null,commonControls=null,authorityPanel=null,packageControls=null,appointmentControls=null,appointmentSection=null,roleReady=false,smartWorksheet=null;', (HERE/'advance-smart-salary.js').read_text()+'\n'+(HERE/'advance-smart-salary-form.js').read_text())
  patch('employee.js','authorityPanel=unifiedStaffFormAuthorities(f,role,r);','smartWorksheet?.remove();smartWorksheet=advanceSmartSalaryWorksheet(f,role);\n authorityPanel=unifiedStaffFormAuthorities(f,role,r);')
+ if (root/'bootstrap.js').exists():
+  patch('bootstrap.js','window.__advanceBoot={mode,initial,','window.__advanceBoot={advanceSalaryPolicyRead,advanceSalaryPolicyWrite,mode,initial,',(HERE/'advance-salary-policy-client.js').read_text())
  # Add non-financial preview; deliberately no monthly pay changes, writes or vesting.
  patch('academic.js','function payGenerate(x,c){','''function annualReviewPanel(x,t,q,month){
  if(!q.rule?.payPackage)return '';

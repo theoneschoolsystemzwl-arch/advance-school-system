@@ -1,7 +1,7 @@
 // Review-only salary worksheet. No confidential inputs leave this panel.
 function advanceSmartSalaryWorksheet(form,role){
  if(role!=='Teacher'||!owner())return null;
- const section=E('section');section.className='toss-agreement-card';section.append(E('h3','Smart Salary Points — review'),E('p','Assessment worksheet. Owner may adjust the point rate and premium. No changes are saved by this preview.'));
+ const section=E('section');section.className='toss-agreement-card';section.append(E('h3','Smart Salary Points — review'),E('p','Assessment worksheet. Owner may adjust the point rate and premium. The assessment is a preview; only the separately confirmed point setting can be saved.'));
  const table=E('table'),head=E('tr');['Qualification / benefit','Evidence / years / marks','Points'].forEach(v=>head.append(E('th',v)));table.append(head);section.append(table);
  const controls=(cell,type,opts={})=>{const n=E(type==='select'?'select':'input');if(type==='select')for(const [v,l] of opts.values){const o=E('option',l);o.value=v;n.append(o)}else{n.type=type;if(opts.min!==undefined)n.min=opts.min;if(opts.value!==undefined)n.value=opts.value}n.setAttribute('aria-label',opts.label||'Assessment value');cell.append(n);return n};
  const row=label=>{const tr=E('tr'),l=E('td',label),v=E('td'),p=E('td','—');tr.append(l,v,p);table.append(tr);return {tr,v,p}};
@@ -12,7 +12,12 @@ function advanceSmartSalaryWorksheet(form,role){
  const computer=row('Computer skill'),has=controls(computer.v,'checkbox',{label:'Computer skills'}),years=controls(computer.v,'number',{label:'Full computer experience years',min:0,value:0}),exp=row('Teaching experience'),expSelect=controls(exp.v,'select',{label:'Experience level',values:[['new','New teacher'],['experienced','Experienced teacher']]});
  const actions=E('div');actions.className='actions';const addJobButton=button('+ Add school experience',addJob);addJobButton.hidden=true;actions.append(button('+ Add qualification',addDegree),addJobButton);section.append(actions);
  const settings=E('div');settings.className='teacher-pay-grid';const field=(l,v)=>{const lab=E('label',l),n=controls(lab,'number',{label:l,value:v});settings.append(lab);return n};const pointRate=field('Owner point value (PKR)',100),lawful=field('Applicable lawful basic wage (PKR)',''),adjustment=field('Manual premium +/- (PKR)',0);
- const result=E('div');result.setAttribute('role','status');section.append(settings,result);
+ const result=E('div');result.setAttribute('role','status');const policyStatus=E('p');policyStatus.setAttribute('role','status');
+ let policy=null;
+ const savePolicy=button('Save point value (Owner)',async()=>{if(!policy)return;savePolicy.disabled=true;try{policy=await BOOT.advanceSalaryPolicyWrite(policy.revision,Number(pointRate.value));policyStatus.textContent='Point value saved.'}catch(e){policyStatus.textContent=e.message}finally{savePolicy.disabled=false}});
+ savePolicy.disabled=true;section.append(settings,savePolicy,policyStatus,result);
+ if(BOOT.advanceSalaryPolicyRead)BOOT.advanceSalaryPolicyRead().then(v=>{policy=v;pointRate.value=v.pointRate;savePolicy.disabled=false;refresh()}).catch(e=>{policyStatus.textContent='Policy not available: '+e.message});
+ else policyStatus.textContent='Local calculation only; point setting not connected.';
  function refresh(){try{years.disabled=!has.checked;addJobButton.hidden=expSelect.value==='new';computer.p.textContent=has.checked?5+3*Math.min(5,Number(years.value)||0):'0';for(const q of qualifications)q.r.p.textContent=q.status.value==='pass'?advanceDegreePoints[q.degree.value]+(q.total.value?advanceResultPoints(Number(q.obtained.value)*100/Number(q.total.value)):0):'0';
  const degrees=qualifications.map(q=>({degree:q.degree.value,status:q.status.value,...(q.total.value||q.obtained.value?{total:Number(q.total.value),obtained:Number(q.obtained.value)}:{})})),experience=expSelect.value==='new'?[]:jobs.map(j=>({school:j.school.value,start:j.start.value,end:j.end.value,certificateVerified:j.certificate.checked,leavingLetterVerified:j.leaving.checked,goodTeacherVerified:j.good.checked}));
  const model=advanceSmartSalary({degrees,computer:has.checked,computerYears:Number(years.value),experience,pointRate:Number(pointRate.value),lawfulBasic:Number(lawful.value),adjustment:Number(adjustment.value)});
