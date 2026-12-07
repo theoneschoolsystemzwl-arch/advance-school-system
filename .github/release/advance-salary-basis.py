@@ -163,3 +163,20 @@ html body #root#root#root .advance-skill-check{display:flex!important;align-item
 html body #root#root#root .advance-skill-check input{width:16px!important;min-width:16px!important}
 html body #root#root#root .advance-skill-job{display:grid;gap:5px;padding:7px;border:1px solid var(--appearance-edge,#c9bbdf);border-radius:8px}
 """)
+
+ # Save independent checkpoints without approving a salary or allocating an employee ID.
+ p=root/'employee.js';s=p.read_text()
+ final('function advanceFourSectionAgreement(form,role,parts){',(HERE/'advance-agreement-draft.js').read_text()+'\nfunction advanceFourSectionAgreement(form,role,parts){')
+ final("for(const node of [...form.children])if(node!==top&&node!==preview&&node!==parking&&!sections.includes(node)&&!node.matches('button[type=submit],p[role=status],p[role=alert]'))move(node,parking);","for(const node of [...form.children])if(node!==top&&node!==preview&&node!==parking&&!sections.includes(node)&&!node.matches('button[type=submit],p[role=status],p[role=alert]'))move(node,parking);\n form.advanceDraft?.attach(sections);")
+ final("f.advanceAgreementRefresh=()=>advanceFourSectionAgreement","f.advanceDraft=advanceAgreementDraft(f,()=>({role,id:existing||null,worksheet:smartWorksheet,details}));\n f.advanceAgreementRefresh=()=>advanceFourSectionAgreement")
+ final("prepare.host=host;return prepare;","prepare.host=host;prepare.ready=pending;return prepare;")
+ final("preview.textContent=unifiedStaffLabel(entry);","await f.advanceDraft?.clear();preview.textContent=unifiedStaffLabel(entry);")
+ p.write_text(s);subprocess.run(['node','--check',str(p)],check=True)
+ if (root/'bootstrap.js').exists():
+  p=root/'bootstrap.js';s=p.read_text()
+  final('window.__advanceBoot={advanceSalaryPolicyRead,','window.__advanceBoot={advanceAgreementDraftScope:()=>{const u=cloud?.authentication?.currentUser?.uid;if(!u)throw Error("Sign in before saving a draft");return u},advanceSalaryPolicyRead,')
+  p.write_text(s);subprocess.run(['node','--check',str(p)],check=True)
+ css=root/'compact.css';css.write_text(css.read_text()+"""
+html body #root#root#root .advance-step-save{width:100%;border:1px solid #674497!important;border-radius:7px;background:#f0eafa!important;color:#351567!important;font-weight:600;padding:9px!important}
+html body #root#root#root [data-draft-note]{display:block;color:var(--text,#356a48);font-size:12px;overflow-wrap:anywhere}
+""")

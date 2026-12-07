@@ -3,11 +3,11 @@ const {chromium}=require('playwright');
 (async()=>{const exe=process.env.CHROME_PATH||process.env.CONTRAST_CHROME||['/usr/bin/google-chrome','/opt/google/chrome/chrome','/usr/lib/chromium/chromium',chromium.executablePath()].find(x=>fs.existsSync(x));const browser=await chromium.launch({headless:true,...(exe?{executablePath:exe}:{}),args:['--no-sandbox']});try{
  const root=process.argv[2],page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.setContent('<!doctype html><html data-language="en" data-toss-picture-master="true"><body><div id="root"><div id="employee-directory-page"></div></div><dialog id="dialog"></dialog></body></html>');
+ await page.route('http://agreement.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html data-language="en" data-toss-picture-master="true"><body><div id="root"><div id="employee-directory-page"></div></div><dialog id="dialog"></dialog></body></html>'}));await page.goto('http://agreement.test/');
  const css=['styles.css','academic.css','language.css','compact.css'].map(n=>fs.readFileSync(path.join(root,n),'utf8')).join('\n');await page.addStyleTag({content:css});
  await page.addScriptTag({content:`
  const WORKSPACE='owner',auth={role:'Owner',id:'O1'},S={school:{name:'Test School',owner:'Test Owner'},employeeDirectory:{records:{O1:{id:'O1',role:'Owner',employeeId:'EMP1',name:'Test Owner'}},next:{Teacher:1},accepted:{}}};
- const BOOT={cloud:true,advanceSalaryPolicyRead:async()=>({pointRate:100,revision:0}),advanceSalaryAssessmentRead:async()=>null,advanceEmploymentPrivateRead:async()=>({}),teacherAgreementPrivateRead:async()=>({}),advanceMonthlyPolicyRead:async()=>null};
+ const BOOT={cloud:true,advanceAgreementDraftScope:()=> 'test-owner-uid',advanceSalaryPolicyRead:async()=>({pointRate:100,revision:0}),advanceSalaryAssessmentRead:async()=>null,advanceEmploymentPrivateRead:async()=>({}),teacherAgreementPrivateRead:async()=>({}),advanceMonthlyPolicyRead:async()=>null};
  let tab=16,group=3,academicContentOpen=true,ownerSettingsOpen=false;
  const owner=()=>true,editor=()=>true,allowed=()=>true,advanceFullAdmin=()=>false,advanceFullTeacher=()=>false,advancePermissionRows=()=>[],today=()=> '2026-12-08',toast=(m)=>{window.lastToast=m;},render=()=>{},current=()=>({id:'s1',name:'2026',start:'2026-01-01',end:'2026-12-31',classes:[{id:'play',name:'Play',active:true}]});
  window.AdvanceTeacherAgreement={session:current,dates:(s,j,m)=>({start:j,min:'2026-01',max:'2026-12',month:m||'2026-12'})};
@@ -44,6 +44,25 @@ const {chromium}=require('playwright');
  assert.equal(await form.locator('[name=agreementPay]').evaluate(e=>new FormData(e.form).get('agreementPay')),'9000');
  assert.equal(await form.locator('[name=agreementPay]').isEditable(),false);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ // Save unfinished work, including a file, before any required-field validation.
+ await form.locator('[name=name]').fill('Draft Teacher');
+ await form.locator('.advance-skill-head').nth(3).click();
+ await form.getByLabel('Qualification certificate available').check();
+ await form.locator('.advance-skill-body input[type=file]').setInputFiles({name:'matric.pdf',mimeType:'application/pdf',buffer:Buffer.from('test certificate')});
+ await form.getByRole('button',{name:'Save Step · Matric',exact:true}).click();
+ await page.waitForFunction(()=>[...document.querySelectorAll('[data-draft-note]')].some(n=>n.textContent.includes('Matric saved on this device')));
+ await page.evaluate(()=>{window.AdvanceEmployee.resetRegistration();window.AdvanceEmployee.mountDirectory()});
+ await page.waitForSelector('form[data-agreement-revision="point-skill-v1"] .advance-skill-head');
+ await form.getByRole('button',{name:'Resume Saved Draft',exact:true}).click();
+ await page.waitForFunction(()=>[...document.querySelectorAll('[data-draft-note]')].some(n=>n.textContent.includes('Draft restored')));
+ assert.equal(await form.locator('[name=name]').inputValue(),'Draft Teacher');
+ assert.equal(await form.locator('[name=agreementPay]').inputValue(),'9000');
+ assert.match(await form.locator('.advance-skill-body').innerText(),/matric.pdf/);
+ assert.equal(await form.getByRole('button',{name:'Save Step · Personal & Family',exact:true}).count(),1);
+ assert.equal(await form.getByRole('button',{name:'Save Step · Salary & Agreement',exact:true}).count(),1);
+ assert.equal(await form.getByRole('button',{name:'Save Step · Appointment & Documents',exact:true}).count(),1);
+ assert.equal(await page.evaluate(()=>Object.keys(S.employeeDirectory.records).length),1);
+
  // Existing EMP1–EMP5 keep their identity and salary when edited without a new assessment.
  await page.evaluate(()=>{
    const rec=(id,employeeId,role)=>({id,employeeId,role,name:'Existing '+id,email:id+'@example.test',phone:'03000000000',salary:'10000',status:'Agreement saved',terms:'Existing terms',confirmed:true,joiningDate:'2026-01-01',designation:role});

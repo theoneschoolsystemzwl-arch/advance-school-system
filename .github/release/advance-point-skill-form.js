@@ -82,16 +82,17 @@ function advanceSmartSalaryWorksheet(form,role,employeeId,prior={}){
     const actions=E('div');actions.className='advance-skill-actions';if(i<8)actions.append(btn(i<3?'Next':'Add More Education',()=>{active=i+1;draw()}));const ex=btn('Add / Edit Experience',()=>{expanded.add(i);if(!d.jobs.length&&canEdit())d.jobs.push({years:0,cert:false});draw()});actions.append(ex);body.append(actions);
     if(expanded.has(i)||d.jobs.length){d.jobs.forEach((j,n)=>{const box=E('section');box.className='advance-skill-job';box.append(E('strong','School Record '+(n+1)));const g=E('div');g.className='advance-agreement-grid';
      for(const [k,l,t] of [['school','School Name','text'],['start','Joining Date','date'],['end','Leaving Date','date'],['years','Experience Years','number'],['salary','Previous Salary (PKR)','number'],['classes','Classes Taught','text'],['designation','Designation','text'],['reason','Reason for Leaving','text']])edit(g,l,t,j[k],v=>{j[k]=v;});
-     box.append(g);check(box,'Experience certificate available',j.cert,v=>j.cert=v);file(box,'Experience certificate',j);if(canEdit())box.append(btn('Remove Record',()=>{d.jobs.splice(n,1);mark();draw()}));body.append(box)});
+     box.append(g);check(box,'Experience certificate available',j.cert,v=>j.cert=v);file(box,'Experience certificate',j);if(canEdit()){box.append(btn('Remove Record',()=>{d.jobs.splice(n,1);mark();draw()}));form.advanceDraft?.add(box,title+' · School Record '+(n+1))}body.append(box)});
      if(canEdit())body.append(btn('+ Add Another School',()=>{d.jobs.push({years:0,cert:false});mark();draw()}));
     }
+    if(canEdit())form.advanceDraft?.add(body,title);
    }
    tabs.append(card)
   });update()
  }
  rate.oninput=()=>mark();minus.oninput=()=>mark();minus.disabled=!owner();salary.readOnly=true;
  draw();
- Promise.resolve().then(()=>Promise.all([BOOT.advanceSalaryPolicyRead(),employeeId?BOOT.advanceSalaryAssessmentRead(employeeId):null])).then(([p,a])=>{policy=p;record=a;rate.value=p.pointRate;saved=a?JSON.parse(a.payload):{};stages=advancePointSkillMigrate(saved,prior);minus.value=saved.minus??Math.max(0,-Number(saved.adjustment||0));loading=false;dirty=!employeeId;draw()}).catch(e=>{failed=true;loading=false;draw();state.textContent='Assessment unavailable: '+e.message});
+ const ready=Promise.resolve().then(()=>Promise.all([BOOT.advanceSalaryPolicyRead(),employeeId?BOOT.advanceSalaryAssessmentRead(employeeId):null])).then(([p,a])=>{policy=p;record=a;rate.value=p.pointRate;saved=a?JSON.parse(a.payload):{};stages=advancePointSkillMigrate(saved,prior);minus.value=saved.minus??Math.max(0,-Number(saved.adjustment||0));loading=false;dirty=!employeeId;draw()}).catch(e=>{failed=true;loading=false;draw();state.textContent='Assessment unavailable: '+e.message});
  function validate(){if(!employeeId&&!owner())throw Error('Owner must approve a new points agreement.');if(employeeId&&!dirty&&existingPay!==''){salary.value=existingPay;return}if(!owner()||loading||failed||!policy||Number(rate.value)!==policy.pointRate)throw Error('Complete and approve the point assessment first.');const m=advancePointSkillCalculate(stages,Number(rate.value),Number(minus.value),true);if(!m.points)throw Error('Select at least one skill or qualification.');salary.value=num(m.agreementPay)}
  async function prepare(){if(!dirty||!owner())return null;validate();const m=advancePointSkillCalculate(stages,Number(rate.value),Number(minus.value),true),files=[];
   async function proof(x,kind){let p=x.proof||null;if(x.file){const data=await teacherAgreementFile(x.file);if(!data)throw Error('Unable to read certificate');const id=crypto.randomUUID();files.push({id,kind,data});p={id,verified:!!(x.cert||x.certificate)}}const {file,...clean}=x;return {...clean,proof:p}}
@@ -99,7 +100,7 @@ function advanceSmartSalaryWorksheet(form,role,employeeId,prior={}){
   const degrees=clean.filter(d=>d.degree).map(d=>({degree:d.degree,year:d.year,total:d.total,obtained:d.obtained,grade:d.grade,proof:d.proof,status:'pass'})),experience=clean.flatMap(d=>d.jobs).map(j=>({...j,certificateVerified:j.cert,certificate:j.proof}));
   return {expected:record?.revision||0,record:{payload:JSON.stringify({...saved,version:'point-skill-v1',stages:clean,degrees,experience,computer:clean[2].yes,computerYears:clean[2].years,minus:Number(minus.value),adjustment:-Number(minus.value),model:m,actualAgreementPay:m.agreementPay}),pointRate:policy.pointRate,policyRevision:policy.revision,effectiveMonth:form.querySelector('[name=payRuleEffectiveMonth]').value},files};
  }
- return {section,prepare,setBasis(){},validateBasis:validate};
+ return {section,prepare,ready,draftSnapshot(){return canEdit()?{stages,minus:minus.value,active,dirty,rate:rate.value}:null},restoreDraft(d){if(!canEdit()||!Array.isArray(d.stages)||d.stages.length!==9)throw Error('Owner assessment is unavailable');stages=d.stages;minus.value=d.minus??0;active=d.active??0;dirty=!!d.dirty;rate.value=d.rate??policy.pointRate;draw()},setBasis(){},validateBasis:validate};
 }
 function advanceSalaryBasisControls(form,role,prior,worksheet){
  const section=E('div');section.hidden=true;const input=E('input');input.type='hidden';input.name='salaryBasis';input.value='points';section.append(input);form.append(section);return {section,value:'points',refresh(){},validate(){worksheet.validateBasis()}};
