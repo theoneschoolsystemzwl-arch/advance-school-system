@@ -129,6 +129,14 @@ def normalize_directory(source):
     interleaved=MARK+PAYROLL_RULES+BLOCK[len(MARK):]+PAGE_BLOCK
     if source.count(interleaved)==1:
         return source.replace(interleaved,PAYROLL_RULES+BLOCK+PAGE_BLOCK,1)
+    # Later reviewed private modules may be inserted after the directory
+    # comment. Move ONLY that uniquely identified comment, not any rule.
+    # Exact reviewed-prior comparison still rejects unknown authorization.
+    tail=BLOCK[len(MARK):]+PAGE_BLOCK
+    if source.count(MARK)==1 and source.count(tail)==1:
+        a=source.index(MARK); b=source.index(tail)
+        if b>a+len(MARK):
+            return source[:a]+source[a+len(MARK):b]+MARK+source[b:]
     return source
 
 def guarded_payroll_rules():
