@@ -1,79 +1,58 @@
-"""Replace pictorial card treatments and synchronize explicit agreement classes."""
+"""Theme the independent member portals and keep all class grants in Add Role."""
 from pathlib import Path
 HERE=Path(__file__).parent
 
 def apply(root):
     root=Path(root)
-    p=root/'role-accounts.js'; s=p.read_text()
+    p=root/'role-accounts.js';s=p.read_text()
     def replace(old,new):
         nonlocal s
-        assert s.count(old)==1, old[:120]
+        assert s.count(old)==1,old[:160]
         s=s.replace(old,new,1)
-    replace("async function publishPanelGrant(f,db,r,source,selection){", """function agreementClasses(r,source){
- const ids=new Set((r.assignedClasses||[]).map(String));
- return (!r.classAssignmentSessionId||r.classAssignmentSessionId===source.id)&&r.role==='Teacher'&&r.appointmentDuty!=='Coordinator'&&r.employmentStatus!=='Leave'&&!/leave|blocked|deleted/i.test(r.status||'')?(source.classes||[]).filter(c=>c.active!==false&&ids.has(String(c.id))):[];
-}
-async function agreementSelection(f,db,r,source,g){
- const prior=Object.create(null);
- if(g?.enabled&&g.sessionId===source.id){for(const k of g.scopes){const d=(await f.db.getDocFromServer(f.db.doc(db,'advanceClassGrants',r.id,'classes',k))).data();if(d?.revision===g.revision){const v=JSON.parse(d.payload);prior[String(v.classId)]=d.acl?.modules||v.modules||[]}}}
- const saved=r.classPanelSessionId===source.id?r.classPanelSelection||{}:{};
- return Object.fromEntries(agreementClasses(r,source).map(c=>[String(c.id),panelClassModules.filter(k=>(Object.hasOwn(saved,String(c.id))?saved[String(c.id)]:Object.hasOwn(prior,String(c.id))?prior[String(c.id)]:panelClassModules).includes(k))]));
-}
-function agreementCanPublish(r,g){
- return !g||(!g.enabled&&!!r.classAssignmentRevision&&r.classAssignmentRevision===g.revision);
-}
-async function publishPanelGrant(f,db,r,source,selection,expectedRevision){""")
+    # Keep grants (including their module selections) as the only authority.
+    replace("""    // The existing owner-issued grant is authoritative for legacy records; when
+    // a newer explicit agreement exists it must also contain this class.
+    if(g.duty==='Teacher'&&Array.isArray(staff.assignedClasses)&&staff.assignedClasses.length&&!staff.assignedClasses.some(v=>String(v)===String(c.id)))return 'Agreement no longer assigns this class';""",
+    """    // The owner-issued Add Role grant is the sole authority for classes.""")
+    replace("""for(const r of Object.values(S.employeeDirectory?.records||{})){if(r.role!=='Teacher'||grants.some(g=>g.id===r.id)||!r.assignedClasses?.length)continue;try{await publishPanelGrant(f,db,r,source,Object.fromEntries(r.assignedClasses.map(id=>[id,panelClassModules])))}catch(e){console.warn('Class panel assignment',r.id,e.code||e.message)}}""",
+    """// No automatic grants from agreement fields: an Owner must explicitly save Add Role.""")
+    replace(" else if(!g)for(const id of r.assignedClasses||[])selected[id]=panelClassModules;"," // When no active grant exists, all role checkboxes start unchecked.")
+    replace("Teacher Panel · Class permissions","Add Role · Teacher class permissions")
+    replace("Select only the activities this teacher may access and edit in each class. Own attendance and pay are separate.","Choose the active classes and activities here. This is the only place to assign class permissions. Own attendance and pay remain separate.")
+    replace("r.assignedClasses=Object.keys(selection).filter(id=>selection[id].length);r.permissions={};if(!save())throw Error('Agreement update could not queue. Class permissions were saved.');","r.permissions={};if(!save())throw Error('Class permissions were saved, but legacy permissions could not queue.');")
+    replace("&&sorted(next.assignedClasses)===sorted(prior.assignedClasses)","")
+    # Prevent an old Add Role dialog from overwriting a changed/revoked grant.
+    replace("async function publishPanelGrant(f,db,r,source,selection){","async function publishPanelGrant(f,db,r,source,selection,expectedRevision){")
     replace("const rev=crypto.randomUUID().replaceAll('-',''),scopes=[],modules=new Set(),batch=f.db.writeBatch(db);let bytes=0;","const rev=crypto.randomUUID().replaceAll('-',''),scopes=[],modules=new Set(),writes=[];let bytes=0;")
-    replace("for(const c of (source.classes||[]).filter(c=>c.active!==false)){\n  const allowed=panelClassModules", "for(const c of agreementClasses(r,source)){\n  const allowed=panelClassModules")
     replace("batch.set(f.db.doc(db,'advanceClassGrants',r.id,'classes',k),{revision:rev,sessionId:source.id,payload,acl:{...data.editAcl,modules:allowed}});","writes.push([f.db.doc(db,'advanceClassGrants',r.id,'classes',k),{revision:rev,sessionId:source.id,payload,acl:{...data.editAcl,modules:allowed}}]);")
     replace("""batch.set(f.db.doc(db,'advanceClassGrants',r.id),{uid:a.uid,enabled:scopes.length>0,sessionId:source.id,duty:'Teacher',scopes,modules:[...modules],revision:rev});
  await batch.commit();""","""const ref=f.db.doc(db,'advanceClassGrants',r.id);
  await f.db.runTransaction(db,async tx=>{
   const latest=await tx.get(ref);
-  if((latest.exists()?latest.data().revision:null)!==expectedRevision)throw Error('Class assignment changed. Refresh first.');
+  if((latest.exists()?latest.data().revision:null)!==expectedRevision)throw Error('Class permissions changed. Reopen Add Role.');
   for(const [key,value] of writes)tx.set(key,value);
   tx.set(ref,{uid:a.uid,enabled:scopes.length>0,sessionId:source.id,duty:'Teacher',scopes,modules:[...modules],revision:rev});
  });""")
-    replace("staff.assignedClasses.length&&!staff.assignedClasses.some","!staff.assignedClasses.some")
-    replace("""for(const r of Object.values(S.employeeDirectory?.records||{})){if(r.role!=='Teacher'||grants.some(g=>g.id===r.id)||!r.assignedClasses?.length)continue;try{await publishPanelGrant(f,db,r,source,Object.fromEntries(r.assignedClasses.map(id=>[id,panelClassModules])))}catch(e){console.warn('Class panel assignment',r.id,e.code||e.message)}}""","""for(const r of Object.values(S.employeeDirectory?.records||{})){
-   const g=grants.find(v=>v.id===r.id)?.data();
-   if(!agreementClasses(r,source).length||!agreementCanPublish(r,g))continue;
-   try{await publishPanelGrant(f,db,r,source,await agreementSelection(f,db,r,source,g),g?.revision??null)}catch(e){console.warn('Class panel assignment',r.id,e.code||e.message)}
-  }""")
-    a=s.index(" const g=(await f.db.getDocFromServer(f.db.doc(db,'advanceClassGrants',r.id))).data(),selected={};",s.index('window.AdvanceClassScopeOwner=function'))
-    b=s.index("const section=E('section');",a)
-    s=s[:a]+""" const g=(await f.db.getDocFromServer(f.db.doc(db,'advanceClassGrants',r.id))).data(),selected=await agreementSelection(f,db,r,source,g);
- const values={};
- for(const c of agreementClasses(r,source)){"""+s[b:]
-    replace("Select only the activities this teacher may access and edit in each class. Own attendance and pay are separate.","Only classes assigned in the Teacher Agreement appear here. Select permitted activities. Own attendance and pay are separate.")
-    replace("status.textContent='Class permissions only · no school-wide access.';","status.textContent=Object.keys(values).length?'Agreement classes only · no school-wide access.':'No active classes assigned in the Teacher Agreement.';")
-    replace("""await publishPanelGrant(f,db,r,source,selection);await ownerCall({id:r.id,action:'permissions',permissions:{}});
- r.assignedClasses=Object.keys(selection).filter(id=>selection[id].length);r.permissions={};if(!save())throw Error('Agreement update could not queue. Class permissions were saved.');""","""await publishPanelGrant(f,db,r,source,selection,g?.revision??null);await ownerCall({id:r.id,action:'permissions',permissions:{}});
- r.classPanelSelection=selection;r.classPanelSessionId=source.id;r.permissions={};if(!save())throw Error('Class permission preferences could not queue.');""")
-    replace("""const snap=await tx.get(ref);if(!snap.exists()||!snap.data().enabled)return;const g=snap.data();tx.set(ref,{...g,enabled:false,scopes:[],modules:[],revision:crypto.randomUUID().replaceAll('-','')});""","""const snap=await tx.get(ref);if(!snap.exists())return;const g=snap.data();
- const revision=crypto.randomUUID().replaceAll('-','');tx.set(ref,{...g,enabled:false,scopes:[],modules:[],revision});next.classAssignmentRevision=revision;""")
-    # Preserve individual class module preferences on agreement edits, never restore a
-    # disabled grant without proof that its revision came from a saved agreement.
-    replace("if(next?.role!=='Teacher'||!prior||!BOOT.cloud)return;","if(next?.role!=='Teacher'||!prior||!BOOT.cloud)return;\n next.classPanelSelection=Object.fromEntries(Object.entries(prior.classPanelSelection||{}).filter(([id])=>(next.assignedClasses||[]).map(String).includes(id)));next.classPanelSessionId=prior.classPanelSessionId||'';next.classAssignmentRevision=prior.classAssignmentRevision||'';")
-    replace("if(next.appointmentDuty===prior.appointmentDuty", "if(next.classAssignmentSessionId===(prior.classAssignmentSessionId||next.classAssignmentSessionId)&&next.appointmentDuty===prior.appointmentDuty")
-    replace("const revision=crypto.randomUUID().replaceAll('-','');tx.set(ref", """// Capture overlapping permissions before revocation. Admins cannot read private class projections.
- if(g.enabled&&g.sessionId===next.classAssignmentSessionId&&owner()){
-  const old=Object.create(null);
-  for(const k of g.scopes){const doc=await tx.get(f.db.doc(db,'advanceClassGrants',next.id,'classes',k));if(doc.exists()&&doc.data().revision===g.revision){const d=doc.data(),v=JSON.parse(d.payload);old[String(v.classId)]=d.acl?.modules||v.modules||[]}}
-  next.classPanelSelection=Object.fromEntries(Object.entries(old).filter(([id])=>(next.assignedClasses||[]).map(String).includes(id)));next.classPanelSessionId=g.sessionId;
- }else if(g.enabled&&g.sessionId===next.classAssignmentSessionId&&!owner()){
-  if(next.classPanelSessionId!==g.sessionId)next.classPanelSelection={};
-  for(const id of (prior.assignedClasses||[]).map(String).filter(id=>(next.assignedClasses||[]).map(String).includes(id)))if(!Object.hasOwn(next.classPanelSelection,id))next.classPanelSelection[id]=[];
-  next.classPanelSessionId=g.sessionId;
- }
- const revision=crypto.randomUUID().replaceAll('-','');tx.set(ref""")
+    replace("await publishPanelGrant(f,db,r,source,selection);","await publishPanelGrant(f,db,r,source,selection,g?.revision??null);")
     p.write_text(s)
-    p=root/'employee.js'; e=p.read_text()
-    old='After saving, Owner must publish the class assignment from the staff profile. Existing access is not changed until published or revoked.'
-    assert e.count(old)==1
-    e=e.replace(old,'Only the assigned classes appear in Teacher Role. Changes revoke the old assignment and synchronize the new assignment when the Owner is online and the Teacher account is active.')
-    old="const priorSchool=role==='Owner'?{...S.school}:null;if(window.AdvanceClassScopeRevokeOnEdit)"
-    assert e.count(old)==1
-    e=e.replace(old,"if(role==='Teacher')entry.classAssignmentSessionId=teacherSession.id;"+old,1)
+    p=root/'employee.js';e=p.read_text()
+    a=e.index(" const classList=E('div');classList.className='advance-agreement-row';",e.index('function advanceAppointmentControls'))
+    b=e.index(" if(role==='Teacher'){",a)
+    e=e[:a]+e[b:]
+    old="grants.hidden=type.value!=='Coordinator';const original=type.onchange;type.onchange=()=>{original();grants.hidden=type.value!=='Coordinator'};"
+    assert e.count(old)==1;e=e.replace(old,"grants.hidden=type.value!=='Coordinator';type.onchange=()=>{grants.hidden=type.value!=='Coordinator'};")
+    old="After saving, Owner must publish the class assignment from the staff profile. Existing access is not changed until published or revoked."
+    assert e.count(old)==1;e=e.replace(old,"Class permissions are managed only in Add Role on the Teacher profile. Agreement saves do not change assigned classes.")
+    old="assignedClasses:role==='Teacher'&&type.value==='Teacher'?fd.getAll('assignedClass'):[],"
+    assert e.count(old)==1;e=e.replace(old,'')
+    # Remove the old free-text teaching class and printed agreement class row.
+    old="for(const [k,l,t] of teacherExtraFields)field"
+    assert e.count(old)==1;e=e.replace(old,"for(const [k,l,t] of teacherExtraFields.filter(([key])=>key!=='gradeClass'))field")
+    old="const result=Object.fromEntries(teacherExtraFields.map(([k])=>[k,String(fd.get(k)||'')]));"
+    assert e.count(old)==1;e=e.replace(old,"const result=Object.fromEntries(teacherExtraFields.filter(([key])=>key!=='gradeClass').map(([k])=>[k,String(fd.get(k)||'')]));")
+    old='[v.appointmentDuty===\'Coordinator\'?\'Granted modules\':\'Assigned classes\',v.appointmentDuty===\'Coordinator\'?(v.requestedModuleAccess||[]).join(\', \'):classes]'
+    assert e.count(old)==1;e=e.replace(old,"...(v.appointmentDuty==='Coordinator'?[['Granted modules',(v.requestedModuleAccess||[]).join(', ')]]:[])")
     p.write_text(e)
-    p=root/'compact.css';p.write_text(p.read_text()+'\n'+(HERE/'advance-crystal-cards.css').read_text())
+    # Retain previous card update, finally add portal and session palette overrides.
+    p=root/'compact.css';css=p.read_text();css=css.replace(':is(#root#root,#dialog#dialog,#toast#toast)',':is(#root#root,#dialog#dialog,#toast#toast,#advance-member-page#advance-member-page)')
+    p.write_text(css+'\n'+(HERE/'advance-crystal-cards.css').read_text()+'\n'+(HERE/'advance-role-theme.css').read_text())
