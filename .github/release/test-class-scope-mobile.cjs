@@ -1,0 +1,35 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const root=process.argv[2];
+const role=fs.readFileSync(path.join(root,'role-accounts.js'),'utf8');
+const css=['styles.css','academic.css','language.css','compact.css'].map(f=>fs.readFileSync(path.join(root,f),'utf8')).join('\n');
+const portal=role.slice(role.indexOf('const scopeModules='),role.indexOf('window.AdvanceClassScopeOwner='));
+assert.ok(portal.includes('async function scopePortal'));
+const mount=role.match(/if\(x\.classScope\)\{dash\.hidden=true;([^}]+)scopePortal\(x,p,box,nav,sub,panel,epoch\);return\}/);
+assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashboard');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CONTRAST_CHROME||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage({viewport:{width:360,height:800}});
+  await page.setContent('<html data-app="1"><head><style>'+css+'</style></head><body><div id="root"><div class="navgroups"><button>Owner nav</button></div></div><main id="advance-member-page"><div id="box"><div id="nav" class="navgroups member-teacher-nav"></div><div id="sub" class="subnav numbered-tabs member-teacher-nav"></div><section id="panel"></section></div></main></body></html>');
+  assert.equal(await page.getByText('Owner nav').isVisible(),false);
+  await page.addScriptTag({content:`
+   const E=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e};
+   const B=(text,fn)=>{const e=E('button',text);e.onclick=fn;return e};
+   const portalEpoch=1;let portalTimer;const epoch=1;
+   const box=document.querySelector('#box'),nav=document.querySelector('#nav'),sub=document.querySelector('#sub'),panel=document.querySelector('#panel');
+   const p={id:'T2'},g={enabled:true,uid:'teacher',revision:'revision',duty:'Teacher',scopes:['c0'],modules:['studentAttendance']};
+   const data={name:'Play',session:'2026',students:[{roll:1,name:'Student A',id:'ST1',section:'A'}],modules:['studentAttendance'],attendance:{ST1:{'2026-12-01':'P'}}};
+   const x={classScope:g,auth:{currentUser:{uid:'teacher'}},app:{},f:{db:{getFirestore:()=>({}),doc:(db,...parts)=>parts.join('/'),getDocFromServer:async ref=>({exists:()=>true,data:()=>ref.endsWith('c0')?{revision:g.revision,payload:JSON.stringify(data)}:g})}}};
+   ${portal}
+   ${mount[1]}
+   scopePortal(x,p,box,nav,sub,panel,epoch);
+  `});
+  await page.getByRole('button',{name:'Play',exact:true}).click({timeout:5000});
+  await page.getByText('Student A',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Student attendance',exact:true}).click();
+  await page.getByText('P',{exact:true}).waitFor();
+  assert.ok(await page.getByRole('button',{name:'Refresh',exact:true}).isVisible());
+  console.log('PASS mobile T2 Play button, student roster, attendance module and refresh; Owner navigation remains unchanged');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
