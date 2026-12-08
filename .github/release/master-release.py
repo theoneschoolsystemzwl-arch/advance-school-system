@@ -493,6 +493,9 @@ def main():
     subprocess.run(['node',str(HERE/'test-family-login.cjs'),str(root)],check=True)
     runpy.run_path(str(HERE/'advance-family-dashboard-build.py'))['apply'](root)
     subprocess.run(['node',str(HERE/'test-family-dashboard.cjs'),str(root)],check=True)
+    # Apply final operational parity only after the Owner authority and family modules exist.
+    runpy.run_path(str(HERE/'advance-owner-pay-family-parity.py'))['apply_ui'](root)
+    subprocess.run(['node',str(HERE/'test-owner-pay-family-parity.cjs'),str(root)],check=True)
     for name in ('app.js','bootstrap.js','academic.js','role-accounts.js','employee.js'):
         subprocess.run(['node','--check',str(root/name)],check=True)
     subprocess.run(['node','--check',str(root/'role-accounts.js')],check=True)
