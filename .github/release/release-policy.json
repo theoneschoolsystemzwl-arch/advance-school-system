@@ -1,7 +1,7 @@
 {
   "kind": "development",
-  "title": "Crystal dashboard cards — agreement class synchronization",
-  "notesUr": "اندر کے پانچ اور باہر کے دس کارڈز سے پرانی تصویری بیک گراؤنڈز ختم، نئے کرسٹل ویکٹر کارڈز، ٹیچر ایگریمنٹ سے کلاس رول کی محفوظ مطابقت، ڈپلائمنٹ مارکر کی تصحیح۔",
+  "title": "Unified dashboard and Session themes — class permissions exclusively in Add Role",
+  "notesUr": "ٹیچر سمیت تمام رول پینلز اور سیشن کے پرانے سبز ڈیزائن کو منتخب بارہ کلر تھیم سے منسلک کیا۔ ٹیچر ایگریمنٹ سے کلاس کا انتخاب ختم؛ صرف Add Role کی اجازت مؤثر، پہلے سے محفوظ رول برقرار۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []
