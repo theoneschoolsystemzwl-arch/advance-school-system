@@ -1,7 +1,7 @@
 {
   "kind": "development",
-  "title": "Class-wise Permission and Read Only — Appearance in Admin Settings",
-  "notesUr": "ہر کلاس کے اندر الگ Save، ہر سرگرمی کے لیے Permission اور Read Only، Student Diary سمیت محفوظ سرور اجازت، اور Appearance صرف Admin Settings میں۔",
+  "title": "Single Family Login — AC account number",
+  "notesUr": "ہر فیملی کی ایک AC آئی ڈی، والدین اور تمام بچوں کے لیے ایک پاس ورڈ، پرانے لاگ ان کی محفوظ منتقلی، اور بچوں کے ST نمبرز صرف تعلیمی ریکارڈ کے لیے۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []

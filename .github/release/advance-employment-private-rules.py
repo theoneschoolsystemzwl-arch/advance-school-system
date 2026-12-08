@@ -66,3 +66,6 @@ replace_permission("(!canWrite || grant.duty == 'Teacher')",
 activities=runpy.run_path(str(Path(__file__).with_name('advance-class-permission-modes.py')))['ACTIVITIES']
 assert set(activities)=={'studentAttendance','friday','exams','diary','syllabus','calendar'}, 'Register and audit server authorization for every new activity'
 p.write_text(source)
+
+# Canonical AC family IDs, preserving the migration baseline.
+runpy.run_path(str(Path(__file__).with_name('advance-family-login-rules.py')))

@@ -35,6 +35,7 @@ else:
     role_migration=runpy.run_path(str(Path(__file__).with_name('advance-full-owner-classes-rules.py')))
     pre_modes=Path('/tmp/pre-class-permission-modes.rules').read_text().strip()
     candidates+=(pre_modes,role_migration['prior'](pre_modes).strip(),)
+    candidates+=(Path('/tmp/pre-family-login.rules').read_text().strip(),)
     assert live[0]['content'].strip() in candidates,'Live rules differ from exact reviewed baseline; no update'
     # The rules API compiles before the release can be changed.
     new=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})

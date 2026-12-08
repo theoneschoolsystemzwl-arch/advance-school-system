@@ -13,7 +13,7 @@ window.AdvanceRoleFamilyRecords=function(x){
   out[id]=base();out[id].children.push(child);
   if(!account||!/^AC[1-9][0-9]*$/.test(account))continue;
   if(!feeCache.has(account)){const l=advanceLedgerPreview(x,account);feeCache.set(account,(l?.months||[]).map(m=>({month:String(m.monthKey||''),due:Number(m.totalDue??m.total??0),paid:Number(m.totalPaid??m.paid??0),balance:Number(m.balance||0),discount:Number(m.discount||0),advance:Number(m.advance||0),items:ledgerHeads.map(([due,paid,label])=>[label,Number(m[due]||0),Number(m[paid]||0)])})))}
-  for(const suffix of ['-F','-M']){const key=account+suffix;out[key]??=base();out[key].children.push(child);out[key].fees=feeCache.get(account)}
+  for(const suffix of ['','-F','-M']){const key=account+suffix;out[key]??=base();out[key].children.push(child);out[key].fees=feeCache.get(account)}
  }
  return out;
 };
