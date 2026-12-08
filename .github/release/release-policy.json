@@ -1,7 +1,7 @@
 {
   "kind": "development",
-  "title": "Full Owner Authority — verified Admin class grants and appearance",
-  "notesUr": "فل اونر اتھارٹی والے ایڈمنز کیلئے کلاس Add Role، تھیم، فوری تصدیق شدہ اتھارٹی چیک اور Firebase کی محفوظ اجازت؛ عام ایڈمن یا ٹیچر کیلئے اضافی رسائی نہیں۔",
+  "title": "Class-wise Permission and Read Only — Appearance in Admin Settings",
+  "notesUr": "ہر کلاس کے اندر الگ Save، ہر سرگرمی کے لیے Permission اور Read Only، Student Diary سمیت محفوظ سرور اجازت، اور Appearance صرف Admin Settings میں۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []

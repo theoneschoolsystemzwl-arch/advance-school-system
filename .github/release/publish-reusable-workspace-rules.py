@@ -33,7 +33,8 @@ else:
     candidates+=(desired[:start]+desired[start:end].replace("employeeId.matches('O1|[ATE][1-9][0-9]{0,8}')","employeeId.matches('T[1-9][0-9]{0,8}')")+desired[end:],)
     # Accept only an exact previous full-owner class baseline, not arbitrary rules.
     role_migration=runpy.run_path(str(Path(__file__).with_name('advance-full-owner-classes-rules.py')))
-    candidates+=(role_migration['prior'](desired).strip(),)
+    pre_modes=Path('/tmp/pre-class-permission-modes.rules').read_text().strip()
+    candidates+=(pre_modes,role_migration['prior'](pre_modes).strip(),)
     assert live[0]['content'].strip() in candidates,'Live rules differ from exact reviewed baseline; no update'
     # The rules API compiles before the release can be changed.
     new=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})

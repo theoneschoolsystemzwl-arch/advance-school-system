@@ -41,3 +41,28 @@ runpy.run_path(str(Path(__file__).with_name('advance-class-scope-rules.py')))
 from pathlib import Path
 m=runpy.run_path(str(Path(__file__).with_name('advance-full-owner-classes-rules.py')))
 p.write_text(m['add'](p.read_text()))
+
+# Per-class read-only flags: legacy ACLs without flags retain their existing rights.
+# The same class grant controls direct Firestore writes, including Diary.
+Path('/tmp/pre-class-permission-modes.rules').write_text(p.read_text())
+source=p.read_text()
+def replace_permission(a,b):
+    global source
+    assert source.count(a)==1,(a,source.count(a))
+    source=source.replace(a,b,1)
+replace_permission("d.module in grant().modules && (!('modules' in a) || d.module in a.modules) &&",
+    "d.module in grant().modules && (!('modules' in a) || d.module in a.modules) && (!('readOnly' in a) || !(d.module in a.readOnly)) &&")
+replace_permission("'diaryDates','modules','syllabusSlots','calendarDates']",
+    "'diaryDates','modules','syllabusSlots','calendarDates','readOnly']")
+replace_permission("request.resource.data.acl.attendanceDates.size() <= 1100",
+    """request.resource.data.acl.attendanceDates.size() <= 1100 &&
+            (!('readOnly' in request.resource.data.acl) ||
+              (request.resource.data.acl.readOnly is list &&
+               'modules' in request.resource.data.acl &&
+               request.resource.data.acl.readOnly.hasOnly(request.resource.data.acl.modules)))""")
+replace_permission("(!canWrite || grant.duty == 'Teacher')",
+    "(!canWrite || (grant.duty == 'Teacher' && (!('readOnly' in cls.acl) || !('diary' in cls.acl.readOnly))))")
+# The same registry is the class ACL allowlist; no new class tab is implicitly granted.
+activities=runpy.run_path(str(Path(__file__).with_name('advance-class-permission-modes.py')))['ACTIVITIES']
+assert set(activities)=={'studentAttendance','friday','exams','diary','syllabus','calendar'}, 'Register and audit server authorization for every new activity'
+p.write_text(source)

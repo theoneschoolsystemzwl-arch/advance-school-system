@@ -485,6 +485,8 @@ def main():
     subprocess.run(['node',str(HERE/'test-crystal-cards-class.cjs'),str(root)],check=True)
     runpy.run_path(str(HERE/'advance-full-owner-operations.py'))['apply'](root)
     subprocess.run(['node',str(HERE/'test-full-owner-operations.cjs'),str(root)],check=True)
+    runpy.run_path(str(HERE/'advance-class-permission-modes.py'))['apply'](root)
+    subprocess.run(['node',str(HERE/'test-class-permission-modes.cjs'),str(root)],check=True)
     for name in ('app.js','bootstrap.js','academic.js','role-accounts.js','employee.js'):
         subprocess.run(['node','--check',str(root/name)],check=True)
     subprocess.run(['node','--check',str(root/'role-accounts.js')],check=True)
