@@ -36,8 +36,3 @@ s=fn(s,'ppSmartCompress',"""async function ppSmartCompress(file){const b=await a
 p.write_text(s)
 for name in ('app.js','employee.js','academic.js'):subprocess.run(['node','--check',str(root/name)],check=True)
 subprocess.run(['node',str(source/'test-upload-normalizer.cjs'),str(root)],check=True)
-
-# Apply verified Owner-equivalent operational authority after the complete UI build.
-subprocess.run([sys.executable,str(source/'advance-owner-pay-family-parity.py'),'ui',str(root)],check=True)
-for name in ('app.js','employee.js','academic.js','role-accounts.js','bootstrap.js'):subprocess.run(['node','--check',str(root/name)],check=True)
-subprocess.run(['node',str(source/'test-owner-pay-family-parity.cjs'),str(root)],check=True)
