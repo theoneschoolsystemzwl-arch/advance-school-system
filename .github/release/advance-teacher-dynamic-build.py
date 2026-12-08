@@ -22,24 +22,24 @@ def apply(root):
  const card=E('section');card.className='teacher-personal-dashboard';const summary=E('div'),result=E('section');result.className='panel';result.hidden=true;card.append(summary,result);
  const nav=box.querySelector('.member-class-nav')||box.querySelector('#nav'),sub=box.querySelector('.member-class-subnav')||box.querySelector('#sub'),panel=box.querySelector(':scope > .panel')||box.querySelector('#panel');
  box.append(card);
- const bottom=E('nav');bottom.className='teacher-bottom-nav';bottom.setAttribute('aria-label','Teacher navigation');const personal=E('div');personal.className='member-teacher-nav';personal.append(B('My attendance',()=>show('attendance')),B('My pay',()=>show('pay')));if(nav)bottom.append(nav);if(sub)bottom.append(sub);bottom.append(personal);box.append(bottom);
+ const bottom=E('nav');bottom.className='teacher-bottom-nav';bottom.setAttribute('aria-label','Teacher navigation');const personal=E('div');personal.className='member-teacher-nav';personal.append(B('My profile',()=>show('profile')),B('My attendance',()=>show('attendance')),B('My pay',()=>show('pay')));if(nav)bottom.append(nav);if(sub)bottom.append(sub);bottom.append(personal);box.append(bottom);
  let record=null,active='',busy=false;
  async function refresh(){if(busy||!card.isConnected)return;busy=true;try{record=await panelRecord(x,p);if(!card.isConnected)return;summary.replaceChildren(E('h3','My personal dashboard'));const month=teacherSchoolDay().date.slice(0,7),r=record?.payroll?.find(v=>v.month===month),own=Object.entries(record?.ownAttendance||{}).filter(([date])=>date.startsWith(month));
-  summary.append(teacherMetricGrid([['Present days',record?own.filter(([,v])=>!!v.checkIn&&v.status!=='absent').length:'—'],['Absent days',record?own.filter(([,v])=>v.status==='absent').length:'—'],['Basic pay',r?.basic],['Net pay',r?.net],['Paid',r?.paid],['Balance',r?.balance]]));
+  summary.append(teacherMetricGrid([['Present days',record?own.filter(([,v])=>!!v.checkIn&&v.status!=='absent').length:'—'],['Absent days',record?own.filter(([,v])=>v.status==='absent').length:'—'],['Basic pay',teacherPayMoney(r?.basic)],['Net pay',teacherPayMoney(r?.net)],['Paid',teacherPayMoney(r?.paid)],['Balance',teacherPayMoney(r?.balance)]]));
   // Keep clock actions visible even before the user opens attendance history.
   if(record?.ownAttendanceDates)await teacherPunchCard(summary,x,p,record,refresh);
   if(!record)summary.append(E('p','Personal record not synchronized yet.'));
   if(active==='attendance')renderDetail();
  }catch(e){summary.replaceChildren(E('p','Personal record unavailable: '+(e.code||e.message)),B('Retry',refresh))}finally{busy=false}}
- function renderDetail(){result.hidden=false;result.replaceChildren();if(!record){result.append(E('p','School has not synchronized your personal record yet.'));return}if(active==='attendance'){scopeOwnAttendance(result,record);return}result.append(E('h3','My pay'));scopeTable(result,['Month','Basic pay','Net pay','Paid','Balance','Status'],(record.payroll||[]).map(r=>[r.month,r.basic,r.net,r.paid,r.balance,r.status]));if(!record.payroll?.length)result.append(E('p','No payroll saved yet.'))}
- async function show(key){active=key;renderDetail();await refresh();renderDetail();result.scrollIntoView?.({block:'nearest'})}
+ function renderDetail(){result.hidden=false;result.replaceChildren();if(!record){result.append(E('p','School has not synchronized your personal record yet.'));return}if(active==='attendance'){scopeOwnAttendance(result,record);return}if(active==='profile'){void teacherBasicEditor(result,x,p,record).catch(e=>result.append(E('p',e.message||e.code)));return}teacherPayDetail(result,record)}
+ async function show(key){active=key;await refresh();renderDetail();result.scrollIntoView?.({block:'nearest'})}
  queueMicrotask(()=>void refresh());const timer=setInterval(()=>{if(!card.isConnected||epochChanged()){clearInterval(timer);return}void refresh()},30000);function epochChanged(){return x.auth.currentUser==null}
 }
 ''' + s[end:]
     once('profile.append(photo,info);school.append(title,profile);box.append(school);',"""const settings=E('div');settings.className='teacher-profile-settings';settings.hidden=true;for(const b of info.querySelectorAll('button'))settings.append(b);settings.style.display='none';const settingsButton=B('Profile Settings',()=>{settings.hidden=!settings.hidden;settings.style.display=settings.hidden?'none':'flex';settingsButton.setAttribute('aria-expanded',String(!settings.hidden))});settingsButton.setAttribute('aria-expanded','false');info.append(settingsButton,settings);
  profile.append(photo,info);school.append(title,profile);box.append(school);""")
     # Reconcile punch records independently of class assignment (including teachers with no classes).
-    once('await BOOT.flush();\n  let retired=false;', 'await BOOT.flush();\n  await teacherSyncPunches(f,db,source).catch(e=>console.warn(\'Self attendance school sync pending\',e.code||e.message));\n  let retired=false;')
+    once('await BOOT.flush();\n  let retired=false;', 'await BOOT.flush();\n  await teacherSyncPunches(f,db,source).catch(e=>console.warn(\'Self attendance school sync pending\',e.code||e.message));\n  await teacherSyncBasicProfiles(f,db).catch(e=>console.warn(\'Teacher profile sync pending\',e.code||e.message));\n  let retired=false;')
     p.write_text(s)
     p=root/'academic.js';s=p.read_text()
     once("name:plain(e.profile?.name||registry.students[id]?.name),section:plain(e.sectionId||'A',40)","name:plain(e.profile?.name||registry.students[id]?.name),section:plain(e.sectionId||'A',40),gender:(()=>{const g=String(e.profile?.gender||registry.students[id]?.gender||e.gender||'').trim().toLowerCase();return ['male','boy','m'].includes(g)?'Male':['female','girl','f'].includes(g)?'Female':''})()")
@@ -59,3 +59,4 @@ def apply(root):
 window.AdvanceRoleTeacherSelf=function(x,id,payroll){''')
     p.write_text(s)
     with (root/'compact.css').open('a') as css:css.write('\n'+(HERE/'advance-teacher-dynamic-dashboard.css').read_text())
+

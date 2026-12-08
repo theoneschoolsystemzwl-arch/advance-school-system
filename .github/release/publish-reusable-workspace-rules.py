@@ -35,8 +35,11 @@ else:
     role_migration=runpy.run_path(str(Path(__file__).with_name('advance-full-owner-classes-rules.py')))
     pre_modes=Path('/tmp/pre-class-permission-modes.rules').read_text().strip()
     candidates+=(pre_modes,role_migration['prior'](pre_modes).strip(),)
-    candidates+=(Path('/tmp/pre-teacher-punch.rules').read_text().strip(),)
-    candidates+=(Path('/tmp/pre-family-login.rules').read_text().strip(),)
+    candidates+=(Path('/tmp/pre-teacher-punch.rules').read_text().strip(),Path('/tmp/pre-teacher-basic-profile.rules').read_text().strip(),Path('/tmp/pre-family-login.rules').read_text().strip(),)
+    # Exact predecessor after canonical family login but before basic profile rules.
+    profile_start=desired.index('    // Teacher self-service profile changes')
+    profile_end=desired.index('    match /advanceRolePanels/{id} {',profile_start)
+    candidates+=(desired[:profile_start]+desired[profile_end:],)
     assert live[0]['content'].strip() in candidates,'Live rules differ from exact reviewed baseline; no update'
     # The rules API compiles before the release can be changed.
     new=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})
@@ -46,3 +49,4 @@ else:
     assert call(release)['rulesetName']==new['name']
 assert call(call(release)['rulesetName'])['source']['files'][0]['content'].strip()==desired
 print('Verified reusable chunk rules; existing student records untouched')
+

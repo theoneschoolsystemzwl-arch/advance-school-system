@@ -18,3 +18,13 @@ console.log('PASS teacher dashboard daily counts, unknown gender, holidays, perm
  session.tossAttendance.teacher.T2['2026-12-08'].checkIn='07:45';await mergeCtx.window.AdvanceApplyTeacherPunches(session,input);assert.equal(session.tossAttendance.teacher.T2['2026-12-08'].checkIn,'07:45');assert.equal(saved,1);
  console.log('PASS secure timestamp merge, own record only, school corrections preserved, idempotence and payroll attendance source');
 })().catch(e=>{console.error(e);process.exit(1)});
+
+
+const basicCtx={Object,Error};vm.createContext(basicCtx);vm.runInContext(extract(role,'const teacherBasicKeys=','function teacherBasicRef('),basicCtx);
+const base={name:'Teacher',phone:'1',email:'',dob:'',address:'',salary:200};
+assert.deepEqual(JSON.parse(JSON.stringify(basicCtx.teacherBasicMerge({...base,salary:300},base,{...base,phone:'2',salary:999}))),{phone:'2'});
+assert.throws(()=>basicCtx.teacherBasicMerge({...base,phone:'3'},base,{...base,phone:'2'}),/School changed/);
+assert.deepEqual(JSON.parse(JSON.stringify(basicCtx.teacherBasicMerge({...base,phone:'2'},base,{...base,phone:'2'}))),{});
+vm.runInContext(extract(role,'function teacherPayMoney(','function teacherPayDetail('),basicCtx);
+const pays=[{month:'2025-12',basic:10000},{month:'2026-01',basic:20000},{month:'2026-12',basic:30000}];assert.equal(basicCtx.teacherPaySelection(pays,'2026','12').length,1);assert.equal(basicCtx.teacherPaySelection(pays,'2026','').length,2);assert.equal(basicCtx.teacherPayMoney(123400),'PKR 1,234');assert.equal(basicCtx.teacherPayMoney(undefined),'—');
+console.log('PASS basic-profile allowlist, conflict detection, idempotence, separate year/month pay filters and currency display');

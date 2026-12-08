@@ -2,16 +2,17 @@
 function panelRecordRef(x,p){return x.f.db.doc(x.f.db.getFirestore(x.app),'advanceRolePanels',p.id)}
 async function panelRecord(x,p){const snap=await x.f.db.getDocFromServer(panelRecordRef(x,p));return snap.exists()?JSON.parse(snap.data().payload):null}
 let memberPanelSyncAt=0,memberPanelBusy=false,memberPanelKnown=null;
+const teacherPayHistoryCache=new Map();
 const memberPanelChecked=new Map(),memberPanelPhotos=new Map();
 window.AdvanceRolePanelsSync=async function(f,db,source){
  if(!owner()||memberPanelBusy||Date.now()-memberPanelSyncAt<45000)return;
  memberPanelBusy=true;memberPanelSyncAt=Date.now();
  try{
-  const records=window.AdvanceRoleFamilyRecords(source);let payroll=null;try{payroll=await BOOT.teacherPayRead(source.id)}catch(e){console.warn('Teacher pay projection pending',e.code||e.message)}
+  const records=window.AdvanceRoleFamilyRecords(source);const payroll=[],failures=new Set(),sessions=window.AdvanceRoleTeacherPaySessions?.(source)||[{id:source.id,name:source.name||source.year}];for(const session of sessions){const cached=teacherPayHistoryCache.get(session.id);try{const rows=session.id===source.id||!cached||Date.now()-cached.at>300000?await BOOT.teacherPayRead(session.id):cached.rows;teacherPayHistoryCache.set(session.id,{at:session.id===source.id||!cached||Date.now()-cached.at>300000?Date.now():cached.at,rows});payroll.push(...rows.map(r=>({...r,sessionId:session.id,sessionName:session.name})));}catch(e){failures.add(String(session.id));console.warn('Teacher pay projection pending',session.id,e.code||e.message)}}
   if(!memberPanelKnown){const old=await f.db.getDocsFromServer(f.db.collection(db,'advanceRolePanels'));memberPanelKnown=new Map(old.docs.map(s=>[s.id,s.data()]))}
   const processed=new Set();
   for(const record of Object.values(records))for(const c of record.children||[]){if(processed.has(c.id)){c.photo=memberPanelPhotos.get(c.id)?.photo||'';continue}processed.add(c.id);let cached=memberPanelPhotos.get(c.id);if(!cached||cached.raw!==c.photo){let photo=c.photo;if(photo.length>60000){try{photo=await advancePublicCompress(null,photo)}catch(e){photo=''}}cached={raw:c.photo,photo};memberPanelPhotos.set(c.id,cached)}c.photo=cached.photo}
-  for(const r of Object.values(S.employeeDirectory?.records||{})){if(r.role==='Teacher'&&r.employmentStatus!=='Leave'&&!/leave|blocked|deleted/i.test(r.status||'')){records[r.id]=window.AdvanceRoleTeacherSelf(source,r.id,payroll||[]);if(!payroll&&memberPanelKnown.get(r.id)){records[r.id].payroll=JSON.parse(memberPanelKnown.get(r.id).payload).payroll||[]}}}
+  for(const r of Object.values(S.employeeDirectory?.records||{})){if(r.role==='Teacher'&&r.employmentStatus!=='Leave'&&!/leave|blocked|deleted/i.test(r.status||'')){records[r.id]=window.AdvanceRoleTeacherSelf(source,r.id,payroll);if(failures.size&&memberPanelKnown.get(r.id)){const old=JSON.parse(memberPanelKnown.get(r.id).payload).payroll||[];records[r.id].payroll.push(...old.filter(v=>failures.has(String(v.sessionId||source.id))))}}}
   for(const [id,record] of Object.entries(records)){
    try{const known=memberPanelKnown.get(id),payload=JSON.stringify(record),checked=memberPanelChecked.get(id);
     if(checked&&((known?.payload===payload&&Date.now()-checked<600000)||(!known&&Date.now()-checked<120000)))continue;
@@ -45,3 +46,4 @@ async function familyRolePanel(box,x,p){
  }
  await load();
 }
+

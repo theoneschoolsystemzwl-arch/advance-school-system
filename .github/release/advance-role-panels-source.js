@@ -17,7 +17,10 @@ window.AdvanceRoleFamilyRecords=function(x){
  }
  return out;
 };
+window.AdvanceRoleTeacherPaySessions=function(source){return [source,...A.sessions.filter(s=>s.id!==source.id)].map(s=>({id:String(s.id),name:String(s.name||s.year||s.id)}))};
 window.AdvanceRoleTeacherSelf=function(x,id,payroll){
  const projection=window.AdvanceClassScopeProjection(x,{id:'__self__',name:'My record',subjects:[]},['selfAttendance'],id);
- return {ownAttendanceDates:projection.ownAttendanceDates,ownAttendance:projection.ownAttendance,ownAttendanceCalendar:projection.ownAttendanceCalendar,payroll:payroll.filter(r=>r.teacherId===id).map(r=>({month:String(r.month),basic:Number(r.basic||0),net:Number(r.net||0),paid:Number(r.paid||0),balance:Number(r.balance||0),status:String(r.status||'')}))};
+ const r=S.employeeDirectory?.records?.[id]||{};const profile=Object.fromEntries(['name','phone','email','dob','address'].map(k=>[k,String(r[k]??'')]));
+ return {profile,ownAttendanceDates:projection.ownAttendanceDates,ownAttendance:projection.ownAttendance,ownAttendanceCalendar:projection.ownAttendanceCalendar,payroll:payroll.filter(r=>r.teacherId===id).map(r=>({month:String(r.month),sessionId:String(r.sessionId||x.id),sessionName:String(r.sessionName||x.name||x.year||''),basic:Number(r.basic||0),net:Number(r.net||0),paid:Number(r.paid||0),balance:Number(r.balance||0),status:String(r.status||'')}))};
 };
+
