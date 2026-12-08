@@ -12,14 +12,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   desktop:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[master-only]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        school: [S01,S02,S03,S04,S05,S06,S07,S08,S09,S10,S11,S12,S13,S14,S15,S16]
+        school: [S01,S02,S03,S04,S05,S06,S07,S09,S10,S11,S12,S13,S14,S15,S16]
     steps:
       - uses: actions/checkout@v4
         with:
