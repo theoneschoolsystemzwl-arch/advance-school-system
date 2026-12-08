@@ -71,3 +71,5 @@ p.write_text(source)
 runpy.run_path(str(Path(__file__).with_name('advance-teacher-punch-rules.py')))
 # Canonical AC family IDs, preserving the migration baseline.
 runpy.run_path(str(Path(__file__).with_name('advance-family-login-rules.py')))
+
+runpy.run_path(str(Path(__file__).with_name('advance-family-dashboard-rules.py')))

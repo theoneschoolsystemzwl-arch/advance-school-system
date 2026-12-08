@@ -491,6 +491,8 @@ def main():
     subprocess.run(['node',str(HERE/'test-teacher-dynamic-dashboard.cjs'),str(root)],check=True)
     runpy.run_path(str(HERE/'advance-family-login.py'))['apply'](root)
     subprocess.run(['node',str(HERE/'test-family-login.cjs'),str(root)],check=True)
+    runpy.run_path(str(HERE/'advance-family-dashboard-build.py'))['apply'](root)
+    subprocess.run(['node',str(HERE/'test-family-dashboard.cjs'),str(root)],check=True)
     for name in ('app.js','bootstrap.js','academic.js','role-accounts.js','employee.js'):
         subprocess.run(['node','--check',str(root/name)],check=True)
     subprocess.run(['node','--check',str(root/'role-accounts.js')],check=True)

@@ -35,7 +35,7 @@ else:
     role_migration=runpy.run_path(str(Path(__file__).with_name('advance-full-owner-classes-rules.py')))
     pre_modes=Path('/tmp/pre-class-permission-modes.rules').read_text().strip()
     candidates+=(pre_modes,role_migration['prior'](pre_modes).strip(),)
-    candidates+=(Path('/tmp/pre-teacher-punch.rules').read_text().strip(),Path('/tmp/pre-teacher-basic-profile.rules').read_text().strip(),Path('/tmp/pre-family-login.rules').read_text().strip(),)
+    candidates+=(Path('/tmp/pre-teacher-punch.rules').read_text().strip(),Path('/tmp/pre-teacher-basic-profile.rules').read_text().strip(),Path('/tmp/pre-family-login.rules').read_text().strip(),Path('/tmp/pre-family-dashboard.rules').read_text().strip(),)
     # Exact predecessor after canonical family login but before basic profile rules.
     profile_start=desired.index('    // Teacher self-service profile changes')
     profile_end=desired.index('    match /advanceRolePanels/{id} {',profile_start)
