@@ -249,5 +249,22 @@ const themeFamilies=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(here
   }
   console.log('Active LEDs: crisp solid green in all 84 appearances; upcoming and closed unchanged.');
 
+  // Reproduce the actual member page (a sibling of #root), and the legacy green session wizard.
+  await page.setContent('<!doctype html><html data-language="en"><head><style>'+css+'</style></head><body><div id="root"><div id="wizard-live-settings"><div id="session-setup-wizard"><section class="panel" id="session-box"><h3 id="session-title">Session settings</h3><div class="session-duration-card" id="duration-box"><div class="session-term-heading">First term</div><input id="session-input" value="2026"><button id="session-save" class="primary">Save</button></div></section></div></div></div><main id="advance-member-page" class="advance-member-page"><header id="member-header" class="member-page-heading"><h2>The One School System</h2><button id="member-lang">Urdu / English</button></header><div class="member-page-content"><section class="hero smallhero advance-compact-owner" id="member-profile"><div class="advance-school-title"><h1>School</h1></div><div class="owner"><strong>Teacher T2</strong></div></section><section class="panel" id="member-box"><h3 id="member-title">My Classes</h3><p id="member-text">Assigned class: Play</p><button id="member-button">My attendance</button><button id="member-active" aria-pressed="true">Play</button></section></div></main><div id="palette-probe" style="background:var(--appearance-surface);color:var(--appearance-ink);border:1px solid var(--appearance-edge)"></div><div id="raised-probe" style="background:var(--appearance-raised)"></div><div id="accent-probe" style="background:var(--appearance-accent);color:var(--appearance-on-accent)"></div><script>'+code+'</script></body></html>');
+  const rgb2=v=>[...v.matchAll(/[\\d.]+/g)].map(m=>Number(m[0])).slice(0,3).concat(1);
+  for(const layout of ['classic','seventeen','erp','bento','crystal','luxe'])for(const theme of themes){
+    await page.evaluate(({layout,theme,family})=>Object.assign(document.documentElement.dataset,{tossDesign:layout,tossDesignTheme:theme,advanceTheme:theme,advanceFamily:family}),{layout,theme,family:themeFamilies[theme]});
+    await settle();
+    const v=await page.evaluate(()=>Object.fromEntries(['palette-probe','raised-probe','accent-probe','member-header','member-profile','member-box','member-text','member-button','member-active','session-box','session-title','duration-box','session-input','session-save'].map(id=>{const s=getComputedStyle(document.getElementById(id));return [id,{bg:s.backgroundColor,fg:s.color,border:s.borderTopColor}]})));
+    const label=layout+' '+theme+' '+JSON.stringify(v);
+    for(const id of ['member-box','session-box','duration-box'])assert.equal(v[id].bg,v['palette-probe'].bg,label);
+    for(const id of ['member-header','member-profile','member-button','session-title','session-input'])assert.equal(v[id].bg,v['raised-probe'].bg,label);
+    for(const id of ['member-active','session-save'])assert.equal(v[id].bg,v['accent-probe'].bg,label);
+    for(const id of ['member-button','member-active','session-save','session-input','session-title'])assert.ok(math.ratio(rgb2(v[id].fg),rgb2(v[id].bg))>=4.5,label);
+    assert.ok(math.ratio(rgb2(v['member-text'].fg),rgb2(v['member-box'].bg))>=4.5,label);
+  }
+  console.log('Independent member portals and legacy session wizard: all 72 layout/palette combinations match the selected theme with readable text.');
+
+
  }finally{await browser.close()}
 })().then(()=>execFileSync(process.execPath,[path.join(here,'test-four-section-agreement.cjs'),root],{stdio:'inherit'})).catch(e=>{console.error(e);process.exitCode=1})
