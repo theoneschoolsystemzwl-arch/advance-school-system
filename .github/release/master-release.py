@@ -479,6 +479,8 @@ def main():
     # Desktop-only overrides last, after all existing theme/layout transforms.
     css=root/'compact.css'
     css.write_text(css.read_text()+'\n'+(HERE/'advance-desktop-vip.css').read_text())
+    # Approved six-style, twelve-color Crystal Pro Max appearance for every edition.
+    runpy.run_path(str(HERE/'advance-crystal-pro-max.py'))['apply'](root)
     p=root/'index.html'; s=p.read_text()
     assert '</body>' in s and 'developer-release.js' not in s
     p.write_text(embed_release(s,data).replace('</body>',f'<script src="/developer-release.js?v={sha}" defer></script></body>'))
