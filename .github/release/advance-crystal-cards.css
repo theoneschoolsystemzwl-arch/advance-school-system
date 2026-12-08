@@ -1,0 +1,30 @@
+/* Original vector-style crystal cards. No photographic background assets. */
+@media screen {
+html[data-toss-design][data-language] body #root#root#root#root#root#root :is(.five-royal-card,.advance-public-card,.five-detail.unified-panel) {
+ --card-gem:var(--appearance-accent,#36c9e9);
+ --card-edge:var(--appearance-edge,#476d83);
+ background:linear-gradient(145deg,color-mix(in srgb,var(--card-gem) 15%,var(--appearance-raised,#182c43)),var(--appearance-surface,#122333) 52%,var(--appearance-raised,#182c43))!important;
+ border:1px solid var(--card-edge)!important;border-radius:18px!important;
+ box-shadow:inset 0 1px 0 #ffffff30,inset 0 0 0 1px #ffffff08,0 6px 17px #0003!important;
+ position:relative;isolation:isolate;overflow:hidden;
+}
+html[data-toss-design][data-language] body #root#root#root#root#root#root :is(.five-royal-card,.advance-public-card,.five-detail.unified-panel)::before{
+ content:""!important;position:absolute;z-index:-1;inset:0;pointer-events:none;opacity:1!important;mask-image:none!important;mix-blend-mode:normal!important;
+ background:linear-gradient(143deg,transparent 57%,color-mix(in srgb,var(--card-gem) 12%,transparent) 57.2%,transparent 78%),linear-gradient(27deg,transparent 72%,#ffffff0b 72.2%,transparent 93%)!important;
+}
+html[data-toss-design][data-language] body #root#root#root#root#root#root :is(.five-royal-card,.advance-public-card) .royal-portrait:has(>.toss-category-icon){
+ background:conic-gradient(from 32deg,color-mix(in srgb,var(--card-gem) 84%,#fff),var(--card-gem),color-mix(in srgb,var(--card-gem) 45%,#172e50),var(--card-gem),color-mix(in srgb,var(--card-gem) 84%,#fff))!important;
+ color:var(--appearance-on-accent,#fff)!important;border:1px solid #ffffff70!important;border-radius:13px!important;
+ box-shadow:inset 0 1px 4px #fff5,0 4px 12px #0004!important;
+}
+html[data-toss-design][data-language] body #root#root#root#root#root#root :is(.five-royal-card,.advance-public-card) .toss-category-icon{visibility:visible!important;opacity:1!important}
+html[data-toss-design][data-language] body #root#root#root#root#root#root .toss-approved-slide .toss-approved-tile{
+ background:color-mix(in srgb,var(--appearance-raised,#182c43) 92%,var(--card-gem))!important;
+ border:1px solid var(--card-edge)!important;border-radius:10px!important;box-shadow:inset 0 1px #ffffff22!important;
+}
+html[data-toss-design="erp"] .advance-public-card,html[data-toss-design="erp"] .five-royal-card{border-radius:6px!important}
+html[data-toss-design="luxe"] .advance-public-card,html[data-toss-design="luxe"] .five-royal-card{border-radius:8px 24px!important}
+}
+@media screen and (min-width:1024px) and (hover:hover) and (pointer:fine){
+html[data-toss-design][data-language] body #root#root#root#root#root#root :is(.five-royal-card,.advance-public-card) .royal-portrait:has(>.toss-category-icon){min-width:52px;min-height:52px}
+}
