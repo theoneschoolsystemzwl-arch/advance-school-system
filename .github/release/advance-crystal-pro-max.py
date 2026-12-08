@@ -1,0 +1,81 @@
+"""Final shared appearance layer: 6 layouts, 12 new colors, existing authorization."""
+from pathlib import Path
+import colorsys, json, re, subprocess
+HERE=Path(__file__).resolve().parent
+# Stable storage keys preserve the existing school-specific saved selections.
+COLORS=[
+ ('Ocean Blue','اوشن بلو',206,.88),('Royal Gold','رائل گولڈ',43,.84),
+ ('Emerald Green','ایمرلڈ گرین',151,.80),('Diamond Silver','ڈائمنڈ سلور',218,.13),
+ ('Royal Purple','رائل پرپل',271,.81),('Ruby Red','روبی ریڈ',350,.83),
+ ('Rose Gold','روز گولڈ',16,.58),('Midnight Black','مڈنائٹ بلیک',220,.10),
+ ('Aqua Crystal','ایکوا کرسٹل',179,.82),('Sunset Orange','سن سیٹ اورنج',27,.88),
+ ('Sapphire Navy','سیفائر نیوی',233,.79),('Pearl White','پرل وائٹ',197,.08)
+]
+STYLES=[('classic','Master Crystal Classic','ماسٹر کرسٹل کلاسک'),('seventeen','School 17 Crystal Studio','سکول سترہ کرسٹل'),('erp','Executive ERP Crystal','ایگزیکٹو ای آر پی'),('bento','Crystal Bento Grid','کرسٹل بینٹو گرڈ'),('crystal','Digital Crystal Glass','ڈیجیٹل کرسٹل گلاس'),('luxe','Crystal Pro Max 2026','کرسٹل پرو میکس 2026')]
+def shade(h,s,l):
+    return '#'+''.join(f'{round(v*255):02x}' for v in colorsys.hls_to_rgb(h/360,l,s))
+def presets(previous):
+    out=[]
+    for i,(name,ur,h,s) in enumerate(COLORS):
+        old=previous[i]; c=lambda l,scale=1:shade(h,s*scale,l)
+        paper,surface,raised=c(.055,.7),c(.105,.65),c(.17,.68)
+        edge,accent,ink=c(.53),c(.85,.95),c(.97,.4)
+        detail,secondary=c(.72),c(.91,.75)
+        swatches=[c(l) for l in [.97,.91,.85,.78,.70,.61,.53,.43,.32,.22,.12,.055]]
+        out.append(dict(old,name=name,ur=ur,mode='dark',colors=swatches,paper=paper,surface=surface,raised=raised,edge=edge,accent=accent,ink=ink,onAccent=paper,header=raised,detail=detail,nav=c(.13),ribbon=c(.19),field=c(.14),muted=c(.90,.5),headerInk=ink,secondary=secondary,glow=c(.61)))
+    return out
+def replace_once(source,old,new):
+    assert source.count(old)==1,(old[:100],source.count(old))
+    return source.replace(old,new,1)
+def markup(source, palettes):
+    client=[{k:v for k,v in p.items() if k in ('id','name','ur','mode','font','family','style','colors')} for p in palettes]
+    source,n=re.subn(r'const advanceThemePresets=\[.*?\];','const advanceThemePresets='+json.dumps(client,ensure_ascii=False,separators=(',',':'))+';',source,count=1,flags=re.S);assert n==1
+    styles=[dict(id=i,name=n,ur=u,names=None) for i,n,u in STYLES]
+    source,n=re.subn(r'const advanceDesignStyles=\[.*?\];','const advanceDesignStyles='+json.dumps(styles,ensure_ascii=False,separators=(',',':'))+';',source,count=1,flags=re.S);assert n==1
+    source=replace_once(source,"?{id,theme}:null;","?{id:id==='premium'?'luxe':id,theme}:null;")
+    source=replace_once(source,"return !d||d.id==='classic'?{id:'classic',theme:advanceThemeSaved()}:d;","return !d?{id:'luxe',theme:advanceThemeSaved()}:d.id==='classic'?{id:'classic',theme:advanceThemeSaved()}:d;")
+    source=replace_once(source,"Design Studio · 7 Styles","Crystal Design Studio · 6 Styles")
+    source=replace_once(source,"if(id==='classic')S.school.uiTheme=theme;","S.school.uiTheme=theme;")
+    source=replace_once(source,"if(!advanceSchoolOwnerAuthority()||!ownerSettingsOpen||advanceDesignBusy||!advanceDesignParse(id+':'+theme))return false;","if(!advanceSchoolOwnerAuthority()||!ownerSettingsOpen||advanceDesignBusy||!advanceDesignStyles.some(s=>s.id===id)||!advanceDesignParse(id+':'+theme))return false;")
+    # One picker for all 72 combinations; no separate Classic theme menu.
+    source=replace_once(source,'ownerSettingsDashboard()+advanceDesignPanel()+(advanceDesignSaved().id==="classic"?advanceThemePanel():"")','ownerSettingsDashboard()+advanceDesignPanel()')
+    # All six designs can use the existing scope-checked actions, rather than mock or duplicate destinations.
+    old="['seventeen','bento'].includes(advanceDesignSaved().id)"
+    assert source.count(old)==2
+    source=source.replace(old,"advanceDesignStyles.some(s=>s.id===advanceDesignSaved().id)")
+    # The prior 6 direct group shortcuts expand into the genuine existing module tabs on click.
+    source=replace_once(source,"<small>12 '+label('themes','تھیمز')+'</small>","<small>12 '+label('colors','رنگ')+'</small>")
+    source=replace_once(source,"+' · 12 Themes</h3>","+' · 12 Colors</h3>")
+    return source
+def rules(palettes):
+    lines=['/* VIP Crystal Pro Max • six design layouts, twelve coordinated palettes */','@media screen {']
+    fields={'paper':'paper','surface':'surface','raised':'raised','edge':'edge','accent':'accent','ink':'ink','on-accent':'onAccent','header':'header','detail':'detail','nav':'nav','ribbon':'ribbon','field':'field','muted':'muted','header-ink':'headerInk','line':'edge','secondary':'secondary','glow':'glow'}
+    for p in palettes:
+        i=p['id']
+        vals=';'.join('--appearance-'+a+':'+p[b] for a,b in fields.items())+';--appearance-scheme:dark;--appearance-font:system-ui,Arial,sans-serif;--appearance-angle:145deg'
+        lines.append('html[data-advance-theme="'+i+'"],html[data-toss-design][data-toss-design-theme="'+i+'"]{'+vals+'}')
+        lines.append('html body #toss-design-studio .design-theme[data-design-theme="'+i+'"]{--design-swatch:'+p['edge']+'}')
+    lines.append('}')
+    return '\n'.join(lines)+'\n'+(HERE/'advance-crystal-pro-max.css').read_text()
+def apply(root):
+    root=Path(root)
+    # All existing production tests and transformations already ran at this point.
+    previous=json.loads((HERE/'advance-theme-palettes.json').read_text()); palettes=presets(previous)
+    p=root/'app.js';p.write_text(markup(p.read_text(),palettes))
+    p=root/'index.html';s=p.read_text()
+    # Update palette startup metadata and normalize retired Premium Executive to Pro Max.
+    data={k['id']:{'mode':'dark','style':k['style'],'paper':k['paper']} for k in palettes}
+    s,n=re.subn(r'const themes=\{.*?\};','const themes='+json.dumps(data,separators=(',',':'))+';',s,count=1,flags=re.S);assert n==1
+    s=replace_once(s,"const a=typeof v==='string'?v.split(':'):[];","const a=typeof v==='string'?v.split(':'):[];if(a[0]==='premium')a[0]='luxe';")
+    s=replace_once(s,"d.tossDesign='classic';delete d.tossDesignTheme;return false;","d.tossDesign='luxe';d.tossDesignTheme=d.advanceTheme||'prism-ocean';return false;")
+    s=replace_once(s,"d.advanceMode=(a[0]==='premium'||(a[0]==='luxe'?i>=6:(a[0]==='erp'?[1,7,11]:[0,5,11]).includes(i)))?'dark':'light';","d.advanceMode='dark';")
+    # Remove the retired layout from the startup list, while allowing above migration alias.
+    s=replace_once(s,'"styles":["classic","seventeen","erp","bento","crystal","premium","luxe"]','"styles":["classic","seventeen","erp","bento","crystal","luxe"]')
+    p.write_text(s)
+    p=root/'compact.css';s=p.read_text()
+    # Extend the existing desktop layout to S17 too. No changes to phone layout or printing.
+    old=(HERE/'advance-desktop-vip.css').read_text().strip()
+    s=replace_once(s,old,old.replace('html:not([data-toss-school-theme="S17"])','html'))
+    p.write_text(s+'\n'+rules(palettes))
+    subprocess.run(['node','--check',str(root/'app.js')],check=True)
+    subprocess.run(['node',str(HERE/'test-crystal-pro-max.cjs'),str(root)],check=True)
