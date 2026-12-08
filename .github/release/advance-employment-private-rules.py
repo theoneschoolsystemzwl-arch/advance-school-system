@@ -73,3 +73,8 @@ runpy.run_path(str(Path(__file__).with_name('advance-teacher-punch-rules.py')))
 runpy.run_path(str(Path(__file__).with_name('advance-family-login-rules.py')))
 
 runpy.run_path(str(Path(__file__).with_name('advance-family-dashboard-rules.py')))
+
+# Keep the exact prior production rules for the fail-closed publisher.
+Path('/tmp/pre-owner-pay-family.rules').write_text(p.read_text())
+parity=runpy.run_path(str(Path(__file__).with_name('advance-owner-pay-family-parity.py')))
+p.write_text(parity['apply_rules'](p.read_text()))
