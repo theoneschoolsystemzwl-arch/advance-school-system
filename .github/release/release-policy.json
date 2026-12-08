@@ -1,7 +1,7 @@
 {
   "kind": "development",
-  "title": "Unified dashboard and Session themes — class permissions exclusively in Add Role",
-  "notesUr": "ٹیچر سمیت تمام رول پینلز اور سیشن کے پرانے سبز ڈیزائن کو منتخب بارہ کلر تھیم سے منسلک کیا۔ ٹیچر ایگریمنٹ سے کلاس کا انتخاب ختم؛ صرف Add Role کی اجازت مؤثر، پہلے سے محفوظ رول برقرار۔",
+  "title": "Full Owner Authority — verified Admin class grants and appearance",
+  "notesUr": "فل اونر اتھارٹی والے ایڈمنز کیلئے کلاس Add Role، تھیم، فوری تصدیق شدہ اتھارٹی چیک اور Firebase کی محفوظ اجازت؛ عام ایڈمن یا ٹیچر کیلئے اضافی رسائی نہیں۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []
