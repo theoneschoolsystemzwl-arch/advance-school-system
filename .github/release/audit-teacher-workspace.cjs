@@ -99,6 +99,35 @@ const p=Object.fromEntries(keys.map(k=>[k,'write']));
    await assertSucceeds(setDoc(tpanel(owner),{uid:'teacher',role:'Teacher',payload:'{"payroll":[]}'}));
    await assertSucceeds(getDoc(tpanel(t)));await assertFails(getDoc(tpanel(other)));
    await assertFails(setDoc(tpanel(t),{uid:'teacher',role:'Teacher',payload:'{}'}));
+   // Test the real deployed-rule path for A1/A2/A3, not a mocked client flag.
+   const admins=Object.fromEntries(['A1','A2','A3'].map(id=>[id,db('test'+id.toLowerCase())]));
+   const adminPerms=Object.fromEntries(Array.from({length:25},(_,i)=>[String(i+1),'write']));
+   const authority=(d,id)=>doc(d,'advanceRoleAuthority',id);
+   for(const id of Object.keys(admins)){
+     const uid='test'+id.toLowerCase();
+     await assertSucceeds(setDoc(acc(owner,id),{id,role:'Admin',uid,alias:uid+'@test.invalid',status:'active',profile:{id,role:'Admin',permissions:adminPerms}}));
+     await assertSucceeds(setDoc(doc(admins[id],'advanceAdminBindings',uid),{id}));
+     await assertSucceeds(setDoc(authority(owner,id),{canEditRoles:false,fullOwnerAuthority:id!=='A2',grantedToUid:uid,updatedAt:serverTimestamp()}));
+   }
+   const a1=admins.A1,a2=admins.A2,a3=admins.A3;
+   const g2=d=>doc(d,'advanceClassGrants','T2'),c2=d=>doc(d,'advanceClassGrants','T2','classes','c0');
+   const rev2='9'.repeat(32),grant2={uid:'limited',enabled:true,sessionId:'s1',duty:'Teacher',scopes:['c0'],modules:['exams'],revision:rev2};
+   const class2={revision:rev2,sessionId:'s1',payload:'{"classId":"play"}',acl:{classId:'play',students:['ST1'],subjects:{math:25},terms:[0],fridayDates:[],attendanceDates:[],diaryDates:[],modules:['exams']}};
+   const branding=d=>doc(d,'advancePublicSchool','branding'),brand={name:'Test School',owner:'Test Owner',phone:'',address:'',logo:'',photo:'',uiTheme:'royal-mosaic',uiDesign:'luxe:royal-mosaic'};
+   await assertSucceeds(getDoc(authority(a1,'A1')));
+   await assertSucceeds(setDoc(c2(a1),class2));await assertSucceeds(setDoc(g2(a1),grant2));
+   await assertSucceeds(getDoc(c2(a1)));await assertSucceeds(getDoc(c2(limited)));await assertFails(getDoc(c2(t)));
+   await assertSucceeds(setDoc(branding(a1),brand));
+   await assertSucceeds(setDoc(c2(a3),class2));await assertSucceeds(setDoc(g2(a3),grant2));await assertSucceeds(setDoc(branding(a3),{...brand,uiTheme:'prism-ocean',uiDesign:'crystal:prism-ocean'}));
+   await assertFails(getDoc(c2(a2)));await assertFails(setDoc(c2(a2),class2));await assertFails(setDoc(g2(a2),grant2));await assertFails(setDoc(branding(a2),brand));
+   await assertFails(setDoc(authority(a2,'A2'),{canEditRoles:true,fullOwnerAuthority:true,grantedToUid:'testa2',updatedAt:serverTimestamp()}));
+   await assertFails(setDoc(authority(a1,'A2'),{canEditRoles:true,fullOwnerAuthority:true,grantedToUid:'testa2',updatedAt:serverTimestamp()}));
+   await assertSucceeds(setDoc(authority(owner,'A1'),{canEditRoles:false,fullOwnerAuthority:false,grantedToUid:'testa1',updatedAt:serverTimestamp()}));
+   await assertFails(setDoc(c2(a1),class2));await assertFails(setDoc(g2(a1),grant2));await assertFails(setDoc(branding(a1),brand));
+   // A stale authority document after Admin UID replacement cannot authorize the new UID.
+   await env.withSecurityRulesDisabled(async ctx=>setDoc(authority(ctx.firestore(),'A3'),{canEditRoles:true,fullOwnerAuthority:true,grantedToUid:'previous-account-uid',updatedAt:serverTimestamp()}));
+   await assertFails(setDoc(c2(a3),class2));await assertFails(setDoc(g2(a3),grant2));await assertFails(setDoc(branding(a3),brand));
+   console.log('PASS A1/A3 verified full Owner class publishing and themes; ordinary Admin, revoked, stale UID and Teacher denied; actual Owner alone can delegate.');
    // Class authorization is narrower than the union of global modules.
    const grant=d=>doc(d,'advanceClassGrants','T1'),cls=d=>doc(d,'advanceClassGrants','T1','classes','c0'),edit=(d,id)=>doc(d,'advanceClassGrants','T1','edits',id);
    const rev='a'.repeat(32);
