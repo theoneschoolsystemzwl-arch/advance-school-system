@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ['.github/workflows/school-versions.yml']
   workflow_run:
-    workflows: ['Advance production hosting', 'Distribute verified Advance master release to schools', 'First installation of an approved separate school']
+    workflows: ['Advance production hosting', 'Distribute verified Advance master release to schools', 'First installation of an approved separate school', 'Update School Eight from verified master releases']
     types: [completed]
     branches: [main]
   schedule:
@@ -26,7 +26,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import concurrent.futures, datetime, json, pathlib, re, time, urllib.request
-          words = 'One Two Three Four Five Six Seven'.split()
+          words = 'One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen'.split()
           def read_school(item):
               number, word = item
               school_id = f'S{number:02d}'
@@ -43,7 +43,7 @@ jobs:
                       if attempt < 2:
                           time.sleep(2)
               return school_id, None
-          with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
               versions = dict(pool.map(read_school, enumerate(words, 1)))
           report = {'checkedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'versions': versions}
           pathlib.Path('school-versions.json').write_text(json.dumps(report, indent=2)+'\n')

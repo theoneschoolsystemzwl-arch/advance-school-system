@@ -75,8 +75,6 @@ jobs:
                   if row['state']=='unprovisioned' and not row.get('approved') and not row.get('projectId') and not row.get('site'):
                       t=ctx['target'](t,release)
                       targets.append(dict(id=t['id'],project=t['projectId'],site=t['site'],identity=t['identityProvider'],account=t['serviceAccount'],fallback=True))
-          # Permanently exclude the independent S08 project, even if an old registry lists it.
-          targets=[t for t in targets if t['id']!='S08' and t['project']!='toss-school-eight' and t['site']!='toss-school-eight']
           Path('target-matrix.json').write_text(json.dumps({'include':targets},separators=(',',':')))
           PY
           matrix=$(cat target-matrix.json)

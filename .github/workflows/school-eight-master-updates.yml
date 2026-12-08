@@ -16,8 +16,38 @@ concurrency:
   group: advance-customer-updates-eight
   cancel-in-progress: false
 jobs:
+  verify-school-eight-access:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Verify existing deployment access; never modify IAM
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request
+          required={'firebasehosting.sites.get','firebasehosting.sites.update','firebasehosting.sites.list','firebaserules.releases.get','firebaserules.rulesets.get'}
+          forbidden={'resourcemanager.projects.setIamPolicy','iam.serviceAccounts.create'}
+          req=urllib.request.Request('https://cloudresourcemanager.googleapis.com/v1/projects/toss-school-eight:testIamPermissions',headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'},data=json.dumps({'permissions':sorted(required|forbidden)}).encode())
+          with urllib.request.urlopen(req,timeout=25) as res:
+              granted=set(json.load(res).get('permissions',[]))
+          missing=required-granted
+          unexpected=forbidden&granted
+          if missing: print('School Eight deployment access missing:',', '.join(sorted(missing)))
+          if unexpected: print('Unexpected sensitive IAM permission:',', '.join(sorted(unexpected)))
+          if missing or unexpected: raise SystemExit('S08 remains protected: no deployment attempted')
+          print('School Eight project-scoped deployment access verified')
+          PY
   install:
-    if: false # S08 independent edition; never deploy Master artifacts here.
+    needs: verify-school-eight-access
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
