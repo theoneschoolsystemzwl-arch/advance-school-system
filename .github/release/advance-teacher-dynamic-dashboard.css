@@ -1,0 +1,14 @@
+#advance-member-page .teacher-metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin:9px 0}
+#advance-member-page .teacher-metric-card{border:1px solid var(--appearance-edge,#cadbe8);border-radius:12px;background:var(--appearance-raised,#edf6ff);padding:10px;display:grid;gap:3px;box-shadow:0 3px 8px #0002;min-width:0}
+#advance-member-page .teacher-metric-card strong{font-size:clamp(20px,4vw,29px);font-variant-numeric:tabular-nums}
+#advance-member-page .teacher-metric-card[data-tone=present]{border-inline-start:4px solid #24a66b!important}#advance-member-page .teacher-metric-card[data-tone=absent]{border-inline-start:4px solid #e05252!important}
+#advance-member-page .teacher-class-dashboard{margin:8px 0}#advance-member-page .teacher-class-dashboard table{width:100%;font-size:13px}
+#advance-member-page .teacher-personal-dashboard{display:grid;gap:8px;margin-block:8px}
+#advance-member-page .teacher-bottom-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,1100px);box-sizing:border-box;z-index:20;padding:8px 5px max(8px,env(safe-area-inset-bottom));border:1px solid var(--appearance-edge,#bfd2e6);border-radius:14px;background:var(--appearance-paper,#fff);box-shadow:0 -5px 20px #0002;display:grid;gap:5px}
+#advance-member-page .teacher-bottom-nav .member-teacher-nav{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;justify-content:flex-start;gap:5px}
+#advance-member-page .teacher-bottom-nav .member-teacher-nav:empty{display:none!important}
+#advance-member-page .teacher-bottom-nav button{flex:0 0 auto!important;min-width:70px;min-height:40px;font-size:12px;white-space:nowrap!important}
+#advance-member-page .teacher-profile-settings{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+@media(min-width:760px){#advance-member-page .teacher-metric-grid{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}}
+
+#advance-member-page:has(.teacher-bottom-nav){padding-bottom:170px!important}
