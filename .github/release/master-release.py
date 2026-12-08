@@ -483,6 +483,10 @@ def main():
     runpy.run_path(str(HERE/'advance-crystal-pro-max.py'))['apply'](root)
     runpy.run_path(str(HERE/'advance-crystal-cards-class.py'))['apply'](root)
     subprocess.run(['node',str(HERE/'test-crystal-cards-class.cjs'),str(root)],check=True)
+    runpy.run_path(str(HERE/'advance-full-owner-operations.py'))['apply'](root)
+    subprocess.run(['node',str(HERE/'test-full-owner-operations.cjs'),str(root)],check=True)
+    for name in ('app.js','bootstrap.js','academic.js','role-accounts.js','employee.js'):
+        subprocess.run(['node','--check',str(root/name)],check=True)
     subprocess.run(['node','--check',str(root/'role-accounts.js')],check=True)
     subprocess.run(['node','--check',str(root/'employee.js')],check=True)
     p=root/'index.html'; s=p.read_text()
