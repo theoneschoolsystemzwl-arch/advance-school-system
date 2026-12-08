@@ -9,7 +9,7 @@ const {chromium}=require('playwright');
  const WORKSPACE='owner',auth={role:'Owner',id:'O1'},S={school:{name:'Test School',owner:'Test Owner'},employeeDirectory:{records:{O1:{id:'O1',role:'Owner',employeeId:'EMP1',name:'Test Owner'}},next:{Teacher:1},accepted:{}}};
  const BOOT={cloud:true,advanceAgreementDraftScope:()=> 'test-owner-uid',advanceSalaryPolicyRead:async()=>({pointRate:100,revision:0}),advanceSalaryAssessmentRead:async()=>null,advanceEmploymentPrivateRead:async()=>({}),teacherAgreementPrivateRead:async()=>({}),advanceMonthlyPolicyRead:async()=>null};
  let tab=16,group=3,academicContentOpen=true,ownerSettingsOpen=false;
- const owner=()=>true,editor=()=>true,allowed=()=>true,advanceFullAdmin=()=>false,advanceFullTeacher=()=>false,advancePermissionRows=()=>[],today=()=> '2026-12-08',toast=(m)=>{window.lastToast=m;},render=()=>{},mockSession=()=>({id:'s1',name:'2026',start:'2026-01-01',end:'2026-12-31',classes:[{id:'play',name:'Play',active:true}]});
+ const owner=()=>true,advanceSchoolOwnerAuthority=()=>owner(),editor=()=>true,allowed=()=>true,advanceFullAdmin=()=>false,advanceFullTeacher=()=>false,advancePermissionRows=()=>[],today=()=> '2026-12-08',toast=(m)=>{window.lastToast=m;},render=()=>{},mockSession=()=>({id:'s1',name:'2026',start:'2026-01-01',end:'2026-12-31',classes:[{id:'play',name:'Play',active:true}]});
  window.AdvanceTeacherAgreement={staffSession:mockSession,session:mockSession,dates:(s,j,m)=>({start:j,min:'2026-01',max:'2026-12',month:m||'2026-12'})};
  `});
  await page.addScriptTag({content:fs.readFileSync(path.join(root,'employee.js'),'utf8')});
