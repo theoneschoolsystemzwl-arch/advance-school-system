@@ -117,8 +117,8 @@ async function scopeUpgradeExistingGrant(f,db,teacherId,source,staff,{onlyMissin
     // The existing owner-issued grant is authoritative for legacy records; when
     // a newer explicit agreement exists it must also contain this class.
     if(g.duty==='Teacher'&&Array.isArray(staff.assignedClasses)&&staff.assignedClasses.length&&!staff.assignedClasses.some(v=>String(v)===String(c.id)))return 'Agreement no longer assigns this class';
-    if(onlyMissing&&prior.acl?.classId===String(c.id)&&Array.isArray(prior.acl.terms)&&Array.isArray(prior.acl.attendanceDates)&&Array.isArray(prior.acl.fridayDates))return '';
-    const data=window.AdvanceClassScopeProjection(source,c,g.modules,teacherId),payload=JSON.stringify(data),acl=data.editAcl;
+    if(onlyMissing&&prior.acl?.modules&&prior.acl?.classId===String(c.id)&&Array.isArray(prior.acl.terms)&&Array.isArray(prior.acl.attendanceDates)&&Array.isArray(prior.acl.fridayDates))return '';
+    const modules=(prior.acl?.modules||JSON.parse(prior.payload).modules||g.modules).filter(k=>g.modules.includes(k)&&panelClassModules.includes(k));const data=window.AdvanceClassScopeProjection(source,c,modules,teacherId),payload=JSON.stringify(data),acl={...data.editAcl,modules};
     if(new TextEncoder().encode(payload).length>600000)throw Error('Class projection too large');
     if(prior.payload!==payload||JSON.stringify(prior.acl)!==JSON.stringify(acl))tx.set(ref,{revision:g.revision,sessionId:g.sessionId,payload,acl});
     return '';
@@ -139,6 +139,8 @@ async function scopeOwnerSync(){
   const {f}=await context(),db=f.db.getFirestore(f.authentication.app);
   const grants=(await f.db.getDocsFromServer(f.db.collection(db,'advanceClassGrants'))).docs;
   const source=window.AdvanceClassScopeSource();
+  for(const r of Object.values(S.employeeDirectory?.records||{})){if(r.role!=='Teacher'||grants.some(g=>g.id===r.id)||!r.assignedClasses?.length)continue;try{await publishPanelGrant(f,db,r,source,Object.fromEntries(r.assignedClasses.map(id=>[id,panelClassModules])))}catch(e){console.warn('Class panel assignment',r.id,e.code||e.message)}}
+  void window.AdvanceRolePanelsSync?.(f,db,source).catch(e=>console.warn('Member panel synchronization',e.code||e.message));
   for(const g of grants){
    if(!g.data().enabled)continue;
    const result=await scopeUpgradeExistingGrant(f,db,g.id,source,S.employeeDirectory?.records?.[g.id],{onlyMissing:true});

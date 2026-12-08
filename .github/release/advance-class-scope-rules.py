@@ -104,3 +104,34 @@ marker="    match /advanceTeacherBindings/{uid} {"
 assert s.count(marker)==1
 s=s.replace(marker,Path(__file__).with_name('advance-student-diary-rules.txt').read_text()+"\n"+marker,1)
 p.write_text(s)
+
+# Dedicated role panels; preserve old deployed rules for migration.
+Path('/tmp/pre-role-panels.rules').write_text(s)
+s=s.replace("fullTeacherPermissions(a.profile.permissions) && !exists(/databases/$(database)/documents/advanceClassGrants/$(id));","false;")
+s=s.replace("d.module in grant().modules &&","d.module in grant().modules && (!('modules' in a) || d.module in a.modules) &&")
+s=s.replace("'attendanceDates','diaryDates']","'attendanceDates','diaryDates','modules']")
+s=s.replace("request.resource.data.acl.attendanceDates.size() <= 1100","request.resource.data.acl.attendanceDates.size() <= 1100 && (!('modules' in request.resource.data.acl) || (request.resource.data.acl.modules is list && request.resource.data.acl.modules.hasOnly(['studentAttendance','friday','exams','diary','syllabus','calendar'])))")
+s=s.replace("cls.acl.classId == classId &&","cls.acl.classId == classId && (!('modules' in cls.acl) || 'diary' in cls.acl.modules) &&")
+s=s.replace(marker,'''    match /advanceRolePanels/{id} {
+      allow get: if owner() || (activeMember(id) && (!exists(/databases/$(database)/documents/advanceRolePanels/$(id)) || (resource.data.uid == request.auth.uid && resource.data.role == get(roleDoc(id)).data.role)));
+      allow list, delete: if owner();
+      allow create, update: if owner() && request.resource.data.keys().hasOnly(['uid','role','payload']) &&
+        request.resource.data.role in ['Teacher','Parent','Student'] && request.resource.data.role == get(roleDoc(id)).data.role &&
+        request.resource.data.uid == get(roleDoc(id)).data.uid && request.resource.data.payload is string && request.resource.data.payload.size() <= 850000;
+    }
+    match /advanceVisitorRequests/{id} {
+      function myVisitor() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous' && (id == request.auth.uid + '-Teacher' || id == request.auth.uid + '-Admission'); }
+      function schoolVisitor() { return owner() || (request.auth != null && exists(adminBinding()) && delegatedAdmin()); }
+      allow get: if myVisitor() || schoolVisitor();
+      allow list: if schoolVisitor();
+      match /messages/{messageId} {
+        allow get, list: if myVisitor() || schoolVisitor();
+        allow create: if exists(/databases/$(database)/documents/advanceVisitorRequests/$(id)) &&
+          request.resource.data.keys().hasOnly(['sender','text','createdAt']) && request.resource.data.text is string &&
+          request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000 && request.resource.data.createdAt == request.time &&
+          ((myVisitor() && request.resource.data.sender == 'visitor') || (schoolVisitor() && request.resource.data.sender == 'school'));
+        allow update, delete: if false;
+      }
+    }
+'''+marker,1)
+p.write_text(s)

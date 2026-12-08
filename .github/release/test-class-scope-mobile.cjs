@@ -3,9 +3,10 @@ const {chromium}=require('playwright');
 const root=process.argv[2];
 const role=fs.readFileSync(path.join(root,'role-accounts.js'),'utf8');
 const css=['styles.css','academic.css','language.css','compact.css'].map(f=>fs.readFileSync(path.join(root,f),'utf8')).join('\n');
+const member=role.slice(role.indexOf('function teacherSelfPanel('),role.indexOf('// Scope grants are owner-issued'));
 const portal=role.slice(role.indexOf('const scopeModules='),role.indexOf('window.AdvanceClassScopeOwner='));
 assert.ok(portal.includes('async function scopePortal'));
-const mount=role.match(/if\(x\.classScope\)\{dash\.hidden=true;([^}]+)scopePortal\(x,p,box,nav,sub,panel,epoch\);return\}/);
+const mount=role.match(/if\(p\.role==='Teacher'\)\{dash\.hidden=true;([^}]+)scopePortal\(x,p,box,nav,sub,panel,epoch\);teacherSelfPanel\(box,x,p\);return\}/);
 assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashboard');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CONTRAST_CHROME||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
@@ -18,15 +19,17 @@ assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashbo
    const B=(text,fn)=>{const e=E('button',text);e.onclick=fn;return e};
    const portalEpoch=1;let portalTimer;const epoch=1;
    const box=document.querySelector('#box'),nav=document.querySelector('#nav'),sub=document.querySelector('#sub'),panel=document.querySelector('#panel');
-   const p={id:'T2'},g={enabled:true,uid:'teacher',revision:'revision',sessionId:'s1',duty:'Teacher',scopes:['c0'],modules:['exams','friday','studentAttendance','selfAttendance']};
+   const p={id:'T2',role:'Teacher'},g={enabled:true,uid:'teacher',revision:'revision',sessionId:'s1',duty:'Teacher',scopes:['c0'],modules:['exams','friday','studentAttendance','selfAttendance']};
    const d='2026-12-01',acl={classId:'play',students:['ST1'],subjects:{math:25},terms:[0],fridayDates:[d],attendanceDates:[d]};
    const data={classId:'play',name:'Play',session:'2026',students:[{roll:1,name:'Student A',id:'ST1',section:'A'}],modules:g.modules,subjects:[{id:'math',name:'Math',maximum:25}],terms:[{id:0,label:'Term 1'}],exams:{ST1:[[]]},friday:{[d]:{ST1:null}},attendance:{ST1:{[d]:'P'}},ownAttendanceDates:[d],ownAttendance:{[d]:{checkIn:'08:00',checkOut:'14:00'}}};
    const writes=[];let sequence=0,activated=false,failPendingOnce=true;window.testActivateEdit=()=>{activated=true};if(!crypto.randomUUID)Object.defineProperty(crypto,'randomUUID',{value:()=>String(++sequence).padStart(32,'0')});
    const x={classScope:g,auth:{currentUser:{uid:'teacher'}},app:{},f:{db:{getFirestore:()=>({}),doc:(db,...parts)=>parts.join('/'),collection:(db,...parts)=>parts.join('/'),where:(...a)=>a,query:(...a)=>a,getDocsFromServer:async()=>{if(failPendingOnce){failPendingOnce=false;throw Object.assign(Error('network interrupted'),{code:'unavailable'})}return {docs:writes.map(({id,record})=>({id,data:()=>record}))}},getDocFromServer:async ref=>({exists:()=>true,data:()=>ref.endsWith('c0')?{revision:g.revision,payload:JSON.stringify(data),acl:activated?acl:undefined}:g}),serverTimestamp:()=>({seconds:100,nanoseconds:0}),writeBatch:()=>{const pending=[];return {set:(ref,record)=>pending.push({id:ref.split('/').at(-1),record}),commit:async()=>{writes.push(...pending)}}}}}};
    window.testWrites=writes;
+   async function panelRecord(){return {...data,payroll:[{month:'2026-12',basic:1000,net:1000,paid:500,balance:500,status:'Partial'}]}}
+   ${member}
    ${portal}
    ${mount[1]}
-   scopePortal(x,p,box,nav,sub,panel,epoch);
+   scopePortal(x,p,box,nav,sub,panel,epoch);teacherSelfPanel(box,x,p);
   `});
   await page.getByRole('button',{name:'Play',exact:true}).click({timeout:5000});
   await page.getByText('Student A',{exact:true}).waitFor();
@@ -49,7 +52,8 @@ assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashbo
   await page.getByText(/Saved successfully/).waitFor();
   await page.getByRole('button',{name:'My attendance',exact:true}).click();
   await page.getByText('08:00',{exact:true}).waitFor();
-  await page.getByText('14:00',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'My pay',exact:true}).click();
+  await page.getByText('2026-12',{exact:true}).waitFor();
   const edits=await page.evaluate(()=>window.testWrites.map(v=>v.record));
   assert.deepEqual(edits.map(v=>[v.module,v.student,v.value]),[['exams','ST1',20],['friday','ST1',85],['studentAttendance','ST1','A']]);
   assert.ok(edits.every(v=>v.scope==='c0'&&v.classId==='play'&&v.status==='pending'));

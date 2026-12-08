@@ -10,7 +10,7 @@ async function scopeModule(panel,data,key,access){
  if(key==='selfAttendance')return scopeOwnAttendance(panel,data);
  if(access?.g.duty==='Teacher'&&scopeWriteModules.includes(key)){
   if(access.acl)return scopeEditable(panel,data,key,access);
-  panel.replaceChildren(E('h3',scopeLabels[key]),E('p','Edit permission is not yet activated for '+data.name+' ('+access.p.id+'). The saved class assignment is intact. Owner can activate it from the Teacher profile → Secure class access → Activate / repair Edit access.'));
+  panel.replaceChildren(E('h3',scopeLabels[key]),E('p','Edit permission is not yet activated for '+data.name+' ('+access.p.id+'). The saved class assignment is intact. Owner can activate it from the Teacher profile → Secure class access → Save class permissions.'));
   if(access.retry)panel.append(B('Check Edit Access Again',access.retry));
   return;
  }
@@ -25,11 +25,11 @@ async function scopeModule(panel,data,key,access){
  else panel.append(E('p','No records available.'));
 }
 async function scopePortal(x,p,box,nav,sub,panel,epoch){
- let request=0;
+ let request=0,lastRevision;
  const refresh=async()=>{const n=++request;nav.replaceChildren();sub.replaceChildren();panel.replaceChildren(E('p','Checking class permissions…'));try{const g=await scopeGet(x,p.id);if(n!==request||epoch!==portalEpoch||!box.isConnected)return;
-  if(!g?.enabled||g.uid!==x.auth.currentUser?.uid){panel.replaceChildren(E('h3','Class access not active'),E('p','Contact the school Owner.'));return}
-  panel.replaceChildren(E('h3',g.duty+' class workspace'),E('p','Select an assigned class.'));const list=await Promise.all(g.scopes.map(async k=>[k,await x.f.db.getDocFromServer(x.f.db.doc(x.f.db.getFirestore(x.app),'advanceClassGrants',p.id,'classes',k))]));if(n!==request||epoch!==portalEpoch||!box.isConnected)return;
-  for(const [k,s] of list){if(!s.exists())continue;const raw=s.data();if(raw.revision!==g.revision)continue;const data=JSON.parse(raw.payload);nav.append(B(data.name,()=>{sub.replaceChildren();panel.replaceChildren(E('h3',data.name),E('p',data.session));scopeTable(panel,['Roll','Student','Section'],data.students.map(r=>[r.roll,r.name,r.section]));for(const key of g.modules.filter(k=>data.modules.includes(k))){
+  if(!g?.enabled||g.uid!==x.auth.currentUser?.uid){panel.replaceChildren(E('h3','My Classes'),E('p','No class permissions assigned. Contact the school Owner.'));return}
+  lastRevision=g.revision;panel.replaceChildren(E('h3','Teacher Panel · My Classes'),E('p','Select an assigned class.'));const list=await Promise.all(g.scopes.map(async k=>[k,await x.f.db.getDocFromServer(x.f.db.doc(x.f.db.getFirestore(x.app),'advanceClassGrants',p.id,'classes',k))]));if(n!==request||epoch!==portalEpoch||!box.isConnected)return;
+  for(const [k,s] of list){if(!s.exists())continue;const raw=s.data();if(raw.revision!==g.revision)continue;const data=JSON.parse(raw.payload);nav.append(B(data.name,()=>{sub.replaceChildren();panel.replaceChildren(E('h3',data.name),E('p',data.session));scopeTable(panel,['Roll','Student','Section'],data.students.map(r=>[r.roll,r.name,r.section]));for(const key of panelClassModules.filter(k=>g.modules.includes(k)&&data.modules.includes(k))){
     const openModule=async()=>{
      const waiting=E('p','Opening '+scopeLabels[key]+'…');waiting.setAttribute('role','status');panel.replaceChildren(E('h3',scopeLabels[key]),waiting);
      try{
@@ -43,28 +43,41 @@ async function scopePortal(x,p,box,nav,sub,panel,epoch){
    }}))}
   nav.append(B('Refresh',refresh));if(!list.length)panel.append(E('p','No classes assigned.'));
  }catch(e){if(n===request){nav.replaceChildren();sub.replaceChildren();panel.replaceChildren(E('p','Class access unavailable. Recheck internet or contact Owner.'));nav.append(B('Retry',refresh));}}};
- await refresh();clearInterval(portalTimer);let lastRevision=x.classScope?.revision;
+ await refresh();clearInterval(portalTimer);
  portalTimer=setInterval(async()=>{if(epoch!==portalEpoch||!box.isConnected){clearInterval(portalTimer);return}try{const g=await scopeGet(x,p.id);if(g?.revision!==lastRevision){lastRevision=g?.revision;await refresh()}}catch(e){nav.replaceChildren();sub.replaceChildren();panel.replaceChildren(E('p','Access verification failed.'));}},15000)
+}
+const panelClassModules=['studentAttendance','friday','exams','diary','syllabus','calendar'];
+async function publishPanelGrant(f,db,r,source,selection){
+ const a=(await f.db.getDocFromServer(f.db.doc(db,'advanceSparkAccounts',r.id))).data();
+ if(a?.role!=='Teacher'||a.status!=='active'||!a.uid)throw Error('Activate the Teacher account first.');
+ if(r.employmentStatus==='Leave'||/leave|blocked|deleted/i.test(r.status||''))throw Error('Inactive teacher.');
+ const rev=crypto.randomUUID().replaceAll('-',''),scopes=[],modules=new Set(),batch=f.db.writeBatch(db);let bytes=0;
+ for(const c of (source.classes||[]).filter(c=>c.active!==false)){
+  const allowed=panelClassModules.filter(k=>(selection[String(c.id)]||[]).includes(k));if(!allowed.length)continue;
+  const k='c'+scopes.length,data=window.AdvanceClassScopeProjection(source,c,allowed,r.id),payload=JSON.stringify(data);
+  if(new TextEncoder().encode(payload).length>600000||(bytes+=payload.length)>7000000||scopes.length>=100)throw Error('Class records too large.');
+  scopes.push(k);allowed.forEach(k=>modules.add(k));batch.set(f.db.doc(db,'advanceClassGrants',r.id,'classes',k),{revision:rev,sessionId:source.id,payload,acl:{...data.editAcl,modules:allowed}});
+ }
+ batch.set(f.db.doc(db,'advanceClassGrants',r.id),{uid:a.uid,enabled:scopes.length>0,sessionId:source.id,duty:'Teacher',scopes,modules:[...modules],revision:rev});
+ await batch.commit();
 }
 window.AdvanceClassScopeOwner=function(r,box){
  if(!owner()||r.role!=='Teacher'||!BOOT.cloud)return;
- const card=E('section');card.className='panel';card.append(E('h3','Secure class access'),E('p','Publish the current agreement assignment and a restricted snapshot. Coordinator sees only selected modules; Teacher sees assigned classes. Existing access is replaced on publish.'));
- const status=E('p','Checking account…');card.append(status);box.append(card);
- async function contextFor(){const {f}=await context();const db=f.db.getFirestore(f.authentication.app);return {f,db,app:f.authentication.app,account:f.db.doc(db,'advanceSparkAccounts',r.id),grant:f.db.doc(db,'advanceClassGrants',r.id)}}
- const check=async()=>{const x=await contextFor();const [a,g]=await Promise.all([x.f.db.getDocFromServer(x.account),x.f.db.getDocFromServer(x.grant)]);let detail='';if(g.exists()&&g.data().enabled){const docs=await Promise.all(g.data().scopes.map(k=>x.f.db.getDocFromServer(x.f.db.doc(x.db,'advanceClassGrants',r.id,'classes',k))));const ready=docs.filter(s=>s.exists()&&s.data().revision===g.data().revision&&s.data().acl).length;detail=' · Edit ready: '+ready+'/'+docs.length;}status.textContent='Login: '+(a.data()?.status||'not provisioned')+' · Class authorization: '+(g.exists()?(g.data().enabled?'Published':'Disabled'):'Not published')+detail;};
- card.append(B('Activate / repair Edit access',async()=>{
-  status.textContent='Checking and repairing existing class access…';
-  try{const x=await contextFor(),result=await scopeUpgradeExistingGrant(x.f,x.db,r.id,window.AdvanceClassScopeSource(),r);
-   status.textContent='Edit ready: '+result.ready+'/'+result.total+(result.reason?' · '+result.reason:' · Teacher can now open Edit and Save.');
-  }catch(e){status.textContent='Edit access repair failed: '+(e.code||e.message);throw e}
- }));
- const revision=()=>crypto.randomUUID().replaceAll('-','');
- card.append(B('Publish class access / refresh records',async()=>{if(!confirm('Publish the saved class assignment and records to this Teacher?'))return;const x=await contextFor(),a=(await x.f.db.getDocFromServer(x.account)).data();if(a?.role!=='Teacher'||a.status!=='active'||!a.uid)throw Error('Activate the Teacher account first.');if(r.employmentStatus==='Leave'||/leave|blocked|deleted/i.test(r.status||''))throw Error('Inactive Teacher cannot be granted access.');const source=window.AdvanceClassScopeSource(),duty=r.appointmentDuty==='Coordinator'?'Coordinator':'Teacher',modules=duty==='Coordinator'?scopeModules.filter(k=>(r.requestedModuleAccess||[]).includes(k)):scopeModules,classes=(source.classes||[]).filter(c=>c.active!==false&&(duty==='Coordinator'||(r.assignedClasses||[]).includes(c.id)));if(!classes.length||!modules.length)throw Error('Complete class or Coordinator module assignment first.');if(classes.length>100)throw Error('Too many classes.');const rev=revision(),scopes=[],batch=x.f.db.writeBatch(x.db);let bytes=0;
- for(const [i,c] of classes.entries()){const k='c'+i,data=window.AdvanceClassScopeProjection(source,c,modules,r.id),payload=JSON.stringify(data),size=new TextEncoder().encode(payload).length;if(size>600000||(bytes+=size)>7000000)throw Error('Class records too large for this publish. No grant changed.');scopes.push(k);batch.set(x.f.db.doc(x.db,'advanceClassGrants',r.id,'classes',k),{revision:rev,sessionId:source.id,payload,acl:data.editAcl})}
- batch.set(x.grant,{uid:a.uid,enabled:true,sessionId:source.id,duty,scopes,modules,revision:rev});await batch.commit();await check();toast('Restricted class assignment published');}));
- card.append(B('Disable class access',async()=>{if(!confirm('Revoke all class access?'))return;const x=await contextFor(),prior=(await x.f.db.getDocFromServer(x.grant)).data();await x.f.db.setDoc(x.grant,{uid:prior?.uid||'',enabled:false,sessionId:'',duty:'Teacher',scopes:[],modules:[],revision:revision()});await check();toast('Class access revoked')}));check().catch(e=>status.textContent=e.message);
+ const card=E('section');card.className='panel';card.append(E('h3','Teacher Panel · Class permissions'),E('p','Select only the activities this teacher may access and edit in each class. Own attendance and pay are separate.'));
+ const rows=E('div'),status=E('p','Loading class permissions…');card.append(rows,status);box.append(card);
+ (async()=>{
+ const {f}=await context(),db=f.db.getFirestore(f.authentication.app),source=window.AdvanceClassScopeSource();
+ const g=(await f.db.getDocFromServer(f.db.doc(db,'advanceClassGrants',r.id))).data(),selected={};
+ if(g?.enabled&&g.sessionId===source.id){for(const k of g.scopes){const d=(await f.db.getDocFromServer(f.db.doc(db,'advanceClassGrants',r.id,'classes',k))).data();if(d?.revision===g.revision){const v=JSON.parse(d.payload);selected[v.classId]=d.acl?.modules||v.modules||[]}}}
+ else if(!g)for(const id of r.assignedClasses||[])selected[id]=panelClassModules;
+ const values={};
+ for(const c of (source.classes||[]).filter(c=>c.active!==false)){const section=E('section');section.className='panel';section.append(E('h4',c.name));values[c.id]={};
+  for(const k of panelClassModules){const label=E('label'),input=E('input');input.type='checkbox';input.checked=(selected[c.id]||[]).includes(k);label.append(input,E('span',scopeLabels[k]));section.append(label);values[c.id][k]=input}rows.append(section)}
+ status.textContent='Class permissions only · no school-wide access.';
+ const button=B('Save class permissions',async()=>{button.disabled=true;try{status.textContent='Saving…';const selection=Object.fromEntries(Object.entries(values).map(([id,checks])=>[id,Object.keys(checks).filter(k=>checks[k].checked)]));await publishPanelGrant(f,db,r,source,selection);await ownerCall({id:r.id,action:'permissions',permissions:{}});
+ r.assignedClasses=Object.keys(selection).filter(id=>selection[id].length);r.permissions={};if(!save())throw Error('Agreement update could not queue. Class permissions were saved.');await BOOT.flush();status.textContent='Saved. Teacher can refresh their own panel.';}catch(e){status.textContent=e.code||e.message}finally{button.disabled=false}});card.append(button);
+ })().catch(e=>status.textContent=e.code||e.message);
 };
-
 // An appointment edit or leave invalidates the previously published snapshot before saving.
 window.AdvanceClassScopeRevokeOnEdit=async function(next,prior){
  if(next?.role!=='Teacher'||!prior||!BOOT.cloud)return;

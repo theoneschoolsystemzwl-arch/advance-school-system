@@ -3,6 +3,8 @@ const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/
 const {doc,setDoc,getDoc,updateDoc,serverTimestamp}=require('firebase/firestore');
 const OWNER='tP8gZ1zpK4bXmF7b51UaO0U4utB2';
 const keys=['1','6','7','8','10','11','12','16','17','18','19','20','21','26'];
+const legacy=!fs.readFileSync('firestore-owner.rules','utf8').includes('match /advanceRolePanels/');
+const legacyAccess=legacy?assertSucceeds:assertFails;
 const p=Object.fromEntries(keys.map(k=>[k,'write']));
 (async()=>{
  const env=await initializeTestEnvironment({projectId:'demo-advance-spark',firestore:{rules:fs.readFileSync('firestore-owner.rules','utf8')}});
@@ -21,7 +23,7 @@ const p=Object.fromEntries(keys.map(k=>[k,'write']));
  await assertFails(setDoc(bind(limited,'limited'),{id:'T2'}));
  await assertFails(getDoc(ws(limited)));
  await assertSucceeds(setDoc(bind(t,'teacher'),{id:'T1'}));
- await assertSucceeds(getDoc(ws(t)));
+ await legacyAccess(getDoc(ws(t)));
  if(fs.readFileSync('firestore-owner.rules','utf8').includes('match /advanceTeacherPayroll/')){
  const payroll=(d,session='s2026')=>doc(d,'advanceTeacherPayroll',session,'months','T1_2026-01');
  const row={sessionId:'s2026',teacherId:'T1',month:'2026-01',revision:1,basic:1000,net:900,paid:300,balance:600,frozen:true};
@@ -75,9 +77,9 @@ const p=Object.fromEntries(keys.map(k=>[k,'write']));
  await assertSucceeds(updateDoc(payroll(owner),{revision:2,frozen:false,paymentUnlocked:true}));
  await assertSucceeds(updateDoc(payroll(owner),{revision:3,net:800,balance:500}));
  }
- await assertSucceeds(updateDoc(ws(t),{snapshot:'{"fee":1}',revision:2,updatedAt:serverTimestamp()}));
- await assertSucceeds(setDoc(chunk(t),{content:'{}',createdAt:serverTimestamp()}));
- await assertSucceeds(getDoc(chunk(t)));
+ await legacyAccess(updateDoc(ws(t),{snapshot:'{"fee":1}',revision:2,updatedAt:serverTimestamp()}));
+ await legacyAccess(setDoc(chunk(t),{content:'{}',createdAt:serverTimestamp()}));
+ await legacyAccess(getDoc(chunk(t)));
  await assertFails(setDoc(doc(t,'advanceAdminBindings','teacher'),{id:'T1'}));
  await assertFails(updateDoc(acc(t,'T1'),{'profile.permissions.12':'none',updatedAt:serverTimestamp()}));
  await assertFails(getDoc(acc(t,'T2')));
@@ -88,8 +90,38 @@ const p=Object.fromEntries(keys.map(k=>[k,'write']));
   await assertFails(updateDoc(ws(t),{snapshot:'{}',revision:3,updatedAt:serverTimestamp()}));
   await assertSucceeds(updateDoc(acc(owner,'T1'),{['profile.permissions.'+key]:'write'}));
  }
- await assertSucceeds(getDoc(ws(t)));
+ await legacyAccess(getDoc(ws(t)));
  await assertSucceeds(updateDoc(acc(owner,'T1'),{status:'blocked'}));await assertFails(getDoc(ws(t)));
- console.log('PASS all explicit operational Teacher grants, write and chunk access, every individual revocation, no Admin/role authority or impersonation');
+ if(!legacy){
+   const tpanel=d=>doc(d,'advanceRolePanels','T1'),ppanel=d=>doc(d,'advanceRolePanels','ST1');
+   // Restore an existing teacher account only in emulator, then prove private panel isolation.
+   await assertSucceeds(updateDoc(acc(owner,'T1'),{status:'active'}));
+   await assertSucceeds(setDoc(tpanel(owner),{uid:'teacher',role:'Teacher',payload:'{"payroll":[]}'}));
+   await assertSucceeds(getDoc(tpanel(t)));await assertFails(getDoc(tpanel(other)));
+   await assertFails(setDoc(tpanel(t),{uid:'teacher',role:'Teacher',payload:'{}'}));
+   // Class authorization is narrower than the union of global modules.
+   const grant=d=>doc(d,'advanceClassGrants','T1'),cls=d=>doc(d,'advanceClassGrants','T1','classes','c0'),edit=(d,id)=>doc(d,'advanceClassGrants','T1','edits',id);
+   const rev='a'.repeat(32);
+   await assertSucceeds(setDoc(grant(owner),{uid:'teacher',enabled:true,sessionId:'s1',duty:'Teacher',scopes:['c0'],modules:['exams','friday'],revision:rev}));
+   await assertSucceeds(setDoc(cls(owner),{revision:rev,sessionId:'s1',payload:'{}',acl:{classId:'play',students:['ST1'],subjects:{math:25},terms:[0],fridayDates:['2026-01-02'],attendanceDates:[],diaryDates:[],modules:['exams']}}));
+   const change={revision:rev,sessionId:'s1',scope:'c0',classId:'play',module:'exams',student:'ST1',term:0,date:'',subject:'math',value:20,expected:null,status:'pending',createdAt:serverTimestamp()};
+   await assertSucceeds(setDoc(edit(t,'b'.repeat(32)),change));
+   await assertFails(setDoc(edit(t,'c'.repeat(32)),{...change,module:'friday',term:-1,subject:'',date:'2026-01-02',value:75}));
+   await assertFails(setDoc(edit(t,'d'.repeat(32)),{...change,student:'ST9'}));
+   const student=db('student');
+   await assertSucceeds(setDoc(acc(owner,'ST1'),{id:'ST1',role:'Student',uid:'student',alias:'student@test.invalid',status:'active',profile:{id:'ST1',role:'Student',permissions:{}}}));
+   await assertSucceeds(setDoc(ppanel(owner),{uid:'student',role:'Student',payload:'{"children":[{"id":"ST1"}]}'}));
+   await assertSucceeds(getDoc(ppanel(student)));await assertFails(getDoc(ppanel(t)));await assertFails(getDoc(tpanel(student)));
+   const visitor=env.authenticatedContext('visitor',{firebase:{sign_in_provider:'anonymous'}}).firestore();
+   const outsider=env.authenticatedContext('outsider',{firebase:{sign_in_provider:'anonymous'}}).firestore();
+   await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),'advanceVisitorRequests','visitor-Admission'),{type:'Admission',name:'Visitor'}));
+   const req=d=>doc(d,'advanceVisitorRequests','visitor-Admission'),msg=(d,id)=>doc(d,'advanceVisitorRequests','visitor-Admission','messages',id);
+   await assertSucceeds(getDoc(req(visitor)));await assertFails(getDoc(req(outsider)));
+   await assertSucceeds(setDoc(msg(visitor,'m1'),{sender:'visitor',text:'Hello',createdAt:serverTimestamp()}));
+   await assertFails(setDoc(msg(visitor,'m2'),{sender:'school',text:'Impersonation',createdAt:serverTimestamp()}));
+   await assertSucceeds(setDoc(msg(owner,'m2'),{sender:'school',text:'Reply',createdAt:serverTimestamp()}));
+   await assertSucceeds(getDoc(msg(visitor,'m2')));await assertFails(getDoc(msg(outsider,'m2')));
+ }
+ console.log('PASS retired legacy Teacher workspace access, no private payroll access or Admin impersonation');
  }finally{await env.cleanup()}
 })().catch(e=>{console.error(e);process.exitCode=1});

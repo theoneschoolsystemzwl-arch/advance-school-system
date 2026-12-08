@@ -30,7 +30,7 @@ const limited=ctx.window.AdvanceClassScopeProjection(x,c,['books'],'T1');assert.
  const snapshot=value=>({exists:()=>!!value,data:()=>value});
  const f={db:{doc:(_, ...a)=>a.join('/'),getDocFromServer:async()=>snapshot(g),runTransaction:async(_,cb)=>cb({get:async ref=>snapshot(ref.endsWith('/c0')?stored:g),set:(ref,value)=>{writes++;stored=value}})}};
  const acl={classId:'play',students:['ST1'],terms:[0],attendanceDates:[],fridayDates:[]};
- const v={owner:()=>true,TextEncoder,window:{AdvanceClassScopeProjection:()=>({classId:'play',editAcl:acl})},f};
+ const v={panelClassModules:['exams'],owner:()=>true,TextEncoder,window:{AdvanceClassScopeProjection:()=>({classId:'play',editAcl:acl})},f};
  vm.createContext(v);vm.runInContext(code.slice(start,end),v);
  const source={id:'session',classes:[{id:'play',active:true},{id:'other',active:true}]};
  let result=await v.scopeUpgradeExistingGrant(f,{},'T2',source,{role:'Teacher',assignedClasses:['play']},{onlyMissing:true});

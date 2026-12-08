@@ -7,14 +7,16 @@ const OWNER='tP8gZ1zpK4bXmF7b51UaO0U4utB2',keys=['1','6','7','8','10','11','12',
  const acc=(d,id)=>doc(d,'advanceSparkAccounts',id),bind=(d,uid)=>doc(d,'advanceTeacherBindings',uid),ws=d=>doc(d,'advanceOwnerWorkspace',OWNER),g=(d,id='T1')=>doc(d,'advanceClassGrants',id),c=(d,k='c0',id='T1')=>doc(d,'advanceClassGrants',id,'classes',k);
  const seed=(id,uid)=>({id,role:'Teacher',uid,alias:uid+'@test.invalid',status:'active',profile:{id,role:'Teacher',permissions:p}});
  await assertSucceeds(setDoc(acc(o,'T1'),seed('T1','teacher')));await assertSucceeds(setDoc(acc(o,'T2'),seed('T2','other')));
- await assertSucceeds(setDoc(ws(o),{snapshot:'{}',revision:1,updatedAt:serverTimestamp()}));await assertSucceeds(setDoc(bind(t,'teacher'),{id:'T1'}));await assertSucceeds(getDoc(ws(t)));
+ await assertSucceeds(setDoc(ws(o),{snapshot:'{}',revision:1,updatedAt:serverTimestamp()}));await assertSucceeds(setDoc(bind(t,'teacher'),{id:'T1'}));await assertFails(getDoc(ws(t)));
  const rev='a'.repeat(32),grant={uid:'teacher',enabled:true,sessionId:'s1',duty:'Teacher',scopes:['c0'],modules:['exams','feesRead','friday','studentAttendance','selfAttendance'],revision:rev},data={revision:rev,sessionId:'s1',payload:'{"students":[]}'};
  await assertSucceeds(getDoc(g(t)));await assertFails(setDoc(g(t),grant));await assertSucceeds(setDoc(c(o),data));await assertSucceeds(setDoc(c(o,'c1'),data));await assertFails(getDoc(c(t)));
  await assertSucceeds(setDoc(g(o),grant));await assertSucceeds(getDoc(c(t)));
  const edit=(d,editId='d'.repeat(32),id='T1')=>doc(d,'advanceClassGrants',id,'edits',editId),edits=d=>collection(d,'advanceClassGrants','T1','edits');
- const acl={classId:'play',students:['ST1'],subjects:{math:25},terms:[0,1],fridayDates:['2026-01-02'],attendanceDates:['2026-01-02']};
+ const acl={modules:['exams','friday','studentAttendance'],classId:'play',students:['ST1'],subjects:{math:25},terms:[0,1],fridayDates:['2026-01-02'],attendanceDates:['2026-01-02']};
  const attempt={revision:rev,sessionId:'s1',scope:'c0',classId:'play',module:'exams',student:'ST1',term:0,date:'',subject:'math',value:20,expected:null,status:'pending',createdAt:serverTimestamp()};
  await assertFails(setDoc(edit(t),attempt)); // historical snapshots without ACL never become writable
+ await assertSucceeds(setDoc(c(o),{...data,acl:{...acl,modules:['exams']}}));
+ await assertFails(setDoc(edit(t,'9'.repeat(32)),{...attempt,module:'friday',term:-1,subject:'',date:'2026-01-02',value:75}));
  await assertSucceeds(setDoc(c(o),{...data,acl}));
  await assertSucceeds(setDoc(edit(t),attempt));
  await assertFails(setDoc(edit(t,'e'.repeat(32)),{...attempt,student:'ST2'}));
@@ -47,7 +49,7 @@ await assertFails(getDoc(c(t,'c1')));await assertFails(getDoc(g(u)));await asser
  // Student Diary: an appointed teacher may save only the assigned class/date, and parents read only their assigned classes.
  await assertSucceeds(updateDoc(acc(o,'T1'),{status:'active',profile:{...seed('T1','teacher').profile,name:'Teacher One'}}));
  await assertSucceeds(setDoc(g(o),{...grant,modules:[...grant.modules,'diary']}));
- await assertSucceeds(setDoc(c(o),{...data,acl:{...acl,diaryDates:['2026-01-02']}}));
+ await assertSucceeds(setDoc(c(o),{...data,acl:{...acl,modules:[...acl.modules,'diary'],diaryDates:['2026-01-02']}}));
  const identity=(d,uid)=>doc(d,'advanceDiaryIdentity',uid),binding=(d,uid,cls='play')=>doc(d,'advanceDiaryTeacherBindings',uid,'sessions','s1','classes',cls),day=(d,cls='play',date='2026-01-02')=>doc(d,'advanceStudentDiaries','s1','classes',cls,'days',date);
  const b={id:'T1',scope:'c0',revision:rev};
  await assertSucceeds(setDoc(identity(t,'teacher'),{id:'T1'}));
