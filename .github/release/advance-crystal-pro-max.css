@@ -1,0 +1,40 @@
+/* Screen-only high definition crystal surfaces. Never change printable records. */
+@media screen{
+html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-workspace{margin:12px 0 16px;padding:14px;border:1px solid var(--appearance-edge);border-radius:16px;background:var(--appearance-surface)}
+html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-workspace-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;color:var(--appearance-ink)}
+html[data-toss-design][data-language] body #root#root#root#root#root .studio-launch-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-launch{display:grid!important;grid-template-columns:48px minmax(0,1fr);grid-template-rows:auto auto;align-items:center;text-align:start;gap:2px 8px;padding:10px 8px!important;min-height:72px!important;border:1px solid var(--appearance-edge)!important;border-radius:12px!important;background:linear-gradient(145deg,var(--appearance-raised),var(--appearance-surface))!important;color:var(--appearance-ink)!important;box-shadow:inset 0 1px #fff3,0 4px 12px #0004!important;min-width:0!important}
+html[data-toss-design] .studio-launch:nth-child(6n+1){--gem:#33bbff;--gem-deep:#134da4}
+html[data-toss-design] .studio-launch:nth-child(6n+2){--gem:#30e6a0;--gem-deep:#087950}
+html[data-toss-design] .studio-launch:nth-child(6n+3){--gem:#ffd56a;--gem-deep:#aa6b06}
+html[data-toss-design] .studio-launch:nth-child(6n+4){--gem:#bd91ff;--gem-deep:#6435b8}
+html[data-toss-design] .studio-launch:nth-child(6n+5){--gem:#55e8ed;--gem-deep:#087784}
+html[data-toss-design] .studio-launch:nth-child(6n+6){--gem:#ff7eab;--gem-deep:#a71c59}
+html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-launch .studio-launch-icon{grid-row:1/3;display:grid!important;place-items:center;width:44px!important;height:44px!important;flex:none!important;border:1px solid #ffffff88;border-radius:11px!important;background:linear-gradient(135deg,#ffffff80 0%,transparent 34%,#0003 35%,transparent 55%),conic-gradient(from 35deg,var(--gem-deep,#0a5caa),var(--gem,#64cfff),var(--gem-deep,#0a5caa),var(--gem,#64cfff),var(--gem-deep,#0a5caa))!important;box-shadow:inset 0 2px 5px #fff5,inset 0 -3px 5px #0005,0 5px 14px #0007!important;color:white!important}
+html[data-toss-design] .studio-icon{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-launch strong{font-size:13px!important;overflow-wrap:anywhere;color:var(--appearance-ink)!important;align-self:end}
+html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-launch small{font-size:10px!important;overflow-wrap:anywhere;color:var(--appearance-muted)!important;align-self:start}
+html[data-toss-design="luxe"][data-language] body #root#root#root#root#root#root .studio-launch{border-radius:6px 16px!important;background:linear-gradient(145deg,#ffffff17 0%,transparent 27%),linear-gradient(155deg,var(--appearance-raised),var(--appearance-paper))!important;box-shadow:inset 0 0 14px color-mix(in srgb,var(--appearance-edge) 27%,transparent),0 3px 12px #0005!important}
+html[data-toss-design="luxe"][data-language] body #root#root#root#root#root#root .advance-compact-owner{background:linear-gradient(140deg,transparent 15%,#ffffff14 15%,transparent 40%,#ffffff13 40%,transparent 66%),radial-gradient(ellipse at 90% 0%,var(--appearance-edge),transparent 58%),var(--appearance-surface)!important;border:1px solid var(--appearance-edge)!important;box-shadow:inset 0 0 18px #ffffff15,0 6px 20px #0004!important}
+html[data-toss-design="luxe"][data-language] body #root#root#root#root#root#root .studio-launch-icon{border-radius:7px 16px!important}
+html[data-toss-design="bento"][data-language] body #root#root#root#root#root#root .studio-launch{border-radius:20px!important}
+html[data-toss-design="erp"][data-language] body #root#root#root#root#root#root .studio-launch{border-radius:7px!important}
+html[data-toss-design="crystal"][data-language] body #root#root#root#root#root#root .studio-launch{box-shadow:inset 0 0 15px color-mix(in srgb,var(--appearance-edge) 20%,transparent),0 6px 18px #0004!important}
+html[data-toss-design] .studio-launch:focus-visible{outline:3px solid var(--appearance-accent)!important;outline-offset:2px}
+}
+@media screen and (min-width:1024px) and (hover:hover) and (pointer:fine){
+html[data-toss-design][data-language] body #root#root#root#root#root#root:has(>.bottom)>.top{background:linear-gradient(135deg,var(--appearance-paper),var(--appearance-raised))!important;border-color:var(--appearance-edge)!important}
+html[data-toss-design][data-language] body #root#root#root#root#root#root>.bottom{background:linear-gradient(165deg,var(--appearance-raised),var(--appearance-paper))!important;border-right:1px solid var(--appearance-edge)!important}
+html[data-toss-design][data-language] body #root#root#root#root#root#root>.bottom button{color:var(--appearance-ink)!important;border-color:color-mix(in srgb,var(--appearance-edge) 45%,transparent)!important}
+html[data-toss-design][data-language] body #root#root#root#root#root#root>.bottom button:is(.active,[aria-current="page"],[aria-selected="true"]){background:var(--appearance-accent)!important;color:var(--appearance-on-accent)!important}
+html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-launch-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px!important}
+html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-launch{min-height:106px!important;padding:14px!important;grid-template-columns:70px minmax(0,1fr);gap:3px 12px}
+html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-launch .studio-launch-icon{width:66px!important;height:66px!important}
+html[data-toss-design] .studio-launch .studio-icon{width:39px;height:39px}
+html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-launch strong{font-size:clamp(15px,1.3vw,21px)!important}
+html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-launch small{font-size:12px!important}
+html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-launch:hover{border-color:var(--appearance-accent)!important;filter:brightness(1.12)}
+}
+@media screen and (min-width:1500px) and (hover:hover) and (pointer:fine){
+html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-launch-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+}
