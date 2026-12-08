@@ -1,8 +1,8 @@
 {
-  "kind":"development",
-  "title":"Teacher basic profile and year/month payroll history",
-  "notesUr":"ٹیچر اپنی بنیادی پروفائل محفوظ کرے، صرف اپنی گزشتہ اور موجودہ ماہ کی محفوظ تنخواہ دیکھے، اسکول کے اصل ریکارڈ سے محفوظ مطابقت اور مکمل رازداری۔",
-  "requiredFeatures":[],
-  "masterOnly":true,
-  "excludedSchoolIds":[]
+  "kind": "development",
+  "title": "Visible Family ID and Password control on Parents cards",
+  "notesUr": "ہر AC فیملی کارڈ، والدین کی پروفائل اور داخلہ ایڈٹ فارم میں نمایاں Family ID / Password بٹن، ایک ہی محفوظ فیملی لاگ ان۔",
+  "requiredFeatures": [],
+  "masterOnly": true,
+  "excludedSchoolIds": []
 }

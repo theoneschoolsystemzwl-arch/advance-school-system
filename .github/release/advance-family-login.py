@@ -74,3 +74,28 @@ if(prev.status""")
     once(old,new)
     once("+(advanceSchoolOwnerAuthority()?ac('ad-login-ids','Family Login · Password','data-id=\"'+p.number+'\"'):'')+ledgerParentButton", "+ledgerParentButton")
     p.write_text(s)
+    apply_visibility(root)
+
+def apply_visibility(root):
+    """Expose the shared credential control on the Parents card and each profile."""
+    root=Path(root)
+    p=root/'academic.js';s=p.read_text()
+    def once(a,b):
+        nonlocal s
+        assert s.count(a)==1,(a[:160],s.count(a))
+        s=s.replace(a,b,1)
+    once("function parentList(x,leaveOnly=false){", """function familyPasswordButton(account){
+ if(!advanceSchoolOwnerAuthority())return '<small class="muted">Family password: Owner / authorized Admin only</small>';
+ return ac('ad-login-ids','Family ID / Password','data-id="'+esc(account)+'" aria-label="Manage family login '+esc(account)+'"','primary');
+}
+function parentList(x,leaveOnly=false){""")
+    once("+(m.s.id===x.id?editAdmissionButton(x,p.number)+ledgerParentButton(x,p.number):'')+'</div>'", "+(m.status==='ACTIVE'?familyPasswordButton(p.number):'')+(m.s.id===x.id?editAdmissionButton(x,p.number)+ledgerParentButton(x,p.number):'')+'</div>'")
+    once("profileTools(a,kind,id)+editablePersonCard(x,a,q)", "profileTools(a,kind,id)+'<div class=\"ad-family-actions\">'+familyPasswordButton(a)+'</div>'+editablePersonCard(x,a,q)")
+    once("af('account','Account Number','text',a,'readonly')+af('admission'", "af('account','Account Number','text',a,'readonly')+familyPasswordButton(a)+af('admission'")
+    once("void window.AdvanceRoles.family({id:p.number", "if(!window.AdvanceRoles?.family)throw Error('Family login service is still loading. Please refresh and try again.');void window.AdvanceRoles.family({id:p.number")
+    p.write_text(s)
+    p=root/'role-accounts.js';s=p.read_text()
+    once("for(const id of legacy){const s=await ownerCall({action:'status',id});if(!['not-provisioned','deleted','blocked'].includes(s.status))old.push(id)}","const checks=await Promise.all(legacy.map(async id=>({id,...await ownerCall({action:'status',id})})));for(const check of checks)if(!['not-provisioned','deleted','blocked'].includes(check.status))old.push(check.id)")
+    once("old.length?'Migrate to one family login':'Generate one-time password'","old.length?'Generate Family Password (replace old logins)':'Generate Family Password'")
+    once("old.length?'Replace old individual logins':'Reset family password'","old.length?'Reset Family Password (replace old logins)':'Reset Family Password'")
+    p.write_text(s)
