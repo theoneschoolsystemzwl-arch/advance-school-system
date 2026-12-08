@@ -14,7 +14,12 @@ TOKEN=os.environ['ACCESS_TOKEN']
 ROOT=Path('.github/release')
 gate=runpy.run_path(str(ROOT/'school-update-gate.py'))
 master=runpy.run_path(str(ROOT/'master-release.py'))
-row=next(x for x in master['registry']()['schools'] if x['id']==SID)
+row=next((x for x in master['registry']()['schools'] if x['id']==SID),None)
+# Legacy schools 08–16 are already live independently but not present in the original seven-slot registry.
+# Only the exact existing site and school ID may be patched; the owner gate still applies.
+if row is None:
+    assert 8<=int(SID[1:])<=16
+    row={'state':'unprovisioned'}
 if row['state']!='unprovisioned':
     if row['state'] not in ('active','pilot') or row.get('approved') is not True:
         print(SID,'explicit registry pause/unapproved; unchanged');sys.exit(0)

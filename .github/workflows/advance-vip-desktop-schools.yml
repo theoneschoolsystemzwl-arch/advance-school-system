@@ -2,7 +2,7 @@ name: Publish VIP desktop CSS only to Schools One–Sixteen
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/advance-vip-desktop-schools.yml']
+    paths: ['.github/workflows/advance-vip-desktop-schools.yml', '.github/desktop-vip/publish.py']
   workflow_dispatch:
 permissions:
   contents: read
