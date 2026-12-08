@@ -10,7 +10,7 @@
  if(typeof module!=='undefined'&&module.exports){module.exports={over,ratio,choose,weakest};return;}
  const attr='data-advance-text-contrast', prop='--advance-text-contrast-color';
  const shadowAttr='data-advance-text-contrast-shadow';
- const roots='#root,#dialog,#toast', screen=matchMedia('screen');
+ const roots='#root,#dialog,#toast,#advance-member-page', screen=matchMedia('screen');
  const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
  const ctx=canvas.getContext('2d',{willReadFrequently:true});
  if(!ctx)return;
@@ -49,7 +49,7 @@
  }
  const marked=new Map();
  let queued=false,observer;
- const opt={subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden','open','aria-pressed','data-advance-theme','data-toss-school-theme','data-language']};
+ const opt={subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden','open','aria-pressed','data-advance-theme','data-toss-school-theme','data-language','data-toss-design','data-toss-design-theme']};
  const observed=()=>observer.observe(document.documentElement,opt);
  function clear(){
    for(const [el,original] of marked){
