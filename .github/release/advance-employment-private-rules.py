@@ -36,3 +36,8 @@ p.write_text(s.replace(marker,'''    // Private staff personal data and salary r
 Path('/tmp/pre-class-scope.rules').write_text(p.read_text())
 import runpy
 runpy.run_path(str(Path(__file__).with_name('advance-class-scope-rules.py')))
+
+# The same verified school-local authority controls Add Role class permissions.
+from pathlib import Path
+m=runpy.run_path(str(Path(__file__).with_name('advance-full-owner-classes-rules.py')))
+p.write_text(m['add'](p.read_text()))
