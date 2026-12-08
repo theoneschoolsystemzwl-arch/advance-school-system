@@ -49,7 +49,7 @@ html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,
 html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) :is(#session-setup-wizard,#wizard-session-manager,.advance-session-overview) :is(button,input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=color]),select,textarea):not(.danger,.wizard-subject-remove,[data-wizard-delete-class],[data-tap-count],.exam-conflict){
  background:var(--appearance-raised)!important;color:var(--appearance-ink)!important;border-color:var(--appearance-edge)!important;box-shadow:none!important;
 }
-html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) :is(#session-setup-wizard,#wizard-session-manager,.advance-session-overview) button:is(.primary,.active,.selected,[aria-pressed=true],[data-complete=true]):not(.danger){
+html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog#dialog) :is(#session-setup-wizard,#wizard-session-manager,.advance-session-overview) button:is(.primary,.active,.selected,[aria-pressed=true],[data-complete=true]):not(.danger){
  background:var(--appearance-accent)!important;color:var(--appearance-on-accent)!important;border-color:var(--appearance-edge)!important;
 }
 html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) :is(.session-setup-track,.fee-gold-progress){
@@ -69,5 +69,5 @@ html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,
  background:var(--appearance-surface)!important;color:var(--appearance-ink)!important;border-color:var(--appearance-edge)!important;
 }
 html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) .wizard-books-table th{background:var(--appearance-raised)!important}
-html[data-advance-theme][data-language] body #advance-member-page#advance-member-page#advance-member-page#advance-member-page [data-advance-text-contrast],html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog#dialog) :is(#session-setup-wizard,#wizard-session-manager,#wizard-live-settings,.advance-session-overview,.advance-active-session-card,.advance-owner-session-line,.advance-session-calendar) [data-advance-text-contrast] {color:var(--advance-text-contrast-color)!important}
+html[data-advance-theme][data-language] body #advance-member-page#advance-member-page#advance-member-page#advance-member-page [data-advance-text-contrast],html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog#dialog#dialog) :is(#session-setup-wizard,#wizard-session-manager,#wizard-live-settings,.advance-session-overview,.advance-active-session-card,.advance-owner-session-line,.advance-session-calendar) [data-advance-text-contrast] {color:var(--advance-text-contrast-color)!important}
 }
