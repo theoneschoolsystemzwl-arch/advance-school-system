@@ -1,0 +1,73 @@
+/* One coordinated palette for every live member portal and all session controls. */
+@media screen {
+html[data-advance-theme][data-language] body #advance-member-page#advance-member-page#advance-member-page {
+ color:var(--appearance-ink)!important;background:var(--appearance-paper)!important;
+ --ink:var(--appearance-ink);--deep:var(--appearance-accent);--paper:var(--appearance-paper);--gold:var(--appearance-edge);--line:var(--appearance-edge);--muted:var(--appearance-muted);
+}
+html[data-advance-theme][data-language] body #advance-member-page#advance-member-page#advance-member-page :is(.member-page-heading,.hero,.advance-compact-owner,.owner,.panel,.member-class-edit-card,[class$="-panel"],[class$="-card"]) {
+ background:var(--appearance-surface)!important;color:var(--appearance-ink)!important;border-color:var(--appearance-edge)!important;
+ box-shadow:0 3px 12px #0003,inset 0 1px #ffffff1a!important;
+}
+html[data-advance-theme][data-language] body #advance-member-page#advance-member-page#advance-member-page :is(.member-page-heading,.advance-compact-owner,.owner) {
+ background:var(--appearance-raised)!important;
+}
+html[data-advance-theme][data-language] body #advance-member-page#advance-member-page#advance-member-page :is(h1,h2,h3,h4,h5,legend,.advance-owner-id):not([data-advance-text-contrast]) {
+ color:var(--appearance-accent)!important;text-shadow:none!important;
+}
+html[data-advance-theme][data-language] body #advance-member-page#advance-member-page#advance-member-page :is(p,small,label,strong,b,span,dt,dd):not([data-advance-text-contrast],.error,.danger,.success,.pending) {
+ color:var(--appearance-ink)!important;text-shadow:none!important;
+}
+html[data-advance-theme][data-language] body #advance-member-page#advance-member-page#advance-member-page :is(.avatar,.advance-admin-avatar-placeholder){
+ border-color:var(--appearance-edge)!important;
+}
+html[data-advance-theme][data-language] body #advance-member-page#advance-member-page#advance-member-page button:not(.danger){
+ background:var(--appearance-raised)!important;color:var(--appearance-ink)!important;border:1px solid var(--appearance-edge)!important;box-shadow:inset 0 1px #ffffff22,0 2px 5px #0003!important;
+}
+html[data-advance-theme][data-language] body #advance-member-page#advance-member-page#advance-member-page button:is(.primary,.active,.selected,[aria-pressed=true]):not(.danger){
+ background:var(--appearance-accent)!important;color:var(--appearance-on-accent)!important;
+}
+html[data-advance-theme][data-language] body #advance-member-page#advance-member-page#advance-member-page :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=color]),select,textarea,th,td){
+ background:var(--appearance-surface)!important;color:var(--appearance-ink)!important;border-color:var(--appearance-edge)!important;
+}
+html[data-advance-theme][data-language] body #advance-member-page#advance-member-page#advance-member-page :is(button,input,textarea,select):focus-visible{
+ outline:2px solid var(--appearance-accent)!important;outline-offset:2px;
+}
+
+/* Sessions: retire legacy green/gold surfaces; retain semantic LEDs and user-chosen event colors. */
+html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) :is(#wizard-session-manager,#wizard-live-settings,#session-setup-wizard,.advance-session-overview,.advance-session-calendar,.session-duration-card,.session-vacation-block,.session-shared-colours,.session-calendar-preview,.session-exam-box,.session-timing-card,.session-term-stats>div,.session-split-term,.session-term-option,.session-colour-picker,.session-setup-progress,.wizard-book,.wizard-class-name,.wizard-subject-row,.fee-overall,.fee-bulk-panel,.fee-selected-card,.advance-session-manager-row,.plan-step){
+ background:var(--appearance-surface)!important;color:var(--appearance-ink)!important;border-color:var(--appearance-edge)!important;box-shadow:0 3px 9px #0003!important;
+}
+html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) :is(#session-setup-wizard,#wizard-session-manager,#wizard-live-settings,.advance-session-overview) :is(.panel,section[id^="session-setup-step"]){
+ background:var(--appearance-surface)!important;color:var(--appearance-ink)!important;border-color:var(--appearance-edge)!important;box-shadow:0 2px 7px #0003!important;
+}
+html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) :is(#session-setup-wizard,#wizard-session-manager,.advance-session-overview,.advance-session-calendar) :is(h2,h3,h4,h5,.session-term-heading,.session-exam-heading,.session-step-number,.wizard-class-badge):not(.wizard-sheet-paper *){
+ background:var(--appearance-raised)!important;color:var(--appearance-ink)!important;border-color:var(--appearance-edge)!important;box-shadow:none!important;text-shadow:none!important;
+}
+html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) :is(#session-setup-wizard,#wizard-session-manager,.advance-session-overview) :is(strong,span,small,label,p,.session-step-title,.session-step-arrow,.session-exam-label):not([data-advance-text-contrast],.danger,.error,.success,.pending,.session-step-done,.wizard-sheet-paper *,[data-tap-count]){
+ color:var(--appearance-ink)!important;text-shadow:none!important;
+}
+html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) :is(#session-setup-wizard,#wizard-session-manager,.advance-session-overview) :is(button,input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=color]),select,textarea):not(.danger,.wizard-subject-remove,[data-wizard-delete-class],[data-tap-count],.exam-conflict){
+ background:var(--appearance-raised)!important;color:var(--appearance-ink)!important;border-color:var(--appearance-edge)!important;box-shadow:none!important;
+}
+html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) :is(#session-setup-wizard,#wizard-session-manager,.advance-session-overview) button:is(.primary,.active,.selected,[aria-pressed=true],[data-complete=true]):not(.danger){
+ background:var(--appearance-accent)!important;color:var(--appearance-on-accent)!important;border-color:var(--appearance-edge)!important;
+}
+html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) :is(.session-setup-track,.fee-gold-progress){
+ background:var(--appearance-raised)!important;border-color:var(--appearance-edge)!important;
+}
+html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) .session-setup-track>div {background:var(--appearance-accent)!important}
+html[data-advance-theme][data-language] body #root#root#root#root#root#root :is(.advance-academic-nav button[data-wizard-settings-tab],.advance-owner-session-line,.advance-active-session-card,.advance-cal-session-heading){
+ background:var(--appearance-raised)!important;color:var(--appearance-ink)!important;border-color:var(--appearance-edge)!important;box-shadow:0 2px 7px #0003!important;
+}
+html[data-advance-theme][data-language] body #root#root#root#root#root#root .advance-academic-nav button[data-wizard-settings-tab].active{
+ background:var(--appearance-accent)!important;color:var(--appearance-on-accent)!important;
+}
+html[data-advance-theme][data-language] body #root#root#root#root#root#root :is(.advance-owner-session-line,.advance-active-session-card,.advance-cal-session-heading) :is(strong,small,b,span):not([data-advance-text-contrast]){
+ color:var(--appearance-ink)!important;text-shadow:none!important;
+}
+html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) :is(.wizard-books-table,.wizard-books-table td,.wizard-books-table th){
+ background:var(--appearance-surface)!important;color:var(--appearance-ink)!important;border-color:var(--appearance-edge)!important;
+}
+html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog) .wizard-books-table th{background:var(--appearance-raised)!important}
+html[data-advance-theme][data-language] body #advance-member-page#advance-member-page#advance-member-page#advance-member-page [data-advance-text-contrast],html[data-advance-theme][data-language] body :is(#root#root#root#root#root#root#root,#dialog#dialog#dialog#dialog#dialog#dialog#dialog) :is(#session-setup-wizard,#wizard-session-manager,#wizard-live-settings,.advance-session-overview,.advance-active-session-card,.advance-owner-session-line,.advance-session-calendar) [data-advance-text-contrast] {color:var(--advance-text-contrast-color)!important}
+}
