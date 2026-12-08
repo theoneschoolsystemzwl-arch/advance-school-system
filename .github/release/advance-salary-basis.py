@@ -207,17 +207,3 @@ html body #root#root#root [data-agreement-save-status][data-error=true]{color:#a
  final("q.degree,q.year,q.grade,q.total&&q.obtained!=null?Math.round(q.obtained*100/q.total)+'%':''","q.degree,q.board,q.year,q.subject,q.grade,q.percent!==undefined?(q.percent===''?'':q.percent+'%'):(q.total&&q.obtained!=null&&q.obtained!==''?Math.round(q.obtained*100/q.total)+'%':'')")
  final("j.school,j.designation||j.role,j.start||j.joining","j.school,j.designation||j.role,j.subject||j.classes,j.start||j.joining")
  p.write_text(s);subprocess.run(['node','--check',str(p)],check=True)
- css=root/'compact.css';css.write_text(css.read_text()+"""
-html body #root#root#root .advance-point-table-section{display:grid!important;gap:7px;min-width:0;max-width:100%;padding:8px;border:1px solid var(--appearance-edge,#c9bbdf);border-radius:10px}
-html body #root#root#root .advance-point-table-scroll{width:100%;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;border-radius:6px}
-html body #root#root#root .advance-linear-agreement [data-agreement-section=B] table.advance-point-table{width:max-content!important;min-width:100%!important;max-width:none!important;table-layout:auto!important;border-collapse:collapse!important}
-html body #root#root#root .advance-linear-agreement [data-agreement-section=B] table.advance-point-table th,html body #root#root#root .advance-linear-agreement [data-agreement-section=B] table.advance-point-table td{width:auto!important;min-width:60px!important;white-space:nowrap!important;padding:5px!important;text-align:left!important;vertical-align:middle!important;border:1px solid var(--appearance-edge,#c9bbdf)}
-html body #root#root#root .advance-point-table input,html body #root#root#root .advance-point-table select{width:125px!important;min-width:0!important;max-width:150px!important;height:36px!important;padding:5px!important;font-size:12px!important}
-html body #root#root#root .advance-point-table input[type=number]{width:80px!important}
-html body #root#root#root .advance-point-table input[type=file]{width:130px!important}
-html body #root#root#root .advance-point-table small{display:block;max-width:130px;overflow-wrap:anywhere;white-space:normal;font-size:10px}
-html body #root#root#root .advance-point-table button{padding:4px 7px!important;min-height:30px!important;width:auto!important;margin:2px}
-html body #root#root#root .advance-point-table .advance-point-value,html body #root#root#root .advance-point-subtotal strong{color:#146333!important;font-weight:700;background:#e5f5e9!important}
-html body #root#root#root .advance-point-subtotal{display:flex;justify-content:space-between;gap:10px;padding:6px;font-weight:600}
-html body #root#root#root .advance-point-subtotal strong{padding:3px 7px;border-radius:5px}
-""")
