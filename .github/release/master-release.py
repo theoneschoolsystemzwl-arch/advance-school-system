@@ -481,6 +481,10 @@ def main():
     css.write_text(css.read_text()+'\n'+(HERE/'advance-desktop-vip.css').read_text())
     # Approved six-style, twelve-color Crystal Pro Max appearance for every edition.
     runpy.run_path(str(HERE/'advance-crystal-pro-max.py'))['apply'](root)
+    runpy.run_path(str(HERE/'advance-crystal-cards-class.py'))['apply'](root)
+    subprocess.run(['node',str(HERE/'test-crystal-cards-class.cjs'),str(root)],check=True)
+    subprocess.run(['node','--check',str(root/'role-accounts.js')],check=True)
+    subprocess.run(['node','--check',str(root/'employee.js')],check=True)
     p=root/'index.html'; s=p.read_text()
     assert '</body>' in s and 'developer-release.js' not in s
     p.write_text(embed_release(s,data).replace('</body>',f'<script src="/developer-release.js?v={sha}" defer></script></body>'))
