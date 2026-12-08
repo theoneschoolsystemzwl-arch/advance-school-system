@@ -1,0 +1,37 @@
+name: Publish VIP desktop CSS only to Schools One–Sixteen
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/advance-vip-desktop-schools.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: advance-vip-desktop-schools
+  cancel-in-progress: false
+jobs:
+  desktop:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        school: [S01,S02,S03,S04,S05,S06,S07,S08,S09,S10,S11,S12,S13,S14,S15,S16]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@v2
+        id: auth
+        with:
+          token_format: access_token
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+      - name: Publish only desktop CSS from existing school Hosting version
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
+        run: python3 .github/desktop-vip/publish.py "${{ matrix.school }}"
