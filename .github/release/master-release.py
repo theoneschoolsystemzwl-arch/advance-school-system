@@ -68,7 +68,10 @@ def make_release(live,sha,policy,schools):
         n=live['releaseNumber']; assert live.get('softwareVersion')==version(n)
         if live['version']!=sha: n+=1
     else: n=1
+    excluded=policy.get('excludedSchoolIds',[])
+    assert isinstance(excluded,list) and len(set(excluded))==len(excluded) and all(x in {f'S{i:02}' for i in range(1,18)} for x in excluded)
     return dict(schema=1,version=sha,softwareVersion=version(n),releaseNumber=n,
+        **({'excludedSchoolIds':excluded} if excluded else {}),
         previousSoftwareVersion=live.get('softwareVersion'),kind=policy['kind'],
         title=policy['title'],notesUr=policy['notesUr'],requiredFeatures=required,
         releasedAt=datetime.now(timezone.utc).isoformat(),edition='master',schoolId='MASTER',
@@ -466,6 +469,9 @@ def main():
     subprocess.run(['node',str(HERE/'test-approved-slides.cjs'),str(root)],check=True)
     subprocess.run(['node','--check',str(root/'employee.js')],check=True)
     subprocess.run(['node',str(HERE/'test-full-owner.cjs'),str(root)],check=True)
+    # Desktop-only overrides last, after all existing theme/layout transforms.
+    css=root/'compact.css'
+    css.write_text(css.read_text()+'\n'+(HERE/'advance-desktop-vip.css').read_text())
     p=root/'index.html'; s=p.read_text()
     assert '</body>' in s and 'developer-release.js' not in s
     p.write_text(embed_release(s,data).replace('</body>',f'<script src="/developer-release.js?v={sha}" defer></script></body>'))

@@ -1,7 +1,10 @@
 {
   "kind": "development",
-  "title": "Student Diary — daily class work and homework",
-  "notesUr": "کلاس ٹیچر کی روزانہ ڈائری، تصویر، تاریخ، والدین اور اونر/ایڈمن کے لئے محفوظ رسائی؛ واٹس ایپ بٹن فی الحال غیر فعال۔",
+  "title": "TOSS VIP desktop web workspace",
+  "notesUr": "PC پر مکمل ویب ورک اسپیس، مستقل سائیڈ مینو اور چوڑے فارم۔ موبائل لے آؤٹ برقرار۔ ماسٹر اور سکول 1 تا 16۔",
   "requiredFeatures": [],
-  "masterOnly": true
+  "masterOnly": false,
+  "excludedSchoolIds": [
+    "S17"
+  ]
 }

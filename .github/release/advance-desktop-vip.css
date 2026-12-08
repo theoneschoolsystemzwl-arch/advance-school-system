@@ -1,0 +1,142 @@
+/* TOSS VIP desktop workspace v1 — presentation only. Phone, touch tablet and printing are unchanged. */
+@media screen and (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  html:not([data-toss-school-theme="S17"]):has(#root > .bottom) {
+    --vip-sidebar: clamp(184px, 17vw, 248px);
+    --vip-paper: var(--appearance-paper, var(--paper, #eef3f8));
+    --vip-surface: var(--appearance-surface, #fff);
+    --vip-text: var(--appearance-ink, var(--ink, #152738));
+    --vip-accent: var(--appearance-accent, #257fa5);
+    --vip-edge: var(--appearance-edge, var(--line, #cbd8e5));
+    scroll-padding-bottom: 24px !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) {
+    display: block !important;
+    min-height: 100dvh;
+    padding: 0 0 0 var(--vip-sidebar) !important;
+    background: var(--vip-paper) !important;
+    color: var(--vip-text);
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) > .wrap {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 20px clamp(16px,2.1vw,36px) 32px !important;
+    box-sizing: border-box !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) > .top {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    min-height: 62px !important;
+    padding: 12px clamp(16px,2.1vw,36px) !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    background: #132a40 !important;
+    color: #fff !important;
+    border-bottom: 1px solid #38546c !important;
+    box-shadow: 0 4px 15px #0a1b3220 !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) > .top .actions {
+    display: flex !important; width: auto !important; flex-wrap: wrap !important;
+    justify-content: flex-end !important; gap: 9px !important; margin-left: auto !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) > .top .actions button {
+    width: auto !important; flex: 0 0 auto !important; min-height: 36px !important;
+    padding: 7px 13px !important; font-size: 13px !important; border-radius: 8px !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root > .bottom {
+    position: fixed !important; inset: 0 auto 0 0 !important;
+    width: var(--vip-sidebar) !important; height: 100dvh !important;
+    display: flex !important; flex-direction: column !important;
+    align-items: stretch !important; justify-content: flex-start !important; gap: 9px !important;
+    margin: 0 !important; padding: 24px 14px !important;
+    overflow-y: auto !important; overflow-x: hidden !important; border-radius: 0 !important;
+    background: linear-gradient(168deg,#122d45 0%,#0d2033 55%,#0b1727 100%) !important;
+    border: 0 !important; border-right: 1px solid #3b5970 !important;
+    box-shadow: 6px 0 24px #071e3525 !important;
+    z-index: 5 !important; box-sizing: border-box !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root > .bottom::before {
+    content: "TOSS  /  VIP";
+    display: block; color: #f7d68a; font: 800 20px/1.3 system-ui,sans-serif;
+    letter-spacing: .08em; padding: 12px 8px 22px; border-bottom: 1px solid #52667b; margin-bottom: 10px;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root > .bottom button {
+    display: flex !important; flex: 0 0 auto !important; flex-direction: row !important;
+    justify-content: flex-start !important; align-items: center !important; gap: 12px !important;
+    width: 100% !important; min-height: 49px !important; height: auto !important;
+    padding: 9px 13px !important; text-align: left !important; font-size: 14px !important;
+    line-height: 1.35 !important; white-space: normal !important; border-radius: 10px !important;
+    color: #e2edf6 !important; background: #ffffff09 !important; border: 1px solid #ffffff1a !important;
+    box-shadow: none !important; text-shadow: none !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root > .bottom button b {
+    display: grid !important; place-items: center !important; width: 26px !important;
+    height: 26px !important; flex: 0 0 26px !important; font-size: 19px !important;
+    color: #9ed4f1 !important; text-shadow: none !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root > .bottom button:is(.active,[aria-current="page"],[aria-selected="true"]) {
+    background: #d6e8f7 !important; color: #122a40 !important; border-color: #b4d6ed !important;
+    box-shadow: inset 4px 0 #e3b75e !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root > .bottom button.active b {color:#1c5277!important}
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root > .bottom button:hover:not(:disabled):not(.active) {background:#ffffff19!important}
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root > .bottom button:focus-visible {outline:2px solid #f7d68a!important;outline-offset:2px}
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .advance-owner-header {
+    display: grid !important; grid-template-columns: minmax(0, 1fr); gap: 12px !important;
+    margin: 0 0 18px !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .advance-owner-header .advance-compact-owner {
+    border-radius: 15px !important; padding: 13px 18px !important;
+    box-shadow: 0 5px 18px #102b421b !important; min-height: 84px !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .advance-owner-header .advance-compact-owner .owner {
+    gap: 15px !important; padding: 0 !important; align-items: center !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .advance-owner-header .advance-compact-owner .owner .avatar {
+    width: 68px !important; height: 68px !important; max-width: none !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .advance-owner-header .advance-school-title h1 {
+    font-size: clamp(20px,1.8vw,30px) !important; line-height: 1.2 !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .advance-dashboard-control {
+    display: flex !important; gap: 12px !important; align-items: center !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .advance-dashboard-control button {
+    min-height: 44px !important; height: auto !important; padding: 9px 14px !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .sticky-tabs {
+    position: relative !important; top: auto !important; margin: 0 0 18px !important;
+    padding: 14px !important; border: 1px solid var(--vip-edge) !important;
+    border-radius: 14px !important; background: var(--vip-surface) !important;
+    box-shadow: 0 5px 18px #102b4210 !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .advance-module-row {gap:12px!important; flex-wrap:wrap!important}
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .module-strip {min-height:44px!important;height:auto!important;font-size:18px!important}
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .sticky-tabs .numbered-tabs:not(:empty) {
+    display: grid !important; grid-template-columns: repeat(auto-fit,minmax(124px,1fr)) !important; gap: 9px !important;
+    padding: 8px 0 0 !important; margin: 0 !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .sticky-tabs .advance-compact-subtab {
+    min-height: 48px !important; padding: 7px 10px !important; font-size: 13px !important; line-height:1.3!important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) > .wrap :is(.panel,.ad-block,.family-card,.royal-panel):not([class*="receipt-print"]):not([class*="print-"]) {
+    border-width: 1px !important; border-radius: 14px !important; border-color: var(--vip-edge) !important;
+    box-shadow: 0 4px 16px #102b4210 !important; min-width: 0 !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) > .wrap > .panel {padding:18px!important;margin-bottom:16px!important}
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) > .wrap :is(.grid,.formgrid) {gap:14px!important}
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) > .wrap :is(.grid.three,.formgrid.three) {grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) > .wrap :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),select,textarea) {
+    min-height: 38px !important; font-size: 14px !important; line-height: 1.4 !important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .royal-dashboard .unified-dashboard-grid {
+    display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))!important;gap:14px!important;
+  }
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) .royal-dashboard {gap:14px!important}
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) #royal-motion-stage {margin-bottom:16px!important}
+  html:not([data-toss-school-theme="S17"]) body #root#root#root#root#root#root:has(>.bottom) > .wrap .page-head {margin-bottom:16px!important}
+  html:not([data-toss-school-theme="S17"]) body:has(#root > .bottom) #toast {bottom:24px!important}
+}

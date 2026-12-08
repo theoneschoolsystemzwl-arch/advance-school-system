@@ -26,6 +26,16 @@ assert [s['name'] for s in first['schools']]==[m.slot_name(s['id']) for s in fir
 assert all(s['state']=='verification-required' for s in first['schools'][7:])
 assert first['schools'][-1]['projectId']=='toss-school-seventeen'
 print('Version ordering, seven isolated inactive slots, and paid feature entitlement gates passed')
+gate=load('school-update-gate')
+scoped=m.make_release(second,'e'*40,{**policy,'excludedSchoolIds':['S17']},reg)
+assert scoped['excludedSchoolIds']==['S17']
+for i in range(1,18):
+    sid=f'S{i:02}'
+    assert gate.release_allows_distribution(scoped,sid)==(i!=17)
+    assert c.eligible({'id':sid,'state':'active','approved':True,'entitlements':[]},scoped)==(i!=17)
+assert not gate.release_allows_distribution({**scoped,'masterOnly':True},'S01')
+print('Desktop release scope permits S01–S16 and excludes S17')
+
 # Validate a realistic, fictional independent deployment identity; reject master reuse.
 school = dict(id='S01', name='TOSS-SCHOOL-ONE', nameUr='ٹاس سکول ون', state='pilot', approved=True,
     projectId='fictional-school-one', site='fictional-school-one', ownerUid='fictionalOwnerUid123456789', entitlements=[],

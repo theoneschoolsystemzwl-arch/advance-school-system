@@ -227,6 +227,12 @@ const themeFamilies=Object.fromEntries(JSON.parse(fs.readFileSync(path.join(here
         await p.evaluate(({id,theme,family})=>Object.assign(document.documentElement.dataset,{tossDesign:id,tossDesignTheme:theme,advanceTheme:theme,advanceFamily:family}),{id,theme,family:themeFamilies[theme]});
         const info=await p.evaluate(()=>{const c=getComputedStyle(document.documentElement);const panel=document.querySelector('#toss-design-studio');return {page:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,panel:panel.clientWidth,panelScroll:panel.scrollWidth,styles:panel.querySelectorAll('[data-design-style]').length,themes:panel.querySelectorAll('[data-design-theme]').length,ink:c.getPropertyValue('--appearance-ink').trim(),paper:c.getPropertyValue('--appearance-paper').trim(),surface:c.getPropertyValue('--appearance-surface').trim(),accent:c.getPropertyValue('--appearance-accent').trim(),onAccent:c.getPropertyValue('--appearance-on-accent').trim()}});
         assert.equal(info.styles,7);assert.equal(info.themes,12);
+        if(width===1100){
+          const desktop=await p.evaluate(()=>{const nav=document.querySelector('.bottom'),main=document.querySelector('.wrap'),n=nav.getBoundingClientRect(),m=main.getBoundingClientRect();return {direction:getComputedStyle(nav).flexDirection,left:n.left,top:n.top,navWidth:n.width,mainLeft:m.left,mainRight:m.right,width:innerWidth}});
+          assert.equal(desktop.direction,'column');assert.equal(desktop.left,0);assert.equal(desktop.top,0);
+          assert.ok(Math.abs(desktop.mainLeft-desktop.navWidth)<=2&&Math.abs(desktop.mainRight-desktop.width)<=2,JSON.stringify(desktop));
+        }
+
         assert.ok(info.scroll<=info.page+2&&info.panelScroll<=info.panel+2,JSON.stringify({width,id,theme,info}));
         for(const [a,b] of [[info.ink,info.paper],[info.accent,info.surface],[info.accent,info.onAccent]])assert.ok(math.ratio(hex(a),hex(b))>=4.5,JSON.stringify({id,theme,a,b}));
       }
