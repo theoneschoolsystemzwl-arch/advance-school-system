@@ -36,3 +36,58 @@ s=s.replace(marker,"""    // Explicit appointments use a separate least-privileg
     }
 """+marker)
 p.write_text(s)
+
+# Exact previously deployed baseline, for the production rules migration guard.
+Path('/tmp/pre-class-edit.rules').write_text(s)
+old='''      allow delete, list: if false;
+      match /classes/{scope} {'''
+new='''      allow list: if owner();
+      allow delete: if false;
+      match /edits/{editId} {
+        function classDoc(d) { return get(/databases/$(database)/documents/advanceClassGrants/$(id)/classes/$(d.scope)).data; }
+        function numeric(v,max) { return (v is int || v is float) && v >= 0 && v <= max; }
+        function validEdit(d) {
+          let c = classDoc(d);
+          let a = c.acl;
+          return d.keys().hasOnly(['revision','sessionId','scope','classId','module','student','term','date','subject','value','expected','status','createdAt']) &&
+            d.keys().hasAll(['revision','sessionId','scope','classId','module','student','term','date','subject','value','expected','status','createdAt']) &&
+            editId.matches('[a-f0-9]{32}') && d.status == 'pending' && d.createdAt == request.time &&
+            grant().duty == 'Teacher' && d.revision == grant().revision && d.sessionId == grant().sessionId &&
+            d.scope in grant().scopes && c.revision == d.revision && c.sessionId == d.sessionId &&
+            d.classId == a.classId && d.student is string && d.student in a.students && d.module in grant().modules &&
+            (
+              (d.module == 'exams' && d.term is int && d.term in a.terms && d.date == '' &&
+                d.subject is string && d.subject in a.subjects && numeric(d.value,a.subjects[d.subject]) &&
+                (d.expected == null || numeric(d.expected,a.subjects[d.subject]))) ||
+              (d.module == 'friday' && d.term == -1 && d.subject == '' && d.date in a.fridayDates &&
+                numeric(d.value,100) && (d.expected == null || numeric(d.expected,100))) ||
+              (d.module == 'studentAttendance' && d.term == -1 && d.subject == '' && d.date in a.attendanceDates &&
+                d.value in ['','P','A','L'] && d.expected in ['','P','A','L'])
+            );
+        }
+        allow create: if scopeReader() && request.resource.data.scope is string &&
+          request.resource.data.scope.matches('c[0-9]{1,3}') && validEdit(request.resource.data);
+        allow get, list: if owner() || (scopeReader() && resource.data.revision == grant().revision);
+        allow update: if owner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reason','processedAt']) &&
+          request.resource.data.status in ['applied','rejected'] && request.resource.data.reason is string &&
+          request.resource.data.reason.size() <= 300 && request.resource.data.processedAt == request.time &&
+          (resource.data.status == 'pending' || request.resource.data.status == resource.data.status);
+        allow delete: if false;
+      }
+      match /classes/{scope} {'''
+assert s.count(old)==1
+s=s.replace(old,new,1)
+old="request.resource.data.keys().hasOnly(['revision','sessionId','payload']) &&"
+new="""request.resource.data.keys().hasOnly(['revision','sessionId','payload','acl']) &&
+          (!('acl' in request.resource.data) ||
+           (request.resource.data.acl is map &&
+            request.resource.data.acl.keys().hasOnly(['classId','students','subjects','terms','fridayDates','attendanceDates']) &&
+            request.resource.data.acl.classId is string && request.resource.data.acl.classId.size() <= 160 &&
+            request.resource.data.acl.students is list && request.resource.data.acl.students.size() <= 2500 &&
+            request.resource.data.acl.subjects is map && request.resource.data.acl.subjects.size() <= 200 &&
+            request.resource.data.acl.terms is list && request.resource.data.acl.terms.size() <= 10 &&
+            request.resource.data.acl.fridayDates is list && request.resource.data.acl.fridayDates.size() <= 400 &&
+            request.resource.data.acl.attendanceDates is list && request.resource.data.acl.attendanceDates.size() <= 1100)) &&"""
+assert s.count(old)==1
+s=s.replace(old,new,1)
+p.write_text(s)

@@ -18,18 +18,37 @@ assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashbo
    const B=(text,fn)=>{const e=E('button',text);e.onclick=fn;return e};
    const portalEpoch=1;let portalTimer;const epoch=1;
    const box=document.querySelector('#box'),nav=document.querySelector('#nav'),sub=document.querySelector('#sub'),panel=document.querySelector('#panel');
-   const p={id:'T2'},g={enabled:true,uid:'teacher',revision:'revision',duty:'Teacher',scopes:['c0'],modules:['studentAttendance']};
-   const data={name:'Play',session:'2026',students:[{roll:1,name:'Student A',id:'ST1',section:'A'}],modules:['studentAttendance'],attendance:{ST1:{'2026-12-01':'P'}}};
-   const x={classScope:g,auth:{currentUser:{uid:'teacher'}},app:{},f:{db:{getFirestore:()=>({}),doc:(db,...parts)=>parts.join('/'),getDocFromServer:async ref=>({exists:()=>true,data:()=>ref.endsWith('c0')?{revision:g.revision,payload:JSON.stringify(data)}:g})}}};
+   const p={id:'T2'},g={enabled:true,uid:'teacher',revision:'revision',sessionId:'s1',duty:'Teacher',scopes:['c0'],modules:['exams','friday','studentAttendance','selfAttendance']};
+   const d='2026-12-01',acl={classId:'play',students:['ST1'],subjects:{math:25},terms:[0],fridayDates:[d],attendanceDates:[d]};
+   const data={classId:'play',name:'Play',session:'2026',students:[{roll:1,name:'Student A',id:'ST1',section:'A'}],modules:g.modules,subjects:[{id:'math',name:'Math',maximum:25}],terms:[{id:0,label:'Term 1'}],exams:{ST1:[[]]},friday:{[d]:{ST1:null}},attendance:{ST1:{[d]:'P'}},ownAttendanceDates:[d],ownAttendance:{[d]:{checkIn:'08:00',checkOut:'14:00'}}};
+   const writes=[];let sequence=0;if(!crypto.randomUUID)Object.defineProperty(crypto,'randomUUID',{value:()=>String(++sequence).padStart(32,'0')});
+   const x={classScope:g,auth:{currentUser:{uid:'teacher'}},app:{},f:{db:{getFirestore:()=>({}),doc:(db,...parts)=>parts.join('/'),collection:(db,...parts)=>parts.join('/'),where:(...a)=>a,query:(...a)=>a,getDocsFromServer:async()=>({docs:writes.map(({id,record})=>({id,data:()=>record}))}),getDocFromServer:async ref=>({exists:()=>true,data:()=>ref.endsWith('c0')?{revision:g.revision,payload:JSON.stringify(data),acl}:g}),serverTimestamp:()=>({seconds:100,nanoseconds:0}),writeBatch:()=>{const pending=[];return {set:(ref,record)=>pending.push({id:ref.split('/').at(-1),record}),commit:async()=>{writes.push(...pending)}}}}}};
+   window.testWrites=writes;
    ${portal}
    ${mount[1]}
    scopePortal(x,p,box,nav,sub,panel,epoch);
   `});
   await page.getByRole('button',{name:'Play',exact:true}).click({timeout:5000});
   await page.getByText('Student A',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Term examinations',exact:true}).click();
+  await page.getByLabel('Math / 25').fill('20');
+  await page.getByRole('button',{name:'Save · Student A',exact:true}).click();
+  await page.getByText(/Saved successfully/).waitFor();
+  await page.getByRole('button',{name:'Friday tests',exact:true}).click();
+  await page.getByLabel('Total marks / 100').fill('85');
+  await page.getByRole('button',{name:'Save · Student A',exact:true}).click();
+  await page.getByText(/Saved successfully/).waitFor();
   await page.getByRole('button',{name:'Student attendance',exact:true}).click();
-  await page.getByText('P',{exact:true}).waitFor();
+  await page.getByLabel('Attendance',{exact:true}).selectOption('A');
+  await page.getByRole('button',{name:'Save attendance',exact:true}).click();
+  await page.getByText(/Saved successfully/).waitFor();
+  await page.getByRole('button',{name:'My attendance',exact:true}).click();
+  await page.getByText('08:00',{exact:true}).waitFor();
+  await page.getByText('14:00',{exact:true}).waitFor();
+  const edits=await page.evaluate(()=>window.testWrites.map(v=>v.record));
+  assert.deepEqual(edits.map(v=>[v.module,v.student,v.value]),[['exams','ST1',20],['friday','ST1',85],['studentAttendance','ST1','A']]);
+  assert.ok(edits.every(v=>v.scope==='c0'&&v.classId==='play'&&v.status==='pending'));
   assert.ok(await page.getByRole('button',{name:'Refresh',exact:true}).isVisible());
-  console.log('PASS mobile T2 Play button, student roster, attendance module and refresh; Owner navigation remains unchanged');
+  console.log('PASS mobile T2 Play class: edit and save marks, Friday tests, attendance, monthly self attendance; Owner navigation unchanged');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

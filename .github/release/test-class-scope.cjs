@@ -6,3 +6,18 @@ const c={id:'one',name:'Class One',subjects:[{id:'math',name:'Mathematics',marks
 const r=ctx.window.AdvanceClassScopeProjection(x,c,['exams','studentAttendance','selfAttendance','calendar','books','feesRead'],'T1');const s=JSON.stringify(r);
 assert.equal(r.students.length,1);assert.equal(r.exams.S1[0][0].obtained,4);assert.equal(r.fees.S1.status,'Clear');assert.equal(r.fees.S1.pendingMonths,1);assert.equal(r.ownAttendance['2026-01-02'].checkIn,'08:00');assert.doesNotMatch(s,/SECRET|PRIVATE|HIDDEN|DO NOT LEAK|LEFT|S2|S3|AC1|09:00|salary|price/);
 const limited=ctx.window.AdvanceClassScopeProjection(x,c,['books'],'T1');assert.ok(!limited.exams&&!limited.fees&&!limited.attendance&&!limited.ownAttendance);console.log('PASS class-scoped allowlist, no family contacts, cross-class records, payroll or fee amounts; Coordinator module filtering');
+;(async()=>{
+ const d='2026-01-02',session={id:'s1',status:'Active',name:'2026',start:'2026-01-01',end:'2026-01-31',classes:[c],terms:[{label:'Term 1'}],familyEnrollments:{S1:{classId:'one',roll:1,profile:{name:'Ali'}},S2:{classId:'two',roll:2,profile:{name:'Other'}}}};
+ let saves=0,flushes=0;
+ Object.assign(ctx,{owner:()=>true,BOOT:{cloud:true,flush:async()=>{flushes++}},S:{employeeDirectory:{records:{T1:{role:'Teacher'}}}},A:{sessions:[session]},days:()=>[d],taToday:()=>d,taAuto:()=>'',afrDates:()=>[d],afrKey:'__friday_total__',afrSaved:(x,id,date)=>x.fridayExamResults?.[date]?.[id]?.[0]?{value:x.fridayExamResults[date][id][0].obtained}:null,taStatus:(x,id,date)=>x.tossAttendance?.student?.[id]?.[date]||'',save:()=>{saves++;return true}});
+ const editable=ctx.window.AdvanceClassScopeProjection(session,c,['exams','friday','studentAttendance','selfAttendance'],'T1');
+ assert.equal(editable.editAcl.students.join(','),'S1');assert.equal(editable.editAcl.fridayDates[0],d);assert.equal(editable.ownAttendanceDates[0],d);assert.equal(editable.friday[d].S1,null);
+ const base={sessionId:'s1',classId:'one',student:'S1',module:'exams',term:0,subject:'math',value:4,expected:null};
+ const op=(id,record)=>({id,teacher:'T1',record:{...base,...record}});
+ const result=await ctx.window.AdvanceClassScopeApplyChanges([op('a',{}),op('b',{module:'friday',date:d,value:82}),op('c',{module:'studentAttendance',date:d,value:'P',expected:''}),op('d',{student:'S2'}),op('e',{value:6}),op('f',{value:3,expected:1})]);
+ assert.deepEqual(Array.from(result,v=>v.status),['applied','applied','applied','rejected','rejected','rejected']);
+ assert.equal(session.yearResults.S1[0][0].obtained,4);assert.equal(session.fridayExamResults[d].S1[0].obtained,82);assert.equal(session.tossAttendance.student.S1[d],'P');assert.equal(session.yearResults.S2,undefined);
+ assert.equal(saves,1);assert.ok(flushes>=2);
+ const replay=await ctx.window.AdvanceClassScopeApplyChanges([op('a',{})]);assert.equal(replay[0].status,'applied');assert.equal(saves,1);
+ console.log('PASS scoped exam, Friday and attendance imports; no other-class edits; conflicts and replay handled; monthly self attendance');
+})().catch(e=>{console.error(e);process.exitCode=1});
