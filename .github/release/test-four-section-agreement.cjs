@@ -18,7 +18,7 @@ const {chromium}=require('playwright');
  const form=page.locator('form[data-agreement-revision="point-skill-v1"]');
  await page.waitForFunction(()=>!document.querySelector('.advance-skill-body input[type=checkbox]').disabled);
  assert.equal(await form.locator('[data-agreement-section]:visible').count(),3);
- assert.equal(await form.locator('.advance-skill-head').count(),9);
+ assert.equal(await form.locator('.advance-skill-head').count(),3);
  assert.equal(await form.locator('[name=payScale]:visible').count(),0);
  assert.equal(await form.locator('[name=salaryBasis]:visible').count(),0);
  assert.equal(await form.locator('[data-agreement-section=B] [name=agreementDuration]:visible').count(),1);
@@ -47,12 +47,10 @@ const {chromium}=require('playwright');
  await form.locator('.advance-skill-head').nth(2).click();
  await form.getByLabel('I know Computer / Computer Teacher').check();
  await form.getByLabel('Teaching Experience (Years)').selectOption('1');
- await form.locator('.advance-skill-head').nth(3).click();
- await form.locator('.advance-skill-body select').first().selectOption('Matric Science');
- await form.getByLabel('Obtained Marks').fill('880');
- assert.match(await form.locator('[data-skill-percent]').innerText(),/80.0%.*10 points/);
- await form.locator('.advance-skill-head').nth(4).click();
- await form.locator('.advance-skill-body select').first().selectOption('ICS');
+ await form.getByLabel('Matric qualification',{exact:true}).selectOption('Matric Science');
+ await form.getByLabel('Matric Percentage (%)',{exact:true}).fill('80');
+ assert.equal(await form.locator('[data-education-points="3"]').innerText(),'45 pts');
+ await form.getByLabel('Intermediate qualification',{exact:true}).selectOption('ICS');
  await form.getByLabel('Salary Minus (PKR)').fill('600');
  await page.waitForFunction(()=>document.querySelector('[name=agreementPay]').value==='9000');
  // 14 + 11 + 8 + (35 + 10) + 18 = 96 points, less 600.
@@ -62,9 +60,8 @@ const {chromium}=require('playwright');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  // Save unfinished work, including a file, before any required-field validation.
  await form.locator('[name=name]').fill('Draft Teacher');
- await form.locator('.advance-skill-head').nth(3).click();
- await form.getByLabel('Qualification certificate available').check();
- await form.locator('.advance-skill-body input[type=file]').setInputFiles({name:'matric.pdf',mimeType:'application/pdf',buffer:Buffer.from('test certificate')});
+ await form.getByLabel('Matric Board / University').fill('BISE');
+ await form.getByLabel('Matric qualification document').setInputFiles({name:'matric.pdf',mimeType:'application/pdf',buffer:Buffer.from('test certificate')});
  await form.getByRole('button',{name:'Save Step · Matric',exact:true}).click();
  await page.waitForFunction(()=>[...document.querySelectorAll('[data-draft-note]')].some(n=>n.textContent.includes('Matric saved on this device')));
  await page.evaluate(()=>{window.AdvanceEmployee.resetRegistration();window.AdvanceEmployee.mountDirectory()});
@@ -73,11 +70,31 @@ const {chromium}=require('playwright');
  await page.waitForFunction(()=>[...document.querySelectorAll('[data-draft-note]')].some(n=>n.textContent.includes('Draft restored')));
  assert.equal(await form.locator('[name=name]').inputValue(),'Draft Teacher');
  assert.equal(await form.locator('[name=agreementPay]').inputValue(),'9000');
- assert.match(await form.locator('.advance-skill-body').innerText(),/matric.pdf/);
+ assert.match(await form.locator('[data-education-stage="3"]').innerText(),/matric.pdf/);
+ assert.equal(await form.getByLabel('Matric Board / University').inputValue(),'BISE');
  assert.equal(await form.getByRole('button',{name:'Save Step · Personal & Family',exact:true}).count(),1);
  assert.equal(await form.getByRole('button',{name:'Save Step · Salary & Agreement',exact:true}).count(),1);
  assert.equal(await form.getByRole('button',{name:'Save Step · Appointment & Documents',exact:true}).count(),1);
  assert.equal(await page.evaluate(()=>Object.keys(S.employeeDirectory.records).length),1);
+ await form.getByRole('button',{name:'+ Add Another Qualification',exact:true}).click();
+ await form.getByLabel('MPhil qualification',{exact:true}).selectOption('MPhil');
+ await form.getByLabel('MPhil Percentage (%)').fill('95');
+ assert.equal(await form.locator('[data-education-points="7"]').innerText(),'55 pts');
+ await form.getByLabel('Experience 1 Institution').fill('First school');
+ await form.getByLabel('Experience 1 From').fill('2024-01-01');
+ await form.getByLabel('Experience 1 To').fill('2025-01-01');
+ assert.equal(await form.locator('[data-job-points]').first().innerText(),'5 pts');
+ await form.getByLabel('Experience 1 document').setInputFiles({name:'experience.pdf',mimeType:'application/pdf',buffer:Buffer.from('experience certificate')});
+ assert.equal(await form.locator('[data-job-points]').first().innerText(),'10 pts');
+ assert.match(await form.locator('[data-experience-row]').first().innerText(),/1y 0m/);
+ await form.getByRole('button',{name:'+ Add Another Experience',exact:true}).click();
+ await form.getByLabel('Experience 2 Institution').fill('Second school');
+ await form.getByLabel('Experience 2 From').fill('2025-02-01');
+ await form.getByLabel('Experience 2 To').fill('2026-02-01');
+ assert.equal(await form.locator('[data-point-subtotal=experiencePoints]').innerText(),'15 pts');
+ assert.equal(await form.locator('[name=agreementPay]').inputValue(),'16000');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ 
 
  // Existing EMP1–EMP5 keep their identity and salary when edited without a new assessment.
  await page.evaluate(()=>{
@@ -86,6 +103,7 @@ const {chromium}=require('playwright');
    S.school.owner='Existing O1';S.school.email='O1@example.test';S.school.phone='03000000000';
    window.AdvanceTeacherAgreement.read=id=>{const r=S.employeeDirectory.records[id];return r?.role==='Teacher'?{...r,sessionId:'s1',sessionName:'2026',agreementPay:'10000',teacherPaySystem:'day',payRuleEffectiveMonth:'2026-01',agreementDuration:'1 Year',agreementType:'Contract',payMode:'Cash',agreementStart:'2026-01-01',agreementEnd:'2026-12-31'}:null};
    window.AdvanceRoles={profileControls:async()=>{}};
+   BOOT.advanceSalaryAssessmentRead=async id=>id==='T2'?{revision:1,payload:JSON.stringify({stages:Array.from({length:9},(_,i)=>i===5?{degree:'BSc',year:'2020',total:'2000',obtained:'1900',grade:'A',proof:{id:'old-cert'},certificate:true,jobs:[{school:'Old School',designation:'Teacher',classes:'Math',start:'2021-01-01',end:'2022-01-01',years:1,cert:true,proof:{id:'old-job'}}]}:{jobs:[]})})}:null;
  });
  for(const [tabId,id] of [[43,'O1'],[17,'A1'],[18,'T1'],[18,'T2'],[19,'E1']]){
   await page.evaluate(({tabId})=>{tab=tabId;window.AdvanceEmployee.resetRegistration();window.AdvanceEmployee.mountDirectory()},{tabId});
@@ -95,9 +113,16 @@ const {chromium}=require('playwright');
   await page.waitForFunction(()=>!document.querySelector('.advance-skill-body input[type=checkbox]').disabled);
   const pay=id.startsWith('T')?'agreementPay':'salary';
   assert.equal(await form.locator('[name='+pay+']').inputValue(),'10000');
-  assert.equal(await form.locator('.advance-skill-head').count(),9);
+  assert.equal(await form.locator('.advance-skill-head').count(),3);
   assert.equal(await form.locator('[name=payScale]:visible').count(),0);
   assert.equal(await form.locator('[name=name]').inputValue(),'Existing '+id);
+  if(id==='T2'){
+   assert.equal(await form.getByLabel('Graduation qualification',{exact:true}).inputValue(),'BSc');
+   assert.equal(await form.getByLabel('Graduation Percentage (%)').inputValue(),'95');
+   assert.equal(await form.getByLabel('Experience 1 Institution').inputValue(),'Old School');
+   assert.equal(await form.getByLabel('Experience 1 Subject Taught').inputValue(),'Math');
+   assert.equal(await form.locator('[data-job-points]').first().innerText(),'10 pts');
+  }
  }
  
  // Setup failure must leave the button clickable and display the real error on tap.
@@ -107,5 +132,5 @@ const {chromium}=require('playwright');
  await save.click();
  assert.match(await form.locator('[data-agreement-save-status]').innerText(),/Select an open academic session first/);
  assert.deepEqual(errors,[]);
- console.log('PASS fixed nine tabs, live 96 points × 100 − 600 = 9000, read-only agreement salary, all five existing employee edit routes and saved pay preserved');
+ console.log('PASS compact education and experience tables, added MPhil and jobs, document points, draft restore, 16000 calculated salary, and existing employee pay preserved');
  }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
