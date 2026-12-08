@@ -25,7 +25,8 @@ const {chromium}=require('playwright');
  assert.equal(await form.locator('[name=payPackageChoice]:visible').count(),3);
  // No global current() exists in production: the academic bridge supplies the selected session.
  assert.equal(await page.evaluate(()=>typeof current),'undefined');
- assert.equal(await form.locator('[name=assignedClass]').count(),1);
+ assert.equal(await form.locator('[name=assignedClass]').count(),0);
+ assert.equal(await form.locator('[name=gradeClass]:visible').count(),0);
  const save=form.locator('[data-agreement-save]');
  assert.equal(await save.isEnabled(),true);
  await save.click();
