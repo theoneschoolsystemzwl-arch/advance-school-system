@@ -232,6 +232,8 @@ async function adminContext("""),
       ("if(mode!=='owner'||!cloud||cloud.authentication.currentUser?.uid!==OWNER_UID)throw Error('Only the authenticated school owner can use backup and recovery.');","if(!schoolOwnerAuthority())throw Error('Full Owner Authority required for backup and recovery.');"),
       ("if(mode!=='owner'||!cloud||cloud.authentication.currentUser?.uid!==OWNER_UID)return;\n const p=publicSchoolFields", "if(!schoolOwnerAuthority())return;\n const p=publicSchoolFields"),
       ("if(mode!=='owner'||!cloud||cloud.authentication.currentUser?.uid!==OWNER_UID)throw Error('Verified Owner required');","if(!schoolOwnerAuthority())throw Error('Full Owner Authority required');"),
+      ("['classic','seventeen','erp','bento','crystal','premium'].includes(a[0])","['classic','seventeen','erp','bento','crystal','premium','luxe'].includes(a[0])"),
+
     ])
     edit('app.js',[
       ("function owner(){return auth?.role==='Owner'}","""function owner(){return auth?.role==='Owner'}
@@ -246,6 +248,11 @@ window.AdvanceSchoolOwnerAuthority=advanceSchoolOwnerAuthority;"""),
       ("if(!owner()||g!==group||!q)return;","if(!advanceSchoolOwnerAuthority()||g!==group||!q)return;"),
       ("+(owner()&&window.AdvancePermanentSessionPanel?","+(advanceSchoolOwnerAuthority()&&window.AdvancePermanentSessionPanel?"),
       ("if(!owner()||!ownerSettingsOpen)advanceThemeDraft=null;","if(!advanceSchoolOwnerAuthority()||!ownerSettingsOpen)advanceThemeDraft=null;"),
+      ("WORKSPACE==='owner'&&BOOT.mode!=='admin'?own:advanceThemeValid(pub)?pub:own","WORKSPACE==='owner'&&advanceSchoolOwnerAuthority()?own:advanceThemeValid(pub)?pub:own"),
+      ("function advanceDesignOwn(){return typeof WORKSPACE!=='undefined'&&WORKSPACE==='owner'&&BOOT.mode!=='admin';}","function advanceDesignOwn(){return typeof WORKSPACE!=='undefined'&&WORKSPACE==='owner'&&advanceSchoolOwnerAuthority();}"),
+      ("Sign in as Owner to save the school design.","Full Owner Authority is required to save the school design."),
+      ("Theme preview only. Sign in as Owner to save.","Theme preview only. Sign in with Full Owner Authority to save."),
+
       ("if(!b||b.disabled||!owner()||!ownerSettingsOpen||advanceThemeSaving)return;","if(!b||b.disabled||!advanceSchoolOwnerAuthority()||!ownerSettingsOpen||advanceThemeSaving)return;"),
       ("if(!owner()||!ownerSettingsOpen||advanceDesignBusy||!advanceDesignParse", "if(!advanceSchoolOwnerAuthority()||!ownerSettingsOpen||advanceDesignBusy||!advanceDesignParse"),
       ("if(!b||b.disabled||!owner()||!ownerSettingsOpen||advanceDesignBusy)return;","if(!b||b.disabled||!advanceSchoolOwnerAuthority()||!ownerSettingsOpen||advanceDesignBusy)return;"),

@@ -1,7 +1,7 @@
 {
-  "kind": "development",
-  "title": "Dedicated Teacher, Parent, Student and Visitor panels",
-  "notesUr": "پرانا عمومی Teacher Authority ختم؛ ہر کلاس کے لیے الگ اجازت اور حاضری، امتحان، فرائیڈے ٹیسٹ، ڈائری، سلیبس، کلاس کیلنڈر میں محفوظ ترمیم؛ ذاتی حاضری و تنخواہ، والدین و طلبہ کے الگ ریکارڈ اور وزیٹر چیٹ۔",
+  "kind": "bugfix",
+  "title": "Admin Full Owner Authority — Appearance and theme save",
+  "notesUr": "فل اونر اتھارٹی والے A2، A3 اور تمام ایڈمنز اب اسکول ڈیزائن اور تھیم منتخب، محفوظ اور دوبارہ لاگ ان پر استعمال کر سکتے ہیں؛ اصل اونر کی اجازت اور اسکول ریکارڈ برقرار۔",
   "requiredFeatures": [],
   "masterOnly": true,
   "excludedSchoolIds": [

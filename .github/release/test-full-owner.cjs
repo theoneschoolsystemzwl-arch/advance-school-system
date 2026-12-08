@@ -18,3 +18,50 @@ assert.match(read('employee.js'),/Full Owner Authority · Admin = Owner/);
 assert.match(app,/master=owner\(\)&&advanceIsMaster\(\)/);
 assert.match(app,/function profile\(\)\{if\(!owner\(\)\)/);
 console.log('PASS A3 full-owner toggle, Create Session, Transfer visibility/handler, revocation, Teacher denial, UID-bound authority, actual Owner and Master separation');
+
+// Exercise real compiled appearance handlers with the UID-verified full-Owner grant.
+// A stale public theme must not override an authorized Admin's saved school value.
+(async()=>{
+ const appearance=pick(app,'/* Owner-only school theme selection;','/* TOSS Studio quick-launch');
+ const handlers=[],events=[],saves=[],published=[];
+ const c={auth:{role:'Admin',id:'A2'},BOOT:{mode:'admin',cloud:true,adminProfile:{fullOwnerAuthority:true},publicBranding:{uiTheme:'prism-ocean',uiDesign:'classic:prism-ocean'},flush:async()=>events.push('flush')},WORKSPACE:'owner',S:{school:{uiTheme:'desert-atlas',uiDesign:'classic:desert-atlas'}},ownerSettingsOpen:true,window:{AdvancePublishPublicSchool:async s=>published.push({...s})},document:{documentElement:{dataset:{language:'en'}},addEventListener:(name,fn)=>{if(name==='click')handlers.push(fn)}},esc:String,render(){},toast:t=>events.push(t),save:()=>{saves.push({...c.S.school});return true},advanceRememberBranding(){}};
+ c.owner=()=>c.auth.role==='Owner';c.advanceFullAdmin=()=>c.auth.role==='Admin'&&c.BOOT.cloud&&c.WORKSPACE==='owner';
+ vm.createContext(c);
+ vm.runInContext(pick(app,'function advanceSchoolOwnerAuthority(){','function advanceAdminGatePermissions()'),c);
+ vm.runInContext(appearance,c);
+ assert.equal(handlers.length,2);
+ assert.equal(c.advanceThemeSaved(),'desert-atlas');
+ assert.equal(c.advanceDesignOwn(),true);
+ for(const [id,style,theme] of [['A2','luxe','nordic-canvas'],['A3','erp','midnight-jewel']]){
+   c.auth.id=id;assert.match(c.advanceDesignPanel(),/data-design-style/);
+   assert.equal(await c.advanceDesignSelect(style,theme),true);
+   assert.equal(c.S.school.uiDesign,style+':'+theme);
+   assert.equal(c.advanceDesignSaved().id,style);
+   assert.equal(c.advanceDesignSaved().theme,theme);
+   assert.equal(c.BOOT.publicBranding.uiDesign,style+':'+theme);
+ }
+ // Switch Classic and save the theme by the real click handler.
+ assert.equal(await c.advanceDesignSelect('classic','garden-studio'),true);
+ const button=(attr,value)=>({disabled:false,dataset:attr==='data-theme-choice'?{themeChoice:value}:{},hasAttribute:a=>a===attr});
+ const click=(attr,value)=>handlers[0]({target:{closest:()=>button(attr,value)}});
+ await click('data-theme-choice','sunset-gallery');
+ assert.match(c.advanceThemePanel(),/data-advance-theme-save/);
+ await click('data-advance-theme-save');
+ assert.equal(c.S.school.uiTheme,'sunset-gallery');assert.equal(c.advanceThemeSaved(),'sunset-gallery');
+ assert.equal(c.BOOT.publicBranding.uiTheme,'sunset-gallery');
+ assert.equal(saves.length,4);assert.equal(published.length,4);
+ assert.equal(events.filter(v=>v==='flush').length,4);
+ // Revocation and non-admin roles cannot use either appearance write path.
+ for(const [role,grant] of [['Admin',false],['Teacher',true],['Parent',true],['Student',true]]){
+   c.auth.role=role;c.BOOT.adminProfile.fullOwnerAuthority=grant;
+   assert.equal(c.advanceDesignOwn(),false);assert.equal(c.advanceDesignPanel(),'');assert.equal(c.advanceThemePanel(),'');
+   assert.equal(await c.advanceDesignSelect('premium','prism-ocean'),false);
+   await click('data-theme-choice','prism-ocean');await click('data-advance-theme-save');
+ }
+ assert.equal(saves.length,4);assert.equal(published.length,4);
+ c.auth.role='Owner';c.BOOT.mode='owner';assert.equal(c.advanceDesignOwn(),true);
+ assert.equal(await c.advanceDesignSelect('classic','prism-ocean'),true);
+ assert.equal(saves.length,5);
+ assert.match(boot,/\['classic','seventeen','erp','bento','crystal','premium','luxe'\]\.includes\(a\[0\]\)/);
+ console.log('PASS A2/A3 full-Owner appearance selection, Classic theme save, cloud confirmation/public sync, revoked and non-admin denial, Owner unchanged');
+})().catch(e=>{console.error(e);process.exitCode=1});
