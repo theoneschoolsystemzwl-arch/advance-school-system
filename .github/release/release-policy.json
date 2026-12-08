@@ -1,10 +1,8 @@
 {
-  "kind": "bugfix",
-  "title": "Admin Full Owner Authority — Appearance and theme save",
-  "notesUr": "فل اونر اتھارٹی والے A2، A3 اور تمام ایڈمنز اب اسکول ڈیزائن اور تھیم منتخب، محفوظ اور دوبارہ لاگ ان پر استعمال کر سکتے ہیں؛ اصل اونر کی اجازت اور اسکول ریکارڈ برقرار۔",
+  "kind": "development",
+  "title": "Crystal Pro Max 2026 — 6 dashboard styles and 12 colors",
+  "notesUr": "چھ کرسٹل ڈیش بورڈ ڈیزائن، بارہ نئے مشترکہ رنگ، موبائل اور پی سی کے لیے الگ ترتیب، فل اونر اتھارٹی والے ایڈمنز کی محفوظ تھیم تبدیلی۔ تمام سکولوں میں موجودہ ڈیٹا اور الگ شناخت برقرار۔",
   "requiredFeatures": [],
-  "masterOnly": true,
-  "excludedSchoolIds": [
-    "S17"
-  ]
+  "masterOnly": false,
+  "excludedSchoolIds": []
 }
