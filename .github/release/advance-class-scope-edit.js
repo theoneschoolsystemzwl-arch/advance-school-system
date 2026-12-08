@@ -44,7 +44,7 @@ async function scopeEditable(panel,data,key,access){
    const card=E('section');card.className='panel member-class-edit-card';card.append(E('strong','Roll '+r.roll+' · '+r.name));
    const fields=[];
    const add=(label,base,descriptor,max)=>{
-    const l=E('label',label),input=E(key==='studentAttendance'?'select':'input');
+    const l=E('label',label),input=E(key==='studentAttendance'?'select':'input');input.setAttribute('aria-label',label);
     if(key==='studentAttendance')for(const [v,n] of [['','Not marked'],['P','Present'],['A','Absent'],['L','Leave']]){const o=E('option',n);o.value=v;input.append(o)}
     else{input.type='number';input.min='0';input.max=String(max);input.step='0.01';input.inputMode='decimal';input.placeholder='—'}
     input.value=base??'';l.append(input);card.append(l);fields.push({input,descriptor,base,max});
@@ -105,11 +105,11 @@ async function scopeOwnerSync(){
   const pending=[];
   for(const g of grants){
    const ref=f.db.collection(db,'advanceClassGrants',g.id,'edits');
-   const docs=await f.db.getDocsFromServer(f.db.query(ref,f.db.where('status','==','pending'),f.db.limit(150)));
+   const docs=await f.db.getDocsFromServer(f.db.query(ref,f.db.where('status','==','pending')));
    for(const d of docs.docs)pending.push({id:d.id,teacher:g.id,record:d.data()})
   }
   pending.sort((a,b)=>(a.record.createdAt?.seconds||0)-(b.record.createdAt?.seconds||0)||(a.record.createdAt?.nanoseconds||0)-(b.record.createdAt?.nanoseconds||0)||a.id.localeCompare(b.id));
-  const outcomes=pending.length?await window.AdvanceClassScopeApplyChanges(pending):[];
+  const outcomes=pending.length?await window.AdvanceClassScopeApplyChanges(pending.slice(0,150)):[];
   // Publish only the same existing grant's classes; never create or expand a grant automatically.
   const source=window.AdvanceClassScopeSource();
   for(const snap of grants){
