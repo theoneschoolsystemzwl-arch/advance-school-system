@@ -1,0 +1,202 @@
+name: Verified permissions rollout — Schools 1–7
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/permission-rollout-one-seven.yml']
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: advance-customer-updates
+  cancel-in-progress: false
+jobs:
+  select:
+    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[master-only]')) && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.target.outputs.matrix }}
+      count: ${{ steps.target.outputs.count }}
+      sha: ${{ steps.master.outputs.sha }}
+      run: ${{ steps.master.outputs.run }}
+    steps:
+      - name: Resolve current verified master release
+        id: master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The user-approved distributable permissions release, not the newer master-only trial.
+          sha=ee5c2bcea8c44f8d29f3df98b63ae36c46d8a612
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/advance-production-hosting.yml/runs?head_sha=$sha&status=success&branch=main" --jq '.workflow_runs[0].id')
+          [[ "$run" =~ ^[0-9]+$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.master.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: advance-reviewed-master
+          path: reviewed
+          run-id: ${{ steps.master.outputs.run }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Select only approved projects entitled to the full release
+        id: target
+        env:
+          ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
+          MASTER_SHA: ${{ steps.master.outputs.sha }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,runpy,os
+          from pathlib import Path
+          ctx=runpy.run_path('.github/release/bootstrap-school-owners.py')
+          c=ctx['c']; registry=c.m.registry()
+          release=c.m.read(Path('reviewed/hosting-public/release-version.json'))
+          assert release['version']==os.environ['MASTER_SHA']=='ee5c2bcea8c44f8d29f3df98b63ae36c46d8a612' and release['releaseNumber']==157 and release['edition']=='master' and release.get('masterOnly') is False
+          targets=[]
+          for row in registry['schools']:
+              if c.eligible(row,release):
+                  row=c.validated(row)
+                  targets.append(dict(id=row['id'],project=row['projectId'],site=row['site'],identity=row['identityProvider'],account=row['serviceAccount'],fallback=False))
+          # S02-S07 already have live isolated editions. Never provision them here,
+          # override explicit registry settings, or infer paid entitlements.
+          if not release.get('masterOnly',False) and not release['requiredFeatures']:
+              for t in json.loads(Path('.github/release/school-bootstrap-targets.json').read_text()):
+                  row=next(x for x in registry['schools'] if x['id']==t['id'])
+                  if row['state']=='unprovisioned' and not row.get('approved') and not row.get('projectId') and not row.get('site'):
+                      t=ctx['target'](t,release)
+                      targets.append(dict(id=t['id'],project=t['projectId'],site=t['site'],identity=t['identityProvider'],account=t['serviceAccount'],fallback=True))
+          Path('target-matrix.json').write_text(json.dumps({'include':targets},separators=(',',':')))
+          PY
+          matrix=$(cat target-matrix.json)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "count=$(python3 -c 'import sys,json;print(len(json.load(sys.stdin)["include"]))' <<< "$matrix")" >> "$GITHUB_OUTPUT"
+  publish:
+    needs: select
+    if: needs.select.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.select.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: advance-reviewed-master
+          path: reviewed
+          run-id: ${{ needs.select.outputs.run }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Checkout tested exact-school rules migration
+        uses: actions/checkout@v4
+        with:
+          ref: aa7dc57350d56f613d8c9c0c4e47d05520b9cc4d
+          path: .school-rules-migration
+          persist-credentials: false
+          sparse-checkout: |
+            .github/release/sync-public-school-rules.py
+          sparse-checkout-cone-mode: false
+      - name: Stage tested predecessor verification only
+        run: cp .school-rules-migration/.github/release/sync-public-school-rules.py .github/release/sync-public-school-rules.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build independent school edition without master records or photos
+        env:
+          ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
+          MASTER_SHA: ${{ needs.select.outputs.sha }}
+          SCHOOL_ID: ${{ matrix.id }}
+          FALLBACK: ${{ matrix.fallback }}
+          PROJECT: ${{ matrix.project }}
+        run: |
+          set -euo pipefail
+          if [[ "$FALLBACK" == true ]]; then
+            umask 077
+            python - <<'PY'
+          import json,runpy,os
+          from pathlib import Path
+          ctx=runpy.run_path('.github/release/bootstrap-school-owners.py')
+          c=ctx['c']; registry=c.m.registry();sid=os.environ['SCHOOL_ID']
+          row=next(x for x in registry['schools'] if x['id']==sid)
+          assert row['state']=='unprovisioned' and not row.get('approved') and not row.get('projectId') and not row.get('site')
+          t=next(x for x in json.loads(Path('.github/release/school-bootstrap-targets.json').read_text()) if x['id']==sid)
+          assert t['projectId']==os.environ['PROJECT']
+          row=ctx['target'](t,c.m.read(Path('reviewed/hosting-public/release-version.json')))
+          registry['schools']=[row if x['id']==sid else x for x in registry['schools']]
+          Path('private-school.json').write_text(json.dumps(registry))
+          PY
+            export ADVANCE_SCHOOL_REGISTRY="$(cat private-school.json)"
+          fi
+          python3 .github/release/customer-release.py prepare reviewed "$SCHOOL_ID" school-build
+          for f in school-build/*.js; do node --check "$f"; done
+      - uses: google-github-actions/auth@v2
+        id: auth
+        with:
+          token_format: access_token
+          workload_identity_provider: ${{ matrix.identity }}
+          service_account: ${{ matrix.account }}
+      - name: Check master owner update permission
+        id: owner_policy
+        env:
+          SCHOOL_ID: ${{ matrix.id }}
+        run: |
+          if python3 .github/release/school-update-gate.py "$SCHOOL_ID"; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          else
+            rc=$?
+            if [[ "$rc" == 3 ]]; then echo "allowed=false" >> "$GITHUB_OUTPUT"; else exit "$rc"; fi
+          fi
+      - name: Stop if this school's security rules are not the reviewed school-specific rules
+        if: steps.owner_policy.outputs.allowed == 'true'
+        env:
+          PROJECT: ${{ matrix.project }}
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          from pathlib import Path
+          p=os.environ['PROJECT']
+          def read(path):
+              r=urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']})
+              with urllib.request.urlopen(r,timeout=30) as x: return json.load(x)
+          if Path('.github/release/sync-public-school-rules.py').exists():
+              __import__('subprocess').run(['python3','.github/release/sync-public-school-rules.py','expected-customer.rules'],check=True)
+          live=read(read('projects/'+p+'/releases/cloud.firestore')['rulesetName'])['source']['files']
+          assert len(live)==1 and live[0]['content'].strip()==Path('expected-customer.rules').read_text().strip(), 'Rules need explicit school-specific review; no hosting update'
+          PY
+      - name: Verify school-specific live baseline, then deploy hosting only
+        if: steps.owner_policy.outputs.allowed == 'true'
+        env:
+          PROJECT: ${{ matrix.project }}
+          SITE: ${{ matrix.site }}
+          SCHOOL_ID: ${{ matrix.id }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://$SITE.web.app/release-version.json?t=$GITHUB_RUN_ID" -o live-school.json
+          python3 - <<'PY'
+          import json,os
+          old=json.load(open('live-school.json'));new=json.load(open('school-build/release-version.json'))
+          assert old['edition']=='school' and old['schoolId']==os.environ['SCHOOL_ID']
+          assert old['releaseNumber']<=new['releaseNumber'], 'Refusing rollback'
+          PY
+          if python3 .github/release/school-update-gate.py "$SCHOOL_ID"; then
+            :
+          else
+            rc=$?
+            if [[ "$rc" == 3 ]]; then exit 0; fi
+            exit "$rc"
+          fi
+          npx --yes firebase-tools@14.27.0 deploy --only hosting --project "$PROJECT" --non-interactive
+          for n in $(seq 1 10); do
+            if curl -fsSL "https://$SITE.web.app/release-version.json?t=$GITHUB_RUN_ID-$n" -o verified-school.json && cmp school-build/release-version.json verified-school.json && curl -fsS "https://$SITE.web.app/compact.css?t=$GITHUB_RUN_ID-$n" -o verified-theme.css && cmp school-build/compact.css verified-theme.css; then exit 0; fi
+            sleep 4
+          done
+          exit 1

@@ -1,0 +1,388 @@
+name: Verified permissions rollout — Schools 10–17
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/permission-rollout-ten-seventeen.yml']
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: advance-customer-updates-ten-seventeen
+  cancel-in-progress: false
+jobs:
+  install:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJSON(github.event_name == 'push' && contains(github.event.head_commit.message, '[S17-dashboard]') && '[{"slot":"S17","project":"toss-school-seventeen"}]' || '[{"slot":"S10","project":"toss-school-ten"},{"slot":"S11","project":"toss-school-eleven"},{"slot":"S12","project":"toss-school-twelve"},{"slot":"S13","project":"toss-school-thirteen"},{"slot":"S14","project":"toss-school-fourteen"},{"slot":"S15","project":"toss-school-fifteen"},{"slot":"S16","project":"toss-school-sixteen"},{"slot":"S17","project":"toss-school-seventeen"}]') }}
+    env:
+      PROJECT: ${{ matrix.project }}
+      SCHOOL_ID: ${{ matrix.slot }}
+      SCHOOL_GROUP: second
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 42571cecfd09f4c9b511b8da3030bd9cf1fea010
+          persist-credentials: false
+      - name: Find the verified production build currently live
+        id: verified_master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The user-approved distributable permissions release, not the newer master-only trial.
+          sha=ee5c2bcea8c44f8d29f3df98b63ae36c46d8a612
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/advance-production-hosting.yml/runs?head_sha=$sha&status=success&branch=main" --jq '.workflow_runs[0].id')
+          [[ "$run" =~ ^[0-9]+$ ]]
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n advance-reviewed-master -D reviewed
+          python -c "import json; r=json.load(open('reviewed/hosting-public/release-version.json')); assert r['version']=='ee5c2bcea8c44f8d29f3df98b63ae36c46d8a612' and r['edition']=='master' and r['releaseNumber']==157 and r.get('masterOnly') is False"
+          cp reviewed/hosting-public/release-version.json live.json
+          echo "MASTER_SHA=$sha" >> "$GITHUB_ENV"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Load only the verified release directory migration
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.verified_master.outputs.sha }}
+          path: .verified-directory-release
+          persist-credentials: false
+          sparse-checkout: |
+            .github/release
+      - name: Stage exact reviewed migration scripts
+        run: |
+          set -euo pipefail
+          for f in advance-public-school-rules.py sync-public-school-rules.py school-update-gate.py; do
+            if [ -f ".verified-directory-release/.github/release/$f" ]; then cp ".verified-directory-release/.github/release/$f" ".github/release/$f"; fi
+          done
+      - name: Checkout tested exact-school rules migration
+        uses: actions/checkout@v4
+        with:
+          ref: aa7dc57350d56f613d8c9c0c4e47d05520b9cc4d
+          path: .school-rules-migration
+          persist-credentials: false
+          sparse-checkout: |
+            .github/release/sync-public-school-rules.py
+          sparse-checkout-cone-mode: false
+      - name: Stage tested predecessor verification only
+        run: cp .school-rules-migration/.github/release/sync-public-school-rules.py .github/release/sync-public-school-rules.py
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Resolve the installed school and check update eligibility
+        id: scope
+        env:
+          ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          umask 077
+          python - <<'PY'
+          import json, os, runpy, sys
+          from pathlib import Path
+          sys.argv=['bootstrap-school-owners.py','reviewed','private-school.json']
+          ctx=runpy.run_path('.github/release/bootstrap-school-owners.py')
+          sid=os.environ['SCHOOL_ID']
+          registry=ctx['c'].m.registry()
+          row=next(x for x in registry['schools'] if x['id']==sid)
+          if row['state']!='unprovisioned':
+              print('Explicit registry setting takes precedence; standard release workflow controls this school.')
+              sys.exit(0)
+          assert not row.get('projectId') and not row.get('approved')
+          p=os.environ['PROJECT']
+          base='https://firebase.googleapis.com/v1beta1/projects/'+p+'/webApps'
+          apps=ctx['req'](base)
+          assert len(apps['apps'])==1 and not apps.get('nextPageToken')
+          app=apps['apps'][0]
+          cfg=ctx['req'](base+'/'+app['appId']+'/config')
+          assert cfg['projectId']==p and cfg['appId']==app['appId']
+          cfg={k:cfg[k] for k in ('apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId')}
+          release=json.loads(Path('live.json').read_text())
+          school=ctx['target'](dict(id=sid,name=ctx['c'].m.slot_name(sid),projectId=p,site=p,firebase=cfg),release)
+          registry['schools']=[school if x['id']==sid else x for x in registry['schools']]
+          Path('private-school.json').write_text(json.dumps(registry))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out: print('publish=true',file=out)
+          PY
+      - name: Verify installed baseline and rules before hosting update
+        if: steps.scope.outputs.publish == 'true'
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          if python3 .github/release/school-update-gate.py "$SCHOOL_ID"; then
+            :
+          else
+            rc=$?
+            if [[ "$rc" == 3 ]]; then exit 0; fi
+            exit "$rc"
+          fi
+          export ADVANCE_SCHOOL_REGISTRY="$(cat private-school.json)"
+          python3 .github/release/school-paid-approval.py
+          python3 .github/release/customer-release.py prepare reviewed "$SCHOOL_ID" school-build
+          # Only the already-public release manifest is readable cross-origin.
+          python3 -c 'import json; from pathlib import Path; p=Path("firebase.json"); d=json.loads(p.read_text()); h=d["hosting"].setdefault("headers",[]); h.append({"source":"/release-version.json","headers":[{"key":"Access-Control-Allow-Origin","value":"*"},{"key":"Cache-Control","value":"no-store"}]}); p.write_text(json.dumps(d))'
+          if [[ "$SCHOOL_ID" == S17 ]]; then
+            python3 - <<'PYTHEME'
+          import json
+          from pathlib import Path
+          root=Path('school-build')
+          css=root/'school-theme.css'
+          css.write_text(css.read_text()+'\n'+"/* S17-only Dark Navy & Gold: screen presentation only; print and status semantics unchanged. */\n@media screen {\nhtml[data-toss-school-theme=\"S17\"] {\n  --paper:#071521;--ink:#f4f4f3;--deep:#f5cb63;--green:#7bdcb2;--gold:#f3c45d;--muted:#b6c4d0;--line:#a98437;--shadow:0 3px 12px #0008; color-scheme:dark; color:var(--ink);background:#071521!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body {\n  color:#f4f4f3!important;background:radial-gradient(ellipse at top,#203b4d 0%,#071521 70%) fixed!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) {\n  color:#f4f4f3!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(.top,.compact-top,.hero,.smallhero,.sticky-tabs,.bottom,.dialog-head,.dialog-body,.module-strip,.navgroups,.subnav,.role-tabs,.auth-tabs,.advance-academic-nav) {\n  color:#f5cb63!important;background:linear-gradient(145deg,#112c45,#09121b)!important;border-color:#c9a047!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(.panel,.ad-block,.banner,.plan-step,.ac-session,.family-session,.family-card,.family-child,.permission,.advance-compact-owner,.owner,#wizard-session-manager,#session-setup-wizard,#wizard-live-settings,.ac-metrics>div,[class$=\"-card\"],[class$=\"-panel\"],[class$=\"-box\"]):not(.advance-active-session-card,.day,.leave-text,.pending,.error,.rednote,.danger,.success,[class*=\"status\"],[class*=\"holiday\"],[class*=\"vacation\"],[class*=\"receipt-print\"],[class*=\"print-\"]) {\n  color:#f4f4f3!important;background:linear-gradient(150deg,#101d28,#090f15 65%,#0d1c2a)!important;border:1px solid #d2a94a!important;box-shadow:inset 0 1px 0 #ffe19c24,0 2px 8px #0008!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(h1,h2,h3,h4,legend,.section-head,.page-head,.advance-tab-number,.ac-metrics strong):not(.error,.danger,.success,.pending,[class*=\"status\"]) {\n  color:#f5cb63!important;text-shadow:none!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(label,p,small,.muted,.eyebrow,dt,dd):not(.error,.danger,.success,.pending,.rednote,.leave-text,[class*=\"status\"],[class*=\"paid\"],[class*=\"due\"],[class*=\"absent\"],[class*=\"present\"]) {\n  color:#e0e8ee!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) button:not(.danger,.rednote,.advance-active-session-card,[class*=\"status\"],[class*=\"danger\"],[class*=\"delete\"],[class*=\"success\"],[class*=\"paid\"],[class*=\"pending\"],[style*=\"background\"]) {\n  --face:#132c43;--edge:#cda64c;--glow:#f3c45d;color:#f6d582!important;background:linear-gradient(145deg,#1e3d57,#0b1a29)!important;border:1px solid #d6ac4d!important;box-shadow:inset 0 1px 0 #ffe19c33,0 2px 5px #0008!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) button:is(.active,.selected,.primary,.gold,[aria-pressed=\"true\"],[aria-current=\"page\"]):not(.danger,.advance-active-session-card,[class*=\"status\"],[class*=\"delete\"],[class*=\"danger\"],[class*=\"success\"],[style*=\"background\"]) {\n  color:#09131e!important;background:linear-gradient(145deg,#ffe5a0,#d2a13d)!important;border-color:#ffe29a!important;box-shadow:0 0 8px #e9b94b66!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(input:not([type=\"checkbox\"]):not([type=\"radio\"]):not([type=\"color\"]):not([type=\"hidden\"]):not([type=\"range\"]),select,textarea) {\n  color:#f8f9fa!important;background:#0b1825!important;border-color:#a98437!important;box-shadow:none!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(input,textarea)::placeholder{color:#aebfcb!important;opacity:1}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(input[type=\"checkbox\"],input[type=\"radio\"],input[type=\"range\"],progress){accent-color:#e5bb59}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(button,input,select,textarea,a):focus-visible{outline:2px solid #ffe5a1!important;outline-offset:2px}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(.avatar,.ad-photo,.num,.advance-tab-number,.advance-academic-title-number):not(img){\n  color:#f5cb63!important;background:#123456!important;border-color:#e6ba52!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(table,.ac-table){color:#edf2f6!important;border-color:#a98437!important}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) :is(th,td):not([style*=\"background\"]):not(.pending,.danger,.success,.error,.leave-text,[class*=\"status\"],[class*=\"paid\"],[class*=\"due\"],[class*=\"holiday\"],[class*=\"exam\"]) {\n  color:#edf2f6!important;background:#101d28!important;border-color:#79602e!important;\n}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) th:not([style*=\"background\"]){background:#16334b!important;color:#f5cb63!important}\nhtml[data-toss-school-theme=\"S17\"][data-language] body :is(#root,#dialog) .day:not(.event,.exam,.holiday,.blank,[style*=\"background\"]){background:#0e1c28!important;color:#edf2f6!important;border-color:#a98437!important}\nhtml[data-toss-school-theme=\"S17\"][data-language] body #dialog{background:#0b1621!important;border:1px solid #d6ac4d!important}\nhtml[data-toss-school-theme=\"S17\"][data-language] body #toast{background:#0d2439!important;color:#f5cb63!important;border:1px solid #d6ac4d}\n}"+'\n')
+          assert css.read_text().count('S17-only Dark Navy & Gold')==1
+          release=root/'release-version.json'
+          data=json.loads(release.read_text())
+          assert data['schoolId']=='S17' and data['theme']=='Seventeen'
+          data['theme']='Dark Navy & Gold'
+          release.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+          index=root/'index.html'
+          html=index.read_text()
+          assert html.count('"theme":"Seventeen"')==1
+          html=html.replace('"theme":"Seventeen"','"theme":"Dark Navy & Gold"')
+          assert html.count('/school-theme.css?v='+data['version'])==1
+          html=html.replace('/school-theme.css?v='+data['version'],'/school-theme.css?v='+data['version']+'-navy-gold-v1')
+          index.write_text(html)
+          manifest=root/'manifest.webmanifest'
+          m=json.loads(manifest.read_text())
+          m.update(theme_color='#071521',background_color='#071521')
+          manifest.write_text(json.dumps(m,ensure_ascii=False,indent=2)+'\n')
+          PYTHEME
+          fi
+          if [[ "$SCHOOL_ID" == S17 ]]; then
+            python3 - <<'PYDASH'
+          import json
+          from pathlib import Path
+          root=Path('school-build')
+          app=root/'app.js'
+          s=app.read_text()
+          anchor="+(tab>0&&academicContentOpen?page(tab):'')"
+          assert s.count(anchor)==1, 'Dashboard insertion point drifted'
+          s=s.replace(anchor,"+((group<0&&!ownerSettingsOpen&&window.AdvanceDashboardSlides)?window.AdvanceDashboardSlides():'')"+anchor,1)
+          app.write_text(s)
+          ac=root/'academic.js'
+          s=ac.read_text()
+          anchor='const prevPage=page;'
+          assert s.count(anchor)==1 and 'function s17DashboardData(' not in s
+          assert 'advanceDashboardOverviewAllowed' in s, 'Teacher overview authority must remain enforced'
+          s=s.replace(anchor,r'''
+          // S17 dashboard pilot: read-only, real local school snapshot. No database writes.
+          function s17DashboardData(x,d,staff,studentRegistry){
+           const classes=(x?.classes||[]).filter(c=>c&&c.active!==false);
+           const counts=new Map(classes.map(c=>[c.id,{name:c.name||'Class',boys:0,girls:0,other:0,total:0}]));
+           const students=Object.entries(x?.familyEnrollments||{}).filter(([id,r])=>r&&counts.has(r.classId)&&!['leave','deleted','inactive','disabled'].includes(String(r.status||'').toLowerCase())&&(!r.admissionDate||r.admissionDate<=d));
+           const employees=Object.entries(staff||{}).filter(([id,r])=>r&&!['deleted','disabled','inactive','leave','blocked'].includes(String(r.status||'').toLowerCase())&&(!r.joiningDate||r.joiningDate<=d));
+           const teachers=employees.filter(([id,r])=>r.role==='Teacher'),admins=employees.filter(([id,r])=>r.role==='Admin');
+           for(const [id,r] of students){
+            const p=studentRegistry?.[r.ad||id]||studentRegistry?.[id]||r.profile||{},g=String(p.gender||r.profile?.gender||r.gender||'').trim().toLowerCase(),q=counts.get(r.classId);
+            q.total++;q[['male','m','boy'].includes(g)?'boys':['female','f','girl'].includes(g)?'girls':'other']++;
+           }
+           const rows=[...counts.values()],totals=rows.reduce((a,b)=>({boys:a.boys+b.boys,girls:a.girls+b.girls,other:a.other+b.other,total:a.total+b.total}),{boys:0,girls:0,other:0,total:0});
+           const working=!!(x&&x.start<=d&&d<=x.end),holiday=working?taAuto(x,d):'',dayLabel=!working?'Outside session dates':holiday==='S'?'Sunday holiday':holiday==='H'?'School holiday':'Working day';
+           const tally=(entries,mark)=>entries.reduce((q,[id,r])=>{const m=mark(id,r);q[m==='P'?'present':m==='A'?'absent':m==='L'?'leave':'unmarked']++;return q},{present:0,absent:0,leave:0,unmarked:0});
+           const sa=working&&!holiday?tally(students,id=>taStatus(x,id,d)):null;
+           const teacherMark=(id,r)=>{
+            const row=x.tossAttendance?.teacher?.[id]?.[d],old=x.advanceAttendance?.teacher?.[id]?.[d];
+            const s=String(typeof row==='string'?row:row?.status||row?.mark||(typeof old==='string'?old:old?.status||old?.mark)||'').toLowerCase();
+            if(['a','absent'].includes(s))return 'A';
+            if(['l','leave'].includes(s))return 'L';
+            if(['p','present'].includes(s)||row?.checkIn||old?.checkIn)return 'P';
+            return '';
+           };
+           const ta=working&&!holiday?tally(teachers,teacherMark):null;
+           const activities=[],validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''));
+           const dateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'});
+           const dateKey=date=>{const p=dateFormat.formatToParts(date),get=t=>p.find(q=>q.type===t)?.value;return get('year')+'-'+get('month')+'-'+get('day')};
+           const month=d.slice(0,7),seen=new Set();let fee={today:0,month:0,due:0},feesAvailable=!!x;
+           if(x)try{
+            for(const [account,p] of Object.entries(x.familyAccounts||{})){
+             if(!p)continue;
+             for(const e of p.feeLedgerPayments||[]){
+              if(!e||!Number.isFinite(Number(e.amountCents))||!e.at)continue;
+              const time=new Date(e.at);if(!Number.isFinite(time.getTime()))continue;
+              const key=e.id?account+'|'+e.id:'';if(key&&seen.has(key))continue;if(key)seen.add(key);
+              const day=dateKey(time),amount=Number(e.amountCents);if(day>d)continue;
+              if(day===d)fee.today+=amount;if(day.slice(0,7)===month)fee.month+=amount;
+              if(amount>0)activities.push({date:day,stamp:time.getTime(),label:'Fee received',detail:'PKR '+ledgerMoney(amount)});
+             }
+             const preview=advanceLedgerPreview(x,p.number||account),row=preview?.months?.filter(m=>m.monthKey<=month).at(-1);
+             if(row)fee.due+=Math.max(0,Number(row.balance)||0);else if(!preview?.months?.length)fee.due+=Math.max(0,Number(p.previousBalanceCents)||0);
+            }
+           }catch(error){feesAvailable=false;fee=null;}
+           for(const [id,r] of students)if(validDate(r.admissionDate)&&r.admissionDate<=d)activities.push({date:r.admissionDate,stamp:Date.parse(r.admissionDate),label:'Student admission',detail:counts.get(r.classId).name});
+           if(sa&&(sa.present+sa.absent+sa.leave)>0)activities.push({date:d,stamp:Date.parse(d),label:'Student attendance recorded',detail:(sa.present+sa.absent+sa.leave)+' students marked'});
+           if(ta&&(ta.present+ta.absent+ta.leave)>0)activities.push({date:d,stamp:Date.parse(d),label:'Teacher attendance recorded',detail:(ta.present+ta.absent+ta.leave)+' teachers marked'});
+           activities.sort((a,b)=>b.stamp-a.stamp);
+           const terms=(x?.terms||[]).map((t,i)=>{
+            let sum=0,max=0,completed=0;
+            for(const [id,r] of students){
+             const subjects=(classes.find(c=>c.id===r.classId)?.subjects||[]).filter(s=>s.name&&Number(s.marks)>0),saved=x.yearResults?.[id]?.[i];
+             if(!subjects.length||!Array.isArray(saved))continue;
+             const byId=new Map(saved.map(v=>[String(v.subject),v]));
+             const vals=subjects.map(s=>byId.get(String(s.id||s.name)));
+             if(vals.some(v=>!v||v.obtained===null||v.obtained===''||!Number.isFinite(Number(v.obtained))||!Number.isFinite(Number(v.maximum))||Number(v.maximum)<=0||Number(v.obtained)<0||Number(v.obtained)>Number(v.maximum)))continue;
+             for(const v of vals){sum+=Number(v.obtained);max+=Number(v.maximum)}completed++;
+            }
+            return {name:t.label||'Term '+(i+1),percent:max?Math.round(sum/max*1000)/10:null,completed};
+           });
+           let events=[];if(x)try{events=advanceCalendarEvents(x).filter(e=>e.kind!=='term'&&e.end>=d).slice(0,5)}catch(e){}
+           return {rows,totals,admins:admins.length,teachers:teachers.length,sa,ta,dayLabel,fee,feesAvailable,terms,events,activities:activities.slice(0,5),session:x?.name||'No session'};
+          }
+          window.AdvanceDashboardSlides=function(){
+           if(document.documentElement.dataset.tossSchoolTheme!=='S17'||!advanceDashboardOverviewAllowed())return '';
+           const d=taToday(),q=s17DashboardData(current()||active(),d,S.employeeDirectory?.records,registry.students);
+           const value=v=>esc(v==null?'—':String(v)),stat=(name,n,icon,tone)=>'<div class="s17-led-kpi" data-tone="'+tone+'"><span class="s17-led-icon" aria-hidden="true">'+icon+'</span><div><span>'+esc(name)+'</span><strong>'+value(n)+'</strong></div></div>';
+           const section=(title,body)=>'<section class="s17-led-block"><h3>'+esc(title)+'</h3>'+body+'</section>';
+           const attendance=(a,total)=>{
+            if(!a)return '<p class="s17-led-empty">'+esc(q.dayLabel)+'</p>';
+            const percent=total?Math.round(1000*a.present/total)/10:null;
+            return '<div class="s17-led-att"><div class="s17-led-ring" style="--pct:'+Number(percent||0)+'%"><strong>'+value(percent===null?null:percent+'%')+'</strong><span>Present</span></div><div class="s17-led-att-list">'+[['Present','present','good'],['Absent','absent','bad'],['Leave','leave','warn'],['Not marked','unmarked','muted']].map(([label,k,tone])=>'<div data-tone="'+tone+'"><span>'+label+'</span><strong>'+value(a[k])+'</strong></div>').join('')+'</div></div>';
+           };
+           const fee=q.feesAvailable?'<div class="s17-led-fees">'+[['Today',q.fee.today,'cyan'],['This month',q.fee.month,'good'],['Outstanding',q.fee.due,'warn']].map(([label,n,tone])=>'<div data-tone="'+tone+'"><span>'+label+'</span><strong>PKR '+esc(ledgerMoney(n))+'</strong></div>').join('')+'</div>':'<p class="s17-led-empty">Fee records unavailable</p>';
+           const classTable=q.rows.length?'<div class="s17-led-table"><table><thead><tr><th>Class</th><th>Boys</th><th>Girls</th><th>Total</th></tr></thead><tbody>'+q.rows.map(r=>'<tr><th>'+esc(r.name)+'</th><td>'+r.boys+'</td><td>'+r.girls+'</td><td>'+r.total+'</td></tr>').join('')+'</tbody><tfoot><tr><th>Total</th><td>'+q.totals.boys+'</td><td>'+q.totals.girls+'</td><td>'+q.totals.total+'</td></tr></tfoot></table></div>'+(q.totals.other?'<small>Other / unspecified: '+q.totals.other+'</small>':''):'<p class="s17-led-empty">No classes configured</p>';
+           const results=q.terms.length?'<div class="s17-led-results">'+q.terms.map(t=>'<div><span>'+esc(t.name)+'</span><strong>'+value(t.percent===null?null:t.percent+'%')+'</strong><div class="s17-led-track"><i style="width:'+Number(t.percent||0)+'%"></i></div><small>'+t.completed+' complete results</small></div>').join('')+'</div>':'<p class="s17-led-empty">No terms configured</p>';
+           const list=(items,mapper,empty)=>items.length?'<div class="s17-led-list">'+items.map(mapper).join('')+'</div>':'<p class="s17-led-empty">'+empty+'</p>';
+           const activity=list(q.activities,e=>'<div><span>'+esc(e.label)+'</span><strong>'+esc(e.detail)+'</strong><small>'+esc(e.date)+'</small></div>','No recent recorded activity');
+           const events=list(q.events,e=>'<div><span>'+esc(e.name)+'</span><small>'+esc(e.start+(e.end!==e.start?' — '+e.end:''))+'</small></div>','No upcoming events');
+           return '<section class="s17-led" aria-label="School Seventeen executive dashboard"><header class="s17-led-head"><div><span>EXECUTIVE CONTROL CENTER</span><h2>School Dashboard</h2></div><div><span class="s17-led-status"><i></i> SCHOOL RECORDS</span><small>'+esc(q.session)+' · '+esc(d)+' · PKT</small></div></header><div class="s17-led-kpis">'+stat('Students',q.totals.total,'🎓','cyan')+stat('Boys',q.totals.boys,'♂','cyan')+stat('Girls',q.totals.girls,'♀','pink')+stat('Admins',q.admins,'◆','warn')+stat('Teachers',q.teachers,'▣','purple')+'</div><div class="s17-led-metrics">'+section('Student attendance · Today',attendance(q.sa,q.totals.total))+section('Teacher attendance · Today',attendance(q.ta,q.teachers))+section('Fee collections',fee)+'</div><div class="s17-led-detail">'+section('Class strength',classTable)+section('Exam term performance',results)+section('Recent activity',activity)+section('Upcoming events',events)+'</div><footer class="s17-led-alert"><b>◉ SCHOOL ALERTS</b><span>'+esc(q.dayLabel)+'</span><span>'+esc(q.sa?q.sa.absent+' students absent':'Attendance unavailable')+'</span><span>'+esc(q.feesAvailable?'Outstanding PKR '+ledgerMoney(q.fee.due):'Fees unavailable')+'</span><span>'+esc(q.events[0]?'Next: '+q.events[0].name:'No upcoming event')+'</span></footer><small class="s17-led-note">Current loaded records · Figures update when records are loaded or saved.</small></section>';
+          };
+          '''+anchor,1)
+          ac.write_text(s)
+          css=root/'school-theme.css'
+          css.write_text(css.read_text()+r'''
+          /* S17-only Futuristic LED executive dashboard, scoped to the home overview. */
+          @media screen {
+          html[data-toss-school-theme="S17"] .s17-led{--s17-bg:#090f16;--s17-panel:#0d1b25;--s17-cyan:#3cecff;--s17-good:#50f5a6;--s17-pink:#ff8ce3;--s17-purple:#d7a3ff;--s17-warn:#ffd081;--s17-muted:#adbdc9;color:#f4faff!important;background:radial-gradient(ellipse at 15% 0,#102c3a,#090f16 65%)!important;border:1px solid #227c90;border-radius:12px;padding:10px;box-sizing:border-box;min-width:0;margin:10px 0;direction:ltr;text-align:left;box-shadow:0 0 18px #18daff20}
+          html[data-toss-school-theme="S17"] .s17-led *{box-sizing:border-box;min-width:0}
+          html[data-toss-school-theme="S17"] .s17-led [data-tone="cyan"]{--tone:#3cecff} html[data-toss-school-theme="S17"] .s17-led [data-tone="good"]{--tone:#50f5a6} html[data-toss-school-theme="S17"] .s17-led [data-tone="bad"]{--tone:#ff7a8f} html[data-toss-school-theme="S17"] .s17-led [data-tone="warn"]{--tone:#ffd081} html[data-toss-school-theme="S17"] .s17-led [data-tone="pink"]{--tone:#ff8ce3} html[data-toss-school-theme="S17"] .s17-led [data-tone="purple"]{--tone:#d7a3ff} html[data-toss-school-theme="S17"] .s17-led [data-tone="muted"]{--tone:#c6d0dc}
+          html[data-toss-school-theme="S17"] .s17-led-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:9px;padding:2px 4px}
+          html[data-toss-school-theme="S17"] .s17-led-head>div:first-child>span{color:#7fdbec;font-size:10px;letter-spacing:.13em;font-weight:800}
+          html[data-toss-school-theme="S17"] .s17-led-head h2{color:#f4faff!important;margin:0;font-size:clamp(18px,2.3vw,26px);line-height:1.2}
+          html[data-toss-school-theme="S17"] .s17-led-head>div:last-child{display:grid;gap:4px;justify-items:end;text-align:right}
+          html[data-toss-school-theme="S17"] .s17-led-status{display:inline-flex;align-items:center;gap:6px;color:#6bffb3;border:1px solid #2b9f6c;border-radius:6px;padding:4px 7px;font-size:10px;font-weight:800}
+          html[data-toss-school-theme="S17"] .s17-led-status i{width:7px;height:7px;background:#6bffb3;border-radius:50%;box-shadow:0 0 8px #2aff9a}
+          html[data-toss-school-theme="S17"] .s17-led small{color:#adbdc9!important;font-size:11px;line-height:1.25}
+          html[data-toss-school-theme="S17"] .s17-led-kpis,html[data-toss-school-theme="S17"] .s17-led-metrics,html[data-toss-school-theme="S17"] .s17-led-detail{display:grid;gap:8px;margin-top:8px;min-width:0}
+          html[data-toss-school-theme="S17"] .s17-led-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}
+          html[data-toss-school-theme="S17"] .s17-led-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+          html[data-toss-school-theme="S17"] .s17-led-detail{grid-template-columns:1.15fr 1.05fr 1fr 1fr}
+          html[data-toss-school-theme="S17"] .s17-led-kpi,html[data-toss-school-theme="S17"] .s17-led-block{background:linear-gradient(145deg,#112732,#0b131d)!important;color:#f1f7fc!important;border:1px solid #278aa0!important;border-radius:9px;box-shadow:inset 0 1px 0 #3ee5ff1a,0 0 9px #0af1ff12;min-width:0}
+          html[data-toss-school-theme="S17"] .s17-led-kpi{display:flex;align-items:center;gap:8px;padding:9px}
+          html[data-toss-school-theme="S17"] .s17-led-kpi .s17-led-icon{display:grid;place-items:center;background:#143540;color:var(--tone,#3cecff)!important;border-radius:8px;width:30px;height:35px;font-size:24px;flex:0 0 30px}
+          html[data-toss-school-theme="S17"] .s17-led-kpi>div{display:grid;gap:2px;overflow-wrap:anywhere}
+          html[data-toss-school-theme="S17"] .s17-led-kpi>div>span{color:#d2e7ef;font-size:11px;font-weight:750;text-transform:uppercase}
+          html[data-toss-school-theme="S17"] .s17-led-kpi strong{color:var(--tone,#3cecff)!important;font-size:clamp(19px,3vw,31px);line-height:1.05;font-variant-numeric:tabular-nums}
+          html[data-toss-school-theme="S17"] .s17-led-block{padding:9px}
+          html[data-toss-school-theme="S17"] .s17-led-block h3{font-size:clamp(12px,1.2vw,16px);font-weight:800;line-height:1.3;color:#48efff!important;text-shadow:none!important;margin:0 0 8px;padding:0 0 7px;border-bottom:1px solid #236577;overflow-wrap:anywhere}
+          html[data-toss-school-theme="S17"] .s17-led-att{display:flex;align-items:center;justify-content:space-between;gap:8px}
+          html[data-toss-school-theme="S17"] .s17-led-ring{width:clamp(58px,7vw,94px);aspect-ratio:1;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:50%;background:radial-gradient(circle,#0a1720 60%,transparent 62%),conic-gradient(#3cf5a0 var(--pct),#2b414c 0);border:1px solid #46606a}
+          html[data-toss-school-theme="S17"] .s17-led-ring strong{font-size:clamp(13px,1.7vw,19px);color:#f5fffb!important}
+          html[data-toss-school-theme="S17"] .s17-led-ring span{font-size:9px;color:#c8d6d9}
+          html[data-toss-school-theme="S17"] .s17-led-att-list{display:grid;gap:5px;flex:1}
+          html[data-toss-school-theme="S17"] .s17-led-att-list>div{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:11px;color:var(--tone,#d8e9ed)}
+          html[data-toss-school-theme="S17"] .s17-led-att-list strong{font-size:17px;color:var(--tone,#d8e9ed)!important}
+          html[data-toss-school-theme="S17"] .s17-led-fees{display:grid;gap:4px}
+          html[data-toss-school-theme="S17"] .s17-led-fees>div{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:6px;background:#081a25;border:1px solid #244858;border-radius:5px}
+          html[data-toss-school-theme="S17"] .s17-led-fees span{font-size:11px;color:#d5e5ee}
+          html[data-toss-school-theme="S17"] .s17-led-fees strong{font-size:clamp(11px,1.4vw,17px);color:var(--tone,#e8fcff)!important;text-align:right;overflow-wrap:anywhere}
+          html[data-toss-school-theme="S17"] .s17-led-table{width:100%;overflow-x:auto}
+          html[data-toss-school-theme="S17"][data-language] body #root .s17-led-table table{width:100%;min-width:0;border-collapse:collapse;font-size:11px;table-layout:fixed}
+          html[data-toss-school-theme="S17"][data-language] body #root .s17-led-table :is(td,th){padding:4px 2px!important;border:1px solid #235061!important;background:#0b202b!important;color:#ebfaff!important;text-align:center;overflow-wrap:anywhere;line-height:1.2}
+          html[data-toss-school-theme="S17"][data-language] body #root .s17-led-table :is(th:first-child,td:first-child){text-align:left;width:39%}
+          html[data-toss-school-theme="S17"][data-language] body #root .s17-led-table thead th{background:#123845!important;color:#65f1ff!important}
+          html[data-toss-school-theme="S17"][data-language] body #root .s17-led-table tfoot :is(th,td){background:#124439!important;color:#78ffc0!important;font-weight:800}
+          html[data-toss-school-theme="S17"] .s17-led-results{display:grid;gap:9px}
+          html[data-toss-school-theme="S17"] .s17-led-results>div{display:grid;grid-template-columns:1fr auto;gap:4px;font-size:12px}
+          html[data-toss-school-theme="S17"] .s17-led-results strong{color:#56f2bb!important}
+          html[data-toss-school-theme="S17"] .s17-led-track{grid-column:1/-1;height:7px;overflow:hidden;background:#2b414c;border-radius:5px}
+          html[data-toss-school-theme="S17"] .s17-led-track i{display:block;height:100%;background:linear-gradient(90deg,#1fcbdf,#46efa3);border-radius:5px}
+          html[data-toss-school-theme="S17"] .s17-led-results small{grid-column:1/-1}
+          html[data-toss-school-theme="S17"] .s17-led-list{display:grid;gap:5px}
+          html[data-toss-school-theme="S17"] .s17-led-list>div{display:grid;gap:3px;border-bottom:1px solid #284654;padding:5px 2px;font-size:11px}
+          html[data-toss-school-theme="S17"] .s17-led-list span{color:#e8f7ff;font-weight:750;overflow-wrap:anywhere}
+          html[data-toss-school-theme="S17"] .s17-led-list strong{color:#66ffb7!important;overflow-wrap:anywhere}
+          html[data-toss-school-theme="S17"] .s17-led-empty{color:#b8ccd7!important;font-size:12px;padding:8px 0;line-height:1.5}
+          html[data-toss-school-theme="S17"] .s17-led-alert{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px;margin-top:9px;padding:7px;border:1px solid #bd9047;border-radius:6px;background:#101a21;font-size:11px;color:#f2faff}
+          html[data-toss-school-theme="S17"] .s17-led-alert b{color:#ffd081!important}
+          html[data-toss-school-theme="S17"] .s17-led-alert span{border-left:1px solid #5b6f7b;padding-left:10px}
+          html[data-toss-school-theme="S17"] .s17-led-note{display:block;margin-top:5px}
+          @media(max-width:850px){html[data-toss-school-theme="S17"] .s17-led-detail{grid-template-columns:repeat(2,minmax(0,1fr))}html[data-toss-school-theme="S17"] .s17-led-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}html[data-toss-school-theme="S17"] .s17-led-metrics>section:last-child{grid-column:1/-1}}
+          @media(max-width:480px){html[data-toss-school-theme="S17"] .s17-led{padding:6px}html[data-toss-school-theme="S17"] .s17-led-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}html[data-toss-school-theme="S17"] .s17-led-kpi{padding:6px;gap:5px}html[data-toss-school-theme="S17"] .s17-led-kpi .s17-led-icon{width:22px;flex-basis:22px;font-size:18px}html[data-toss-school-theme="S17"] .s17-led-kpi>div>span{font-size:9px}html[data-toss-school-theme="S17"] .s17-led-detail{grid-template-columns:1fr 1fr;gap:5px}html[data-toss-school-theme="S17"] .s17-led-metrics{grid-template-columns:1fr;gap:5px}html[data-toss-school-theme="S17"] .s17-led-block{padding:6px}html[data-toss-school-theme="S17"] .s17-led-head>div:first-child>span{font-size:8px}html[data-toss-school-theme="S17"] .s17-led-alert{font-size:10px}}
+          }
+          ''')
+          release=root/'release-version.json'
+          data=json.loads(release.read_text())
+          assert data['schoolId']=='S17'
+          data['dashboardPilot']='futuristic-led-v1'
+          release.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
+          index=root/'index.html'
+          html=index.read_text()
+          assert html.count('navy-gold-v1')==1 and html.count('"theme":"Dark Navy & Gold"')==1
+          html=html.replace('navy-gold-v1','navy-gold-v1-s17-led-v1').replace('"theme":"Dark Navy & Gold"','"theme":"Dark Navy & Gold","dashboardPilot":"futuristic-led-v1"')
+          index.write_text(html)
+          PYDASH
+            node - <<'NODE'
+          const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+          const s=fs.readFileSync('school-build/academic.js','utf8'),start=s.indexOf('function s17DashboardData('),end=s.indexOf('const prevPage=page;',start);
+          assert.ok(start>=0&&end>start);
+          const date='2026-12-03';
+          const subjects=[{id:'e',name:'English',marks:100}];
+          const x={name:'2026',start:'2026-01-01',end:'2026-12-31',classes:[{id:'n',name:'Nursery',subjects}],terms:[{label:'Term 1'}],familyEnrollments:{s1:{classId:'n',profile:{gender:'Male'},admissionDate:'2026-01-01'},s2:{classId:'n',profile:{gender:'Female'}},s3:{classId:'n',status:'Leave'}},familyAccounts:{a:{number:'a',feeLedgerPayments:[{id:'r1',at:'2026-12-03T06:00:00Z',amountCents:50000}]}},yearResults:{s1:{0:[{subject:'e',maximum:100,obtained:80}]}},tossAttendance:{teacher:{t1:{[date]:{checkIn:'08:00'}}}}};
+          const staff={a1:{role:'Admin'},t1:{role:'Teacher'},t2:{role:'Teacher'}},ctx={window:{},document:{documentElement:{dataset:{tossSchoolTheme:'S17'}}},advanceDashboardOverviewAllowed:()=>ctx.grant,grant:true,taToday:()=>date,active:()=>x,current:()=>x,S:{employeeDirectory:{records:staff}},registry:{students:{}},taAuto:()=>'',taStatus:(x,id)=>id==='s1'?'P':'A',ledgerMoney:n=>String(n/100),advanceLedgerPreview:()=>({months:[{monthKey:'2026-12',balance:25000}]}),advanceCalendarEvents:()=>[{kind:'exam',name:'Exam',start:'2026-12-05',end:'2026-12-05'}],esc:v=>String(v).replaceAll('<','&lt;').replaceAll('>','&gt;')};
+          vm.runInNewContext(s.slice(start,end)+';this.data=s17DashboardData;',ctx);
+          const q=ctx.data(x,date,staff,{});
+          assert.equal(q.totals.total,2);assert.equal(q.totals.boys,1);assert.equal(q.totals.girls,1);assert.equal(q.sa.present,1);assert.equal(q.sa.absent,1);assert.equal(q.ta.present,1);assert.equal(q.ta.unmarked,1);assert.equal(q.fee.today,50000);assert.equal(q.fee.due,25000);assert.equal(q.terms[0].percent,80);assert.equal(q.terms[0].completed,1);assert.equal(q.events.length,1);
+          const html=ctx.window.AdvanceDashboardSlides();assert.ok(html.includes('s17-led')&&html.includes('PKR 500')&&html.includes('80%')&&html.includes('Nursery'));ctx.grant=false;assert.equal(ctx.window.AdvanceDashboardSlides(),'');ctx.grant=true;ctx.document.documentElement.dataset.tossSchoolTheme='S16';assert.equal(ctx.window.AdvanceDashboardSlides(),'');
+          assert.equal(ctx.data(null,date,{},{}).totals.total,0);
+          console.log('PASS S17 dashboard data, actual counts, fees, exam completion, missing data, and role/school gate');
+          NODE
+          fi
+          for file in school-build/*.js; do node --check "$file"; done
+          jq -e --arg project "$PROJECT" '.hosting.site==$project and .hosting.public=="school-build"' firebase.json
+          python - <<'PY'
+          import os,runpy
+          from pathlib import Path
+          ctx=runpy.run_path('.github/release/bootstrap-school-owners.py')
+          if Path('.github/release/sync-public-school-rules.py').exists():
+              # The pinned builder guards every write for subscription read-only mode.
+              # Preserve its exact private-workspace protections, then add only the public directory.
+              migration=runpy.run_path('.github/release/advance-public-school-rules.py')
+              reviewed=Path('previous-customer.rules').read_text()
+              baseline=runpy.run_path('.github/release/school-control-rules.py')['apply'](migration['baseline'](reviewed))
+              desired=migration['add'](baseline)
+              assert migration['baseline'](desired)==baseline
+              Path('expected-customer.rules').write_text(desired)
+              __import__('subprocess').run(['python3','.github/release/sync-public-school-rules.py','expected-customer.rules'],check=True)
+          assert ctx['current_rules'](os.environ['PROJECT'])[0].strip()==Path('expected-customer.rules').read_text().strip()
+          PY
+          curl -fsS "https://$PROJECT.web.app/release-version.json?t=$GITHUB_RUN_ID" -o installed.json
+          jq -e --arg sid "$SCHOOL_ID" --slurpfile next school-build/release-version.json '.edition=="school" and .schoolId==$sid and (.releaseNumber|type)=="number" and .releaseNumber <= $next[0].releaseNumber' installed.json
+          verify_theme() {
+            [[ "$SCHOOL_ID" != S17 ]] && return 0
+            curl -fsS "https://$PROJECT.web.app/school-theme.css?t=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o remote-theme.css &&
+              cmp remote-theme.css school-build/school-theme.css &&
+              curl -fsS "https://$PROJECT.web.app/?t=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o remote-index.html &&
+              grep -q 'navy-gold-v1-s17-led-v1' remote-index.html &&
+              curl -fsS "https://$PROJECT.web.app/academic.js?t=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o remote-academic.js &&
+              cmp remote-academic.js school-build/academic.js &&
+              curl -fsS "https://$PROJECT.web.app/app.js?t=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o remote-app.js &&
+              cmp remote-app.js school-build/app.js
+          }
+          if cmp -s installed.json school-build/release-version.json && verify_theme; then echo "$PROJECT is current"; exit 0; fi
+          if python3 .github/release/school-update-gate.py "$SCHOOL_ID"; then
+            :
+          else
+            rc=$?
+            if [[ "$rc" == 3 ]]; then exit 0; fi
+            exit "$rc"
+          fi
+          npx --yes firebase-tools@14.27.0 deploy --project "$PROJECT" --only hosting --non-interactive
+          for n in $(seq 1 12); do
+            if curl -fsS "https://$PROJECT.web.app/release-version.json?t=$GITHUB_RUN_ID-$n" -o remote.json && cmp remote.json school-build/release-version.json && verify_theme; then exit 0; fi
+            sleep 5
+          done
+          exit 1
