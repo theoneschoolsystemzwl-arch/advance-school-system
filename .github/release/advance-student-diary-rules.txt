@@ -1,0 +1,72 @@
+    // Class diary contains only curriculum text and the class teacher's display name.
+    function diaryIdentity() {
+      return get(/databases/$(database)/documents/advanceDiaryIdentity/$(request.auth.uid)).data.id;
+    }
+    match /advanceDiaryIdentity/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && uid == request.auth.uid &&
+        request.resource.data.keys().hasOnly(['id']) && request.resource.data.id is string &&
+        activeMember(request.resource.data.id) &&
+        get(roleDoc(request.resource.data.id)).data.role in ['Parent','Student','Teacher'];
+      allow delete, list: if false;
+    }
+    match /advanceDiaryFamilies/{id} {
+      allow get: if owner() || activeMember(id);
+      allow list: if owner();
+      allow create, update: if owner() && id.matches('ST[1-9][0-9]{0,8}|AC[1-9][0-9]{0,8}-[FM]') &&
+        request.resource.data.keys().hasOnly(['sessionId','sessionName','start','end','school','classes','classIds']) &&
+        request.resource.data.classIds is list && request.resource.data.classIds.size() <= 100 &&
+        request.resource.data.classes is list && request.resource.data.classes.size() <= 100;
+      allow delete: if false;
+    }
+    function diaryTeacherAllowed(uid,sessionId,classId,b,canWrite) {
+      let grant = get(/databases/$(database)/documents/advanceClassGrants/$(b.id)).data;
+      let cls = get(/databases/$(database)/documents/advanceClassGrants/$(b.id)/classes/$(b.scope)).data;
+      return request.auth != null && request.auth.uid == uid && b.id is string &&
+        b.id.matches('T[1-9][0-9]{0,8}') && activeMember(b.id) &&
+        grant.enabled == true && grant.uid == uid && grant.sessionId == sessionId &&
+        b.revision == grant.revision && b.scope in grant.scopes && 'diary' in grant.modules &&
+        cls.revision == grant.revision && cls.sessionId == sessionId && cls.acl.classId == classId &&
+        (!canWrite || grant.duty == 'Teacher');
+    }
+    match /advanceDiaryTeacherBindings/{uid}/sessions/{sessionId}/classes/{classId} {
+      allow create, update: if request.auth != null && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['id','scope','revision']) &&
+        request.resource.data.scope is string && request.resource.data.scope.matches('c[0-9]{1,3}') &&
+        diaryTeacherAllowed(uid,sessionId,classId,request.resource.data,false);
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, delete: if false;
+    }
+    match /advanceStudentDiaries/{sessionId}/classes/{classId}/days/{day} {
+      function binding() {
+        return /databases/$(database)/documents/advanceDiaryTeacherBindings/$(request.auth.uid)/sessions/$(sessionId)/classes/$(classId);
+      }
+      function teacher(canWrite) {
+        return request.auth != null && exists(binding()) &&
+          diaryTeacherAllowed(request.auth.uid,sessionId,classId,get(binding()).data,canWrite);
+      }
+      function family() {
+        let id = diaryIdentity();
+        let d = get(/databases/$(database)/documents/advanceDiaryFamilies/$(id)).data;
+        return activeMember(id) && get(roleDoc(id)).data.role in ['Parent','Student'] &&
+          d.sessionId == sessionId && classId in d.classIds;
+      }
+      function validDiary(d) {
+        let b = get(binding()).data;
+        let cls = get(/databases/$(database)/documents/advanceClassGrants/$(b.id)/classes/$(b.scope)).data;
+        return d.keys().hasAll(['sessionId','classId','sessionName','className','date','teacherId','teacherName','school','rows','version','image','updatedAt']) &&
+          d.keys().hasOnly(['sessionId','classId','sessionName','className','date','teacherId','teacherName','school','rows','version','image','updatedAt']) &&
+          d.sessionId == sessionId && d.classId == classId && d.date == day && day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') &&
+          'diaryDates' in cls.acl && day in cls.acl.diaryDates &&
+          d.teacherId == b.id && d.teacherName == get(roleDoc(b.id)).data.profile.name &&
+          d.school is string && d.school.size() <= 160 && d.className is string && d.className.size() <= 160 &&
+          d.sessionName is string && d.sessionName.size() <= 160 && d.version is string && d.version.size() <= 80 &&
+          d.rows is list && d.rows.size() > 0 && d.rows.size() <= 100 &&
+          d.image is string && d.image.size() <= 650000 && d.image.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+') &&
+          d.updatedAt == request.time;
+      }
+      allow get: if owner() || staffManager() || teacher(false) ||
+        (request.auth != null && exists(/databases/$(database)/documents/advanceDiaryIdentity/$(request.auth.uid)) && family());
+      allow create, update: if teacher(true) && validDiary(request.resource.data);
+      allow list, delete: if false;
+    }

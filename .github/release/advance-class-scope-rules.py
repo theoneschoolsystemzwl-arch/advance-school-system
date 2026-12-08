@@ -91,3 +91,16 @@ new="""request.resource.data.keys().hasOnly(['revision','sessionId','payload','a
 assert s.count(old)==1
 s=s.replace(old,new,1)
 p.write_text(s)
+
+# Student Diary: preserve the exact existing class editing rules as a migration baseline.
+Path('/tmp/pre-student-diary.rules').write_text(s)
+old="['classId','students','subjects','terms','fridayDates','attendanceDates']"
+assert s.count(old)==1
+s=s.replace(old,"['classId','students','subjects','terms','fridayDates','attendanceDates','diaryDates']",1)
+old="request.resource.data.acl.attendanceDates.size() <= 1100"
+assert s.count(old)==1
+s=s.replace(old,old+" && (!('diaryDates' in request.resource.data.acl) || (request.resource.data.acl.diaryDates is list && request.resource.data.acl.diaryDates.size() <= 1100))",1)
+marker="    match /advanceTeacherBindings/{uid} {"
+assert s.count(marker)==1
+s=s.replace(marker,Path(__file__).with_name('advance-student-diary-rules.txt').read_text()+"\n"+marker,1)
+p.write_text(s)

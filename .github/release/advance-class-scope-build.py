@@ -5,13 +5,16 @@ def apply(root):
     root=Path(root)
     def replace(file,a,b):
         p=root/file;s=p.read_text();assert s.count(a)==1,(file,a,s.count(a));p.write_text(s.replace(a,b,1))
-    replace('academic.js','function advanceSyllabusModel(x){',(HERE/'advance-class-scope-academic.js').read_text()+"""
+    replace('academic.js','function advanceSyllabusModel(x){',(HERE/'advance-class-scope-academic.js').read_text()+'\n'+(HERE/'advance-student-diary-source.js').read_text()+"""
 window.AdvanceClassScopeSource=function(){if(!owner())throw Error('Owner required');const x=active();if(!x)throw Error('No active academic session');return x;};
 function advanceSyllabusModel(x){""")
-    replace('role-accounts.js','async function openWorkspace(box,x,p,epoch){',(HERE/'advance-class-scope-portal.js').read_text().replace('window.AdvanceClassScopeOwner=',(HERE/'advance-class-scope-edit.js').read_text()+'\nwindow.AdvanceClassScopeOwner=')+"""
+    replace('role-accounts.js','async function openWorkspace(box,x,p,epoch){',(HERE/'advance-class-scope-portal.js').read_text().replace('window.AdvanceClassScopeOwner=',(HERE/'advance-class-scope-edit.js').read_text()+'\n'+(HERE/'advance-student-diary.js').read_text()+'\nwindow.AdvanceClassScopeOwner=')+"""
 async function openWorkspace(box,x,p,epoch){if(p.role==='Teacher'){x.classScope=await scopeGet(x,p.id);if(x.classScope){mountMemberPage(x,p,epoch);return}}""")
     replace('role-accounts.js',"const dash=B('Dashboard',home);dash.className='primary';box.append(dash,nav,sub,panel);","const dash=B('Dashboard',home);dash.className='primary';box.append(dash,nav,sub,panel);if(x.classScope){dash.hidden=true;nav.className='member-teacher-nav member-class-nav';sub.className='member-teacher-nav member-class-subnav';scopePortal(x,p,box,nav,sub,panel,epoch);return}")
     replace('role-accounts.js',"if(advanceCanOpenShared(m.profile)){await window.AdvanceFirebase.enterAdmin(x.auth,m.profile.id);return}","x.classScope=await scopeGet(x,m.profile.id);if(x.classScope){teacherDashboard(box,x,m.profile,epoch);return}if(advanceCanOpenShared(m.profile)){await window.AdvanceFirebase.enterAdmin(x.auth,m.profile.id);return}")
+    replace('role-accounts.js',"const modules=E('section');modules.className='panel';modules.append(E('h3','Authorized tabs'));","if(['Parent','Student'].includes(p.role)){const diary=E('section');diary.className='panel';const output=E('div');diary.append(B('Student Diary',()=>diaryFamily(output,x,p)),output);box.append(diary)}const modules=E('section');modules.className='panel';modules.append(E('h3','Authorized tabs'));")
+    with (root/'compact.css').open('a') as css:
+        css.write((HERE/'advance-student-diary.css').read_text())
     replace('employee.js','const box=panel(unifiedStaffLabel(r));','const box=panel(unifiedStaffLabel(r));if(r.role===\'Teacher\'&&owner())window.AdvanceClassScopeOwner?.(r,box);')
     replace('employee.js','Class and module permissions are saved as a proposal. Restricted class access requires server-side authorization; existing role permissions are not expanded.','After saving, Owner must publish the class assignment from the staff profile. Existing access is not changed until published or revoked.')
     replace('employee.js',"const priorSchool=role==='Owner'?{...S.school}:null;d.records[id]=entry;", "const priorSchool=role==='Owner'?{...S.school}:null;if(window.AdvanceClassScopeRevokeOnEdit)await window.AdvanceClassScopeRevokeOnEdit(entry,oldRecord);d.records[id]=entry;")

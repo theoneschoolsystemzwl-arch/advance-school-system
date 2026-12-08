@@ -1,11 +1,12 @@
 // Scope grants are owner-issued and UID-bound. No shared-workspace read for appointed teachers.
 const scopeModules=['diary','exams','friday','studentAttendance','selfAttendance','syllabus','books','calendar','feesRead'];
-const scopeLabels={diary:'Diary',exams:'Term examinations',friday:'Friday tests',studentAttendance:'Student attendance',selfAttendance:'My attendance',syllabus:'Syllabus calendar',books:'Books',calendar:'Calendar',feesRead:'Fee clearance'};
+const scopeLabels={diary:'Student Diary',exams:'Term examinations',friday:'Friday tests',studentAttendance:'Student attendance',selfAttendance:'My attendance',syllabus:'Syllabus calendar',books:'Books',calendar:'Calendar',feesRead:'Fee clearance'};
 function scopeRef(x,id){return x.f.db.doc(x.f.db.getFirestore(x.app),'advanceClassGrants',id)}
 async function scopeGet(x,id){const d=await x.f.db.getDocFromServer(scopeRef(x,id));return d.exists()?d.data():null}
 function scopeTable(panel,head,rows){const table=E('table'),thead=E('thead'),tr=E('tr');head.forEach(v=>tr.append(E('th',v)));thead.append(tr);table.append(thead);const tbody=E('tbody');for(const row of rows){const r=E('tr');row.forEach(v=>r.append(E('td',String(v??'—'))));tbody.append(r)}table.append(tbody);const wrap=E('div');wrap.style.overflowX='auto';wrap.append(table);panel.append(wrap)}
 function scopeSelect(panel,label,items,onChange){const l=E('label',label),s=E('select');for(const [value,name] of items){const o=E('option',name);o.value=value;s.append(o)}l.append(s);panel.append(l);s.onchange=()=>onChange(s.value);return s}
 async function scopeModule(panel,data,key,access){
+ if(key==='diary')return diaryTeacher(panel,data,access);
  if(key==='selfAttendance')return scopeOwnAttendance(panel,data);
  if(access?.g.duty==='Teacher'&&scopeWriteModules.includes(key)&&access.acl)return scopeEditable(panel,data,key,access);
  const rows=data.students||[];
@@ -16,7 +17,7 @@ async function scopeModule(panel,data,key,access){
 
  else if(key==='books')scopeTable(panel,['Book','Publisher','Edition'],(data.books||[]).map(b=>[b.name,b.publisher,b.edition]));
  else if(key==='calendar'||key==='syllabus')scopeTable(panel,['Event','Start','End'],(data.calendar||[]).map(e=>[e.name,e.start,e.end]));
- else panel.append(E('p','Diary data is not yet connected to the existing school workspace.'));
+ else panel.append(E('p','No records available.'));
 }
 async function scopePortal(x,p,box,nav,sub,panel,epoch){
  let request=0;

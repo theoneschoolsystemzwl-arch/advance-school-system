@@ -43,5 +43,26 @@ await assertFails(getDoc(c(t,'c1')));await assertFails(getDoc(g(u)));await asser
  await assertSucceeds(setDoc(c(o,'c0'),{...data,revision:'b'.repeat(32)}));await assertFails(getDoc(c(t)));await assertSucceeds(setDoc(c(o),data));
  await assertSucceeds(updateDoc(g(o),{enabled:false,scopes:[],modules:[],revision:'c'.repeat(32)}));await assertFails(setDoc(edit(t,'1'.repeat(32)),attempt));await assertFails(getDoc(c(t)));await assertFails(getDoc(ws(t)));
  await assertSucceeds(setDoc(g(o),grant));await assertSucceeds(updateDoc(acc(o,'T1'),{status:'blocked'}));await assertFails(getDoc(c(t)));await assertFails(getDoc(g(t)));
+
+ // Student Diary: an appointed teacher may save only the assigned class/date, and parents read only their assigned classes.
+ await assertSucceeds(updateDoc(acc(o,'T1'),{status:'active',profile:{...seed('T1','teacher').profile,name:'Teacher One'}}));
+ await assertSucceeds(setDoc(g(o),{...grant,modules:[...grant.modules,'diary']}));
+ await assertSucceeds(setDoc(c(o),{...data,acl:{...acl,diaryDates:['2026-01-02']}}));
+ const identity=(d,uid)=>doc(d,'advanceDiaryIdentity',uid),binding=(d,uid,cls='play')=>doc(d,'advanceDiaryTeacherBindings',uid,'sessions','s1','classes',cls),day=(d,cls='play',date='2026-01-02')=>doc(d,'advanceStudentDiaries','s1','classes',cls,'days',date);
+ const b={id:'T1',scope:'c0',revision:rev};
+ await assertSucceeds(setDoc(identity(t,'teacher'),{id:'T1'}));
+ await assertSucceeds(setDoc(binding(t,'teacher'),b));await assertFails(setDoc(binding(t,'teacher','other'),b));await assertFails(setDoc(binding(u,'other'),b));
+ const diary={sessionId:'s1',classId:'play',sessionName:'2026',className:'Play',date:'2026-01-02',teacherId:'T1',teacherName:'Teacher One',school:'Example School',rows:[{id:'math',name:'Math',work:'Page 2',home:'Practice numbers'}],version:'v1',image:'data:image/jpeg;base64,AAAA',updatedAt:serverTimestamp()};
+ await assertSucceeds(getDoc(day(t)));await assertSucceeds(setDoc(day(t),diary));await assertSucceeds(getDoc(day(o)));
+ await assertFails(setDoc(day(t,'other'),{...diary,classId:'other'}));await assertFails(setDoc(day(t,'play','2026-02-01'),{...diary,date:'2026-02-01'}));await assertFails(setDoc(day(t),{...diary,teacherName:'Imposter'}));await assertFails(getDoc(day(u)));await assertFails(getDoc(day(anon)));
+ const parent=db('parent'),otherParent=db('parent2');
+ const family=(id,uid)=>({id,role:'Parent',uid,alias:uid+'@test.invalid',status:'active',profile:{id,role:'Parent',name:'Parent'}});
+ await assertSucceeds(setDoc(acc(o,'AC1-F'),family('AC1-F','parent')));await assertSucceeds(setDoc(acc(o,'AC2-F'),family('AC2-F','parent2')));
+ await assertSucceeds(setDoc(identity(parent,'parent'),{id:'AC1-F'}));await assertFails(setDoc(identity(otherParent,'parent2'),{id:'AC1-F'}));await assertSucceeds(setDoc(identity(otherParent,'parent2'),{id:'AC2-F'}));
+ const familyRef=(d,id)=>doc(d,'advanceDiaryFamilies',id),familyGrant={sessionId:'s1',sessionName:'2026',start:'2026-01-01',end:'2026-01-31',school:'Example School',classes:[{id:'play',name:'Play'}],classIds:['play']};
+ await assertSucceeds(setDoc(familyRef(o,'AC1-F'),familyGrant));await assertFails(setDoc(familyRef(parent,'AC1-F'),familyGrant));await assertSucceeds(getDoc(day(parent)));await assertFails(getDoc(day(otherParent)));await assertFails(getDoc(day(parent,'other')));await assertFails(setDoc(day(parent),diary));
+ await assertSucceeds(updateDoc(g(o),{enabled:false}));await assertFails(getDoc(day(t)));await assertFails(setDoc(day(t),diary));
+ await assertSucceeds(setDoc(familyRef(o,'AC1-F'),{...familyGrant,classIds:[],classes:[]}));await assertFails(getDoc(day(parent)));
+ console.log('PASS diary assigned-class write and parent read-only scope, cross-class denial, date and identity checking, and revocation');
  console.log('PASS scoped class access, no cross-class/other teacher access, no teacher write, grant revocation, no legacy workspace bypass');
 }finally{await env.cleanup()}})().catch(e=>{console.error(e);process.exit(1)});

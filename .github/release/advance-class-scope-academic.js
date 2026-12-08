@@ -7,6 +7,7 @@ window.AdvanceClassScopeProjection=function(x,c,modules,teacherId){
  const data={classId:str(c.id),name:plain(c.name),session:plain(x.name||x.year),students:rows,modules,subjects,start:date(x.start),end:date(x.end)};
  const results=rs=>(Array.isArray(rs)?rs:[]).filter(r=>subjects.some(s=>s.id===str(r.subject))&&r.obtained!=null&&r.obtained!==''&&Number.isFinite(Number(r.obtained))).map(r=>({subject:str(r.subject),obtained:Number(r.obtained)}));
  const allDates=data.start&&data.end?days(data.start,data.end):[];
+ if(has('diary')){data.diarySubjects=(c.subjects||[]).filter(s=>s.name).map(s=>({id:str(s.id||s.name),name:plain(s.name)}));data.school=typeof S!=='undefined'?plain(S.school?.name||'The One School System'):'The One School System';}
  const today=typeof taToday==='function'?taToday():new Date().toISOString().slice(0,10);
  if(has('exams')){data.terms=(x.terms||[]).map((t,i)=>({id:i,label:plain(t.label||('Term '+(i+1))),start:date(t.start),end:date(t.end)}));data.exams=Object.fromEntries(rows.map(r=>[r.id,data.terms.map(t=>results(x.yearResults?.[r.id]?.[t.id]))]));}
  if(has('friday')){
@@ -26,7 +27,7 @@ window.AdvanceClassScopeProjection=function(x,c,modules,teacherId){
  if(has('books'))data.books=(x.books?.[c.id]||[]).map(b=>({name:plain(b.name||b.book||b.subject),publisher:plain(b.company||b.publisher),edition:plain(b.series||b.edition)}));
  if(has('calendar')||has('syllabus'))data.calendar=advanceCalendarEvents(x).filter(e=>['term','sheet','exam','result','holiday','vacation'].includes(e.kind)).map(e=>({name:plain(e.name),start:date(e.start),end:date(e.end),kind:plain(e.kind,30)}));
  if(has('feesRead')){const month=ledgerPakistanMonth();data.feeMonth=month;data.fees=Object.fromEntries(roster.map(([id,e])=>{const account=e.account||registry.students[id]?.account;const l=advanceLedgerPreview(x,account);const eligible=(l?.months||[]).filter(r=>r.monthKey<=month);const current=eligible.find(r=>r.monthKey===month);return [id,{status:current?(current.balance>0?'Pending':'Clear'):'Not recorded',pendingMonths:eligible.filter(r=>r.balance>0).length}]}));}
- data.editAcl={classId:data.classId,students:rows.map(r=>r.id),subjects:Object.fromEntries(subjects.map(s=>[s.id,s.maximum])),terms:(data.terms||[]).map(t=>t.id),fridayDates:(data.fridayDates||[]).filter(d=>d<=today),attendanceDates:(data.attendanceDates||[]).filter(d=>d<=today&&!data.autoAttendance?.[d])};
+ data.editAcl={classId:data.classId,diaryDates:has('diary')?allDates:[],students:rows.map(r=>r.id),subjects:Object.fromEntries(subjects.map(s=>[s.id,s.maximum])),terms:(data.terms||[]).map(t=>t.id),fridayDates:(data.fridayDates||[]).filter(d=>d<=today),attendanceDates:(data.attendanceDates||[]).filter(d=>d<=today&&!data.autoAttendance?.[d])};
  return data;
 };
 // An Owner merges authenticated, class-scoped changes using the existing workspace

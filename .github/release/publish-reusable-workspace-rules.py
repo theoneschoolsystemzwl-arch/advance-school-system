@@ -26,7 +26,7 @@ assert luxe_prior!=desired
 if live[0]['content'].strip()==desired:
     print('Rules already current')
 else:
-    candidates=(Path('/tmp/pre-class-edit.rules').read_text().strip(),Path('/tmp/pre-class-scope.rules').read_text().strip(),expected,pre_pay,Path('/tmp/pre-annual.rules').read_text().strip(),Path('/tmp/pre-completion.rules').read_text().strip(),Path('/tmp/pre-staff-pay.rules').read_text().strip(),Path('/tmp/pre-full-owner.rules').read_text().strip(),previous_pay.strip(),Path('/tmp/public-school-baseline.rules').read_text().strip(),directory,legacy,motion_prior,height_prior,height_140_prior,theme_prior,design_prior,luxe_prior)
+    candidates=(Path('/tmp/pre-student-diary.rules').read_text().strip(),Path('/tmp/pre-class-edit.rules').read_text().strip(),Path('/tmp/pre-class-scope.rules').read_text().strip(),expected,pre_pay,Path('/tmp/pre-annual.rules').read_text().strip(),Path('/tmp/pre-completion.rules').read_text().strip(),Path('/tmp/pre-staff-pay.rules').read_text().strip(),Path('/tmp/pre-full-owner.rules').read_text().strip(),previous_pay.strip(),Path('/tmp/public-school-baseline.rules').read_text().strip(),directory,legacy,motion_prior,height_prior,height_140_prior,theme_prior,design_prior,luxe_prior)
     candidates+=tuple(s.replace('premium|luxe):','premium):') for s in candidates)
     # Exact prior production baseline before owner-only assessments were extended to other employee roles.
     start=desired.index('    match /advanceSalaryAssessments/');end=desired.index('    // Prospective daily payroll policy',start)

@@ -1,7 +1,7 @@
 {
-  "kind":"development",
-  "title":"Master restore previous nine-step employee agreement design",
-  "notesUr":"پرانا نو ٹیب ایگریمنٹ فارم بحال، محفوظ ڈیٹا، پوائنٹس، ڈاکومنٹس اور سیو ایرر برقرار۔",
-  "requiredFeatures":[],
-  "masterOnly":true
+  "kind": "development",
+  "title": "Student Diary — daily class work and homework",
+  "notesUr": "کلاس ٹیچر کی روزانہ ڈائری، تصویر، تاریخ، والدین اور اونر/ایڈمن کے لئے محفوظ رسائی؛ واٹس ایپ بٹن فی الحال غیر فعال۔",
+  "requiredFeatures": [],
+  "masterOnly": true
 }
