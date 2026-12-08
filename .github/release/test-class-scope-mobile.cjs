@@ -21,8 +21,8 @@ assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashbo
    const p={id:'T2'},g={enabled:true,uid:'teacher',revision:'revision',sessionId:'s1',duty:'Teacher',scopes:['c0'],modules:['exams','friday','studentAttendance','selfAttendance']};
    const d='2026-12-01',acl={classId:'play',students:['ST1'],subjects:{math:25},terms:[0],fridayDates:[d],attendanceDates:[d]};
    const data={classId:'play',name:'Play',session:'2026',students:[{roll:1,name:'Student A',id:'ST1',section:'A'}],modules:g.modules,subjects:[{id:'math',name:'Math',maximum:25}],terms:[{id:0,label:'Term 1'}],exams:{ST1:[[]]},friday:{[d]:{ST1:null}},attendance:{ST1:{[d]:'P'}},ownAttendanceDates:[d],ownAttendance:{[d]:{checkIn:'08:00',checkOut:'14:00'}}};
-   const writes=[];let sequence=0;if(!crypto.randomUUID)Object.defineProperty(crypto,'randomUUID',{value:()=>String(++sequence).padStart(32,'0')});
-   const x={classScope:g,auth:{currentUser:{uid:'teacher'}},app:{},f:{db:{getFirestore:()=>({}),doc:(db,...parts)=>parts.join('/'),collection:(db,...parts)=>parts.join('/'),where:(...a)=>a,query:(...a)=>a,getDocsFromServer:async()=>({docs:writes.map(({id,record})=>({id,data:()=>record}))}),getDocFromServer:async ref=>({exists:()=>true,data:()=>ref.endsWith('c0')?{revision:g.revision,payload:JSON.stringify(data),acl}:g}),serverTimestamp:()=>({seconds:100,nanoseconds:0}),writeBatch:()=>{const pending=[];return {set:(ref,record)=>pending.push({id:ref.split('/').at(-1),record}),commit:async()=>{writes.push(...pending)}}}}}};
+   const writes=[];let sequence=0,activated=false,failPendingOnce=true;window.testActivateEdit=()=>{activated=true};if(!crypto.randomUUID)Object.defineProperty(crypto,'randomUUID',{value:()=>String(++sequence).padStart(32,'0')});
+   const x={classScope:g,auth:{currentUser:{uid:'teacher'}},app:{},f:{db:{getFirestore:()=>({}),doc:(db,...parts)=>parts.join('/'),collection:(db,...parts)=>parts.join('/'),where:(...a)=>a,query:(...a)=>a,getDocsFromServer:async()=>{if(failPendingOnce){failPendingOnce=false;throw Object.assign(Error('network interrupted'),{code:'unavailable'})}return {docs:writes.map(({id,record})=>({id,data:()=>record}))}},getDocFromServer:async ref=>({exists:()=>true,data:()=>ref.endsWith('c0')?{revision:g.revision,payload:JSON.stringify(data),acl:activated?acl:undefined}:g}),serverTimestamp:()=>({seconds:100,nanoseconds:0}),writeBatch:()=>{const pending=[];return {set:(ref,record)=>pending.push({id:ref.split('/').at(-1),record}),commit:async()=>{writes.push(...pending)}}}}}};
    window.testWrites=writes;
    ${portal}
    ${mount[1]}
@@ -31,6 +31,11 @@ assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashbo
   await page.getByRole('button',{name:'Play',exact:true}).click({timeout:5000});
   await page.getByText('Student A',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Term examinations',exact:true}).click();
+  await page.getByText(/Edit permission is not yet activated/).waitFor();
+  await page.evaluate(()=>window.testActivateEdit());
+  await page.getByRole('button',{name:'Check Edit Access Again',exact:true}).click();
+  await page.getByText(/Could not load your saved edits: unavailable/).waitFor();
+  await page.getByRole('button',{name:'Retry edit access',exact:true}).click();
   await page.getByLabel('Math / 25').fill('20');
   await page.getByRole('button',{name:'Save · Student A',exact:true}).click();
   await page.getByText(/Saved successfully/).waitFor();

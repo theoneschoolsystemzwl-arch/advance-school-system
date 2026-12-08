@@ -21,3 +21,21 @@ const limited=ctx.window.AdvanceClassScopeProjection(x,c,['books'],'T1');assert.
  const replay=await ctx.window.AdvanceClassScopeApplyChanges([op('a',{})]);assert.equal(replay[0].status,'applied');assert.equal(saves,1);
  console.log('PASS scoped exam, Friday and attendance imports; no other-class edits; conflicts and replay handled; monthly self attendance');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+;(async()=>{
+ const code=fs.readFileSync(__dirname+'/advance-class-scope-edit.js','utf8');
+ const start=code.indexOf('async function scopeUpgradeExistingGrant('),end=code.indexOf('// Owner-only reconciliation:',start);
+ const g={enabled:true,revision:'rev',sessionId:'session',duty:'Teacher',scopes:['c0'],modules:['exams']};
+ let stored={revision:'rev',sessionId:'session',payload:JSON.stringify({classId:'play'})},writes=0;
+ const snapshot=value=>({exists:()=>!!value,data:()=>value});
+ const f={db:{doc:(_, ...a)=>a.join('/'),getDocFromServer:async()=>snapshot(g),runTransaction:async(_,cb)=>cb({get:async ref=>snapshot(ref.endsWith('/c0')?stored:g),set:(ref,value)=>{writes++;stored=value}})}};
+ const acl={classId:'play',students:['ST1'],terms:[0],attendanceDates:[],fridayDates:[]};
+ const v={owner:()=>true,TextEncoder,window:{AdvanceClassScopeProjection:()=>({classId:'play',editAcl:acl})},f};
+ vm.createContext(v);vm.runInContext(code.slice(start,end),v);
+ const source={id:'session',classes:[{id:'play',active:true},{id:'other',active:true}]};
+ let result=await v.scopeUpgradeExistingGrant(f,{},'T2',source,{role:'Teacher',assignedClasses:['play']},{onlyMissing:true});
+ assert.equal(result.ready,1);assert.equal(writes,1);assert.equal(stored.acl.classId,'play');
+ result=await v.scopeUpgradeExistingGrant(f,{},'T2',source,{role:'Teacher',assignedClasses:['play']},{onlyMissing:true});assert.equal(result.ready,1);assert.equal(writes,1);
+ result=await v.scopeUpgradeExistingGrant(f,{},'T2',source,{role:'Teacher',assignedClasses:['other']});assert.equal(result.ready,0);assert.match(result.reason,/no longer assigns/);assert.equal(writes,1);
+ console.log('PASS existing grant ACL repair, idempotency and no scope expansion');
+})().catch(e=>{console.error(e);process.exitCode=1});

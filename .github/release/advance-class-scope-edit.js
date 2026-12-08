@@ -30,8 +30,13 @@ function scopeOwnAttendance(panel,data){
 async function scopeEditable(panel,data,key,access){
  const {x,p,g,k,acl}=access;
  panel.replaceChildren(E('h3',scopeLabels[key]),E('small','Edit the assigned class only. Saved changes are stored securely and sync to the school when Owner is online.'));
- const msg=E('p','');msg.setAttribute('role','status');panel.append(msg);
- const prior=await scopePending(x,p,g);if(!msg.isConnected||!panel.contains(msg))return;const related=prior.filter(r=>r.scope===k&&r.module===key);
+ const msg=E('p','Loading your saved edits…');msg.setAttribute('role','status');panel.append(msg);
+ let prior;
+ try{prior=await scopePending(x,p,g)}catch(e){
+  if(!panel.contains(msg))return;msg.textContent='Could not load your saved edits: '+(e.code||e.message)+'. Tap Retry. No existing records were changed.';
+  panel.append(B('Retry edit access',()=>scopeEditable(panel,data,key,access)));return;
+ }
+ if(!msg.isConnected||!panel.contains(msg))return;const related=prior.filter(r=>r.scope===k&&r.module===key);
  const sort=(a,b)=>(a.createdAt?.seconds||0)-(b.createdAt?.seconds||0)||(a.createdAt?.nanoseconds||0)-(b.createdAt?.nanoseconds||0)||a.id.localeCompare(b.id);
  related.filter(r=>r.status==='pending').sort(sort).forEach(r=>scopeEditOverlay(data,r));
  const report=()=>{const waiting=related.filter(r=>r.status==='pending').length,rejected=related.filter(r=>r.status==='rejected');msg.textContent=(waiting?waiting+' changes saved · awaiting school sync. ':'')+(rejected.length?rejected.length+' change(s) need review: '+rejected.at(-1).reason:'')};report();
@@ -53,12 +58,12 @@ async function scopeEditable(panel,data,key,access){
    if(key==='friday')add('Total marks / 100',scopeEditValue(data,{module:key,student:r.id,date}),{term:-1,subject:'',date},100);
    if(key==='studentAttendance')add('Attendance',scopeEditValue(data,{module:key,student:r.id,date}),{term:-1,subject:'',date});
    const form={student:r.id,fields};forms.push(form);
-   if(key!=='studentAttendance')card.append(B('Save · '+r.name,()=>submit([form])));
+   if(key!=='studentAttendance')card.append(B('Save · '+r.name,()=>submit([form]).catch(e=>{msg.textContent='Save failed: '+(e.code||e.message);throw e})));
    grid.append(card);
   }
   if(!forms.length)grid.append(E('p','No enrolled students in this class.'));
   container.append(grid);
-  if(key==='studentAttendance')container.append(B('Save attendance',()=>submit(forms)));
+  if(key==='studentAttendance')container.append(B('Save attendance',()=>submit(forms).catch(e=>{msg.textContent='Save failed: '+(e.code||e.message);throw e})));
  }
  async function submit(forms){
   const fresh=await scopeGet(x,p.id);if(!fresh?.enabled||fresh.revision!==g.revision)throw Error('Class assignment changed. Refresh first.');
@@ -91,17 +96,56 @@ async function scopeEditable(panel,data,key,access){
  }
 }
 
-// Owner-only reconciliation: refresh ACL/published data from the active session,
-// import pending edits via the normal revision-aware workspace save, then acknowledge.
+// Upgrade existing published grants even when the Owner is viewing a profile.
+// Class edits remain UID-bound; this never creates a grant or adds another class.
+async function scopeUpgradeExistingGrant(f,db,teacherId,source,staff,{onlyMissing=false}={}){
+ if(!owner())throw Error('Owner required');
+ const grantRef=f.db.doc(db,'advanceClassGrants',teacherId);
+ const grantSnap=await f.db.getDocFromServer(grantRef);if(!grantSnap.exists())return {ready:0,total:0,reason:'No published class assignment'};
+ const g=grantSnap.data();if(!g.enabled)return {ready:0,total:0,reason:'Class access disabled'};
+ if(g.sessionId!==source.id)return {ready:0,total:g.scopes.length,reason:'Published assignment belongs to another session. Publish the current assignment.'};
+ if(staff?.role!=='Teacher'||staff.employmentStatus==='Leave'||/leave|blocked|deleted/i.test(staff.status||''))return {ready:0,total:g.scopes.length,reason:'Teacher agreement is inactive or missing'};
+ let ready=0;const reasons=[];
+ for(const k of g.scopes){
+  const ref=f.db.doc(db,'advanceClassGrants',teacherId,'classes',k);
+  try{
+   const result=await f.db.runTransaction(db,async tx=>{
+    const latest=await tx.get(grantRef),old=await tx.get(ref);
+    if(!latest.exists()||!old.exists()||latest.data().revision!==g.revision||!latest.data().enabled||old.data().revision!==g.revision)return 'Class authorization changed';
+    const prior=old.data(),cls=JSON.parse(prior.payload).classId,c=(source.classes||[]).find(v=>String(v.id)===String(cls)&&v.active!==false);
+    if(!c)return 'Published class is not in the active session';
+    // The existing owner-issued grant is authoritative for legacy records; when
+    // a newer explicit agreement exists it must also contain this class.
+    if(g.duty==='Teacher'&&Array.isArray(staff.assignedClasses)&&staff.assignedClasses.length&&!staff.assignedClasses.some(v=>String(v)===String(c.id)))return 'Agreement no longer assigns this class';
+    if(onlyMissing&&prior.acl?.classId===String(c.id)&&Array.isArray(prior.acl.terms)&&Array.isArray(prior.acl.attendanceDates)&&Array.isArray(prior.acl.fridayDates))return '';
+    const data=window.AdvanceClassScopeProjection(source,c,g.modules,teacherId),payload=JSON.stringify(data),acl=data.editAcl;
+    if(new TextEncoder().encode(payload).length>600000)throw Error('Class projection too large');
+    if(prior.payload!==payload||JSON.stringify(prior.acl)!==JSON.stringify(acl))tx.set(ref,{revision:g.revision,sessionId:g.sessionId,payload,acl});
+    return '';
+   });
+   if(result)reasons.push(result);else ready++;
+  }catch(e){reasons.push(e.code||e.message)}
+ }
+ return {ready,total:g.scopes.length,reason:reasons.join('; ')};
+}
+
+// Owner-only reconciliation: initialize the class ACL first; a failed workspace
+// flush or an open form must never block that independent migration.
 let scopeOwnerBusy=false;
 async function scopeOwnerSync(){
  if(scopeOwnerBusy||!owner()||!BOOT.cloud||!window.AdvanceClassScopeApplyChanges||document.hidden)return;
- if(document.querySelector('#dialog[open],#root [data-dirty],#root [data-session-step-dirty]')||document.activeElement?.matches?.('#root input:not([type=button]):not([type=submit]),#root textarea,#root select,[contenteditable=true]'))return;
  scopeOwnerBusy=true;
  try{
-  await BOOT.flush();
   const {f}=await context(),db=f.db.getFirestore(f.authentication.app);
   const grants=(await f.db.getDocsFromServer(f.db.collection(db,'advanceClassGrants'))).docs;
+  const source=window.AdvanceClassScopeSource();
+  for(const g of grants){
+   if(!g.data().enabled)continue;
+   const result=await scopeUpgradeExistingGrant(f,db,g.id,source,S.employeeDirectory?.records?.[g.id],{onlyMissing:true});
+   if(result.reason)console.warn('Class edit access initialization pending',g.id,result.reason);
+  }
+  if(document.querySelector('#dialog[open],#root [data-dirty],#root [data-session-step-dirty]')||document.activeElement?.matches?.('#root input:not([type=button]):not([type=submit]),#root textarea,#root select,[contenteditable=true]'))return;
+  await BOOT.flush();
   const pending=[];
   for(const g of grants){
    const ref=f.db.collection(db,'advanceClassGrants',g.id,'edits');
@@ -110,32 +154,21 @@ async function scopeOwnerSync(){
   }
   pending.sort((a,b)=>(a.record.createdAt?.seconds||0)-(b.record.createdAt?.seconds||0)||(a.record.createdAt?.nanoseconds||0)-(b.record.createdAt?.nanoseconds||0)||a.id.localeCompare(b.id));
   const outcomes=pending.length?await window.AdvanceClassScopeApplyChanges(pending.slice(0,150)):[];
-  // Publish only the same existing grant's classes; never create or expand a grant automatically.
-  const source=window.AdvanceClassScopeSource();
-  for(const snap of grants){
-   const g=snap.data();if(!g.enabled||g.sessionId!==source.id)continue;
-   const staff=S.employeeDirectory?.records?.[snap.id];if(staff?.role!=='Teacher'||staff.employmentStatus==='Leave'||/leave|blocked|deleted/i.test(staff.status||''))continue;
-   for(const k of g.scopes){
-    const ref=f.db.doc(db,'advanceClassGrants',snap.id,'classes',k);
-    await f.db.runTransaction(db,async tx=>{
-     const grantSnap=await tx.get(f.db.doc(db,'advanceClassGrants',snap.id)),old=await tx.get(ref);
-     if(!grantSnap.exists()||!old.exists()||grantSnap.data().revision!==g.revision||!grantSnap.data().enabled||old.data().revision!==g.revision)return;
-     const prior=old.data(),cls=JSON.parse(prior.payload).classId,c=(source.classes||[]).find(v=>v.id===cls&&v.active!==false);
-     if(!c||g.duty==='Teacher'&&!(staff.assignedClasses||[]).includes(c.id))return;
-     const data=window.AdvanceClassScopeProjection(source,c,g.modules,snap.id),payload=JSON.stringify(data),acl=data.editAcl;
-     if(new TextEncoder().encode(payload).length>600000)throw Error('Class projection too large');
-     if(prior.payload!==payload||JSON.stringify(prior.acl)!==JSON.stringify(acl))tx.set(ref,{revision:g.revision,sessionId:g.sessionId,payload,acl});
-    })
-   }
+  const latest=window.AdvanceClassScopeSource(),ready=new Set();
+  for(const g of grants){
+   if(!g.data().enabled){ready.add(g.id);continue}
+   const result=await scopeUpgradeExistingGrant(f,db,g.id,latest,S.employeeDirectory?.records?.[g.id]);
+   if(!result.reason)ready.add(g.id);else console.warn('Class snapshot refresh pending',g.id,result.reason);
   }
-  // Mark receipts only after workspace save and refreshed projections succeed.
-  for(let i=0;i<outcomes.length;i+=400){
+  // Acknowledge only after the corresponding teacher snapshot has refreshed.
+  const acknowledged=outcomes.filter(a=>ready.has(a.teacher));
+  for(let i=0;i<acknowledged.length;i+=400){
    const batch=f.db.writeBatch(db);
-   for(const a of outcomes.slice(i,i+400))batch.update(f.db.doc(db,'advanceClassGrants',a.teacher,'edits',a.id),{status:a.status,reason:a.reason,processedAt:f.db.serverTimestamp()});
+   for(const a of acknowledged.slice(i,i+400))batch.update(f.db.doc(db,'advanceClassGrants',a.teacher,'edits',a.id),{status:a.status,reason:a.reason,processedAt:f.db.serverTimestamp()});
    await batch.commit();
   }
   if(outcomes.length)window.AdvanceClassScopeRefreshOwner?.();
  }catch(e){console.warn('Class record synchronization pending',e.code||e.message)}
  finally{scopeOwnerBusy=false}
 }
-if(typeof owner==='function'&&owner()&&BOOT.cloud){setTimeout(scopeOwnerSync,1500);setInterval(scopeOwnerSync,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)scopeOwnerSync()})}
+if(typeof owner==='function'&&owner()&&BOOT.cloud){setTimeout(scopeOwnerSync,300);setInterval(scopeOwnerSync,10000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)scopeOwnerSync()})}
