@@ -1,6 +1,6 @@
 // Scope grants are owner-issued and UID-bound. No shared-workspace read for appointed teachers.
 const scopeModules=['diary','exams','friday','studentAttendance','selfAttendance','syllabus','books','calendar','feesRead'];
-const scopeLabels={diary:'Student Diary',exams:'Term examinations',friday:'Friday tests',studentAttendance:'Student attendance',selfAttendance:'My attendance',syllabus:'Syllabus calendar',books:'Books',calendar:'Calendar',feesRead:'Fee clearance'};
+const scopeLabels={diary:'Student Diary',exams:'Term examinations',friday:'Friday tests',studentAttendance:'Student attendance',selfAttendance:'My attendance',syllabus:'Syllabus',books:'Books',calendar:'Calendar',feesRead:'Fee clearance'};
 function scopeRef(x,id){return x.f.db.doc(x.f.db.getFirestore(x.app),'advanceClassGrants',id)}
 async function scopeGet(x,id){const d=await x.f.db.getDocFromServer(scopeRef(x,id));return d.exists()?d.data():null}
 function scopeTable(panel,head,rows){const table=E('table'),thead=E('thead'),tr=E('tr');head.forEach(v=>tr.append(E('th',v)));thead.append(tr);table.append(thead);const tbody=E('tbody');for(const row of rows){const r=E('tr');row.forEach(v=>r.append(E('td',String(v??'—'))));tbody.append(r)}table.append(tbody);const wrap=E('div');wrap.style.overflowX='auto';wrap.append(table);panel.append(wrap)}
@@ -8,6 +8,7 @@ function scopeSelect(panel,label,items,onChange){const l=E('label',label),s=E('s
 async function scopeModule(panel,data,key,access){
  if(key==='diary')return diaryTeacher(panel,data,access);
  if(key==='selfAttendance')return scopeOwnAttendance(panel,data);
+ if(['syllabus','calendar'].includes(key)&&access?.g.duty==='Teacher'&&access.acl)return scopeActivityEditor(panel,data,key,access);
  if(access?.g.duty==='Teacher'&&scopeWriteModules.includes(key)){
   if(access.acl)return scopeEditable(panel,data,key,access);
   panel.replaceChildren(E('h3',scopeLabels[key]),E('p','Edit permission is not yet activated for '+data.name+' ('+access.p.id+'). The saved class assignment is intact. Owner can activate it from the Teacher profile → Secure class access → Save class permissions.'));
@@ -71,7 +72,7 @@ window.AdvanceClassScopeOwner=function(r,box){
  if(g?.enabled&&g.sessionId===source.id){for(const k of g.scopes){const d=(await f.db.getDocFromServer(f.db.doc(db,'advanceClassGrants',r.id,'classes',k))).data();if(d?.revision===g.revision){const v=JSON.parse(d.payload);selected[v.classId]=d.acl?.modules||v.modules||[]}}}
  else if(!g)for(const id of r.assignedClasses||[])selected[id]=panelClassModules;
  const values={};
- for(const c of (source.classes||[]).filter(c=>c.active!==false)){const section=E('section');section.className='panel';section.append(E('h4',c.name));values[c.id]={};
+ for(const c of (source.classes||[]).filter(c=>c.active!==false)){const section=E('section');section.className='panel';section.append(E('h4',c.name));const events=Object.entries(source.advanceClassCalendar?.[c.id]||{}).sort();if(events.length){const eventBox=E('div');eventBox.hidden=true;section.append(B('View class calendar entries',()=>{eventBox.hidden=!eventBox.hidden}),eventBox);scopeTable(eventBox,['Date','Class event'],events)}values[c.id]={};
   for(const k of panelClassModules){const label=E('label'),input=E('input');input.type='checkbox';input.checked=(selected[c.id]||[]).includes(k);label.append(input,E('span',scopeLabels[k]));section.append(label);values[c.id][k]=input}rows.append(section)}
  status.textContent='Class permissions only · no school-wide access.';
  const button=B('Save class permissions',async()=>{button.disabled=true;try{status.textContent='Saving…';const selection=Object.fromEntries(Object.entries(values).map(([id,checks])=>[id,Object.keys(checks).filter(k=>checks[k].checked)]));await publishPanelGrant(f,db,r,source,selection);await ownerCall({id:r.id,action:'permissions',permissions:{}});

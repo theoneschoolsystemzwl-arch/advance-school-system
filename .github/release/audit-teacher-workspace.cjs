@@ -108,6 +108,16 @@ const p=Object.fromEntries(keys.map(k=>[k,'write']));
    await assertSucceeds(setDoc(edit(t,'b'.repeat(32)),change));
    await assertFails(setDoc(edit(t,'c'.repeat(32)),{...change,module:'friday',term:-1,subject:'',date:'2026-01-02',value:75}));
    await assertFails(setDoc(edit(t,'d'.repeat(32)),{...change,student:'ST9'}));
+   if(fs.readFileSync('firestore-owner.rules','utf8').includes('syllabusSlots')){
+     const slot='["jan","Math",0]';
+     await assertSucceeds(updateDoc(grant(owner),{modules:['exams','friday','syllabus','calendar']}));
+     await assertSucceeds(updateDoc(cls(owner),{acl:{classId:'play',students:['ST1'],subjects:{math:25},terms:[0],fridayDates:['2026-01-02'],attendanceDates:[],diaryDates:[],modules:['exams','syllabus','calendar'],syllabusSlots:[slot],calendarDates:['2026-01-02']}}));
+     const syllabus={...change,module:'syllabus',student:'',term:-1,date:slot,subject:'classwork',value:'Read chapter',expected:''};
+     await assertSucceeds(setDoc(edit(t,'e'.repeat(32)),syllabus));
+     await assertFails(setDoc(edit(t,'f'.repeat(32)),{...syllabus,date:'wrong-slot'}));
+     const calendar={...syllabus,module:'calendar',subject:'',date:'2026-01-02',value:'Class event'};
+     await assertSucceeds(setDoc(edit(t,'1'.repeat(32)),calendar));await assertFails(setDoc(edit(t,'2'.repeat(32)),{...calendar,date:'2027-01-01'}));
+   }
    const student=db('student');
    await assertSucceeds(setDoc(acc(owner,'ST1'),{id:'ST1',role:'Student',uid:'student',alias:'student@test.invalid',status:'active',profile:{id:'ST1',role:'Student',permissions:{}}}));
    await assertSucceeds(setDoc(ppanel(owner),{uid:'student',role:'Student',payload:'{"children":[{"id":"ST1"}]}'}));

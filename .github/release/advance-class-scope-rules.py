@@ -135,3 +135,18 @@ s=s.replace(marker,'''    match /advanceRolePanels/{id} {
     }
 '''+marker,1)
 p.write_text(s)
+
+# Class syllabus and class-level calendar updates use the same immutable queue.
+Path('/tmp/pre-role-activities.rules').write_text(s)
+s=s.replace("'diaryDates','modules']","'diaryDates','modules','syllabusSlots','calendarDates']")
+s=s.replace("request.resource.data.acl.attendanceDates.size() <= 1100","request.resource.data.acl.attendanceDates.size() <= 1100 && (!('syllabusSlots' in request.resource.data.acl) || (request.resource.data.acl.syllabusSlots is list && request.resource.data.acl.syllabusSlots.size() <= 2500)) && (!('calendarDates' in request.resource.data.acl) || (request.resource.data.acl.calendarDates is list && request.resource.data.acl.calendarDates.size() <= 1100))")
+s=s.replace("d.student is string && d.student in a.students && d.module","d.student is string && ((d.module in ['syllabus','calendar'] && d.student == '') || d.student in a.students) && d.module")
+old="d.value in ['','P','A','L'] && d.expected in ['','P','A','L'])"
+assert s.count(old)==1
+s=s.replace(old,old+""" ||
+              (d.module == 'syllabus' && d.student == '' && d.term == -1 && 'syllabusSlots' in a && d.date in a.syllabusSlots &&
+                d.subject in ['chapterName','pageFrom','pageTo','classwork','homework','notes'] &&
+                d.value is string && d.value.size() <= 350 && d.expected is string && d.expected.size() <= 1200) ||
+              (d.module == 'calendar' && d.student == '' && d.term == -1 && d.subject == '' && 'calendarDates' in a &&
+                d.date in a.calendarDates && d.value is string && d.value.size() <= 350 && d.expected is string && d.expected.size() <= 350)""")
+p.write_text(s)

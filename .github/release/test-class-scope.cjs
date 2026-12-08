@@ -19,6 +19,10 @@ const limited=ctx.window.AdvanceClassScopeProjection(x,c,['books'],'T1');assert.
  assert.equal(session.yearResults.S1[0][0].obtained,4);assert.equal(session.fridayExamResults[d].S1[0].obtained,82);assert.equal(session.tossAttendance.student.S1[d],'P');assert.equal(session.yearResults.S2,undefined);
  assert.equal(saves,1);assert.ok(flushes>=2);
  const replay=await ctx.window.AdvanceClassScopeApplyChanges([op('a',{})]);assert.equal(replay[0].status,'applied');assert.equal(saves,1);
+ session.syllabusPlans=[{recordType:'syllabusPlanner',classId:'one',monthlyPlans:{jan:{Mathematics:[{classwork:'Old topic'}]}}}];
+ const entry=JSON.stringify(['jan','Mathematics',0]);
+ const activities=await ctx.window.AdvanceClassScopeApplyChanges([op('syllabus',{module:'syllabus',student:'',term:-1,subject:'classwork',date:entry,value:'New topic',expected:'Old topic'}),op('calendar',{module:'calendar',student:'',term:-1,subject:'',date:d,value:'Class quiz',expected:''}),op('invalidCalendar',{module:'calendar',student:'',term:-1,subject:'',date:'2027-01-01',value:'Invalid',expected:''})]);
+ assert.deepEqual(Array.from(activities,v=>v.status),['applied','applied','rejected']);assert.equal(session.syllabusPlans[0].monthlyPlans.jan.Mathematics[0].classwork,'New topic');assert.equal(session.advanceClassCalendar.one[d],'Class quiz');
  console.log('PASS scoped exam, Friday and attendance imports; no other-class edits; conflicts and replay handled; monthly self attendance');
 })().catch(e=>{console.error(e);process.exitCode=1});
 
@@ -29,7 +33,7 @@ const limited=ctx.window.AdvanceClassScopeProjection(x,c,['books'],'T1');assert.
  let stored={revision:'rev',sessionId:'session',payload:JSON.stringify({classId:'play'})},writes=0;
  const snapshot=value=>({exists:()=>!!value,data:()=>value});
  const f={db:{doc:(_, ...a)=>a.join('/'),getDocFromServer:async()=>snapshot(g),runTransaction:async(_,cb)=>cb({get:async ref=>snapshot(ref.endsWith('/c0')?stored:g),set:(ref,value)=>{writes++;stored=value}})}};
- const acl={classId:'play',students:['ST1'],terms:[0],attendanceDates:[],fridayDates:[]};
+ const acl={syllabusSlots:[],calendarDates:[],classId:'play',students:['ST1'],terms:[0],attendanceDates:[],fridayDates:[]};
  const v={panelClassModules:['exams'],owner:()=>true,TextEncoder,window:{AdvanceClassScopeProjection:()=>({classId:'play',editAcl:acl})},f};
  vm.createContext(v);vm.runInContext(code.slice(start,end),v);
  const source={id:'session',classes:[{id:'play',active:true},{id:'other',active:true}]};

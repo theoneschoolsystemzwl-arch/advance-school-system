@@ -96,6 +96,30 @@ async function scopeEditable(panel,data,key,access){
  }
 }
 
+// Editable class-specific calendar events and actual saved syllabus study slots.
+async function scopeActivityEditor(panel,data,key,access){
+ const {x,p,g,k,acl}=access;panel.replaceChildren(E('h3',scopeLabels[key]+' · '+data.name));
+ const status=E('p','Loading saved changes…'),body=E('div');panel.append(status,body);
+ let pending;
+ try{pending=(await scopePending(x,p,g)).filter(r=>r.scope===k&&r.module===key&&r.status==='pending')}catch(e){status.textContent='Unable to load: '+(e.code||e.message);panel.append(B('Retry',()=>scopeActivityEditor(panel,data,key,access)));return}
+ if(!status.isConnected||!panel.contains(status))return;
+ const rows=key==='syllabus'?(data.syllabus||[]).filter(r=>(acl.syllabusSlots||[]).includes(r.key)):Object.entries(data.classCalendar||{}).map(([date,value])=>({date,value}));
+ const dates=key==='calendar'?acl.calendarDates||[]:[];
+ status.textContent='Class-specific updates only. Saved changes synchronize to the school.';
+ if(key==='calendar'){
+  panel.append(E('h4','School calendar (view only)'));scopeTable(panel,['Event','Start','End'],(data.calendar||[]).map(r=>[r.name,r.start,r.end]));panel.append(E('h4','Class event or reminder'));
+ }else if(!rows.length){status.textContent='No syllabus study slots exist yet. Owner or Admin must initialize the class syllabus in the Syllabus Generator.';return}
+ const fields=key==='syllabus'?[['chapterName','Chapter / topic'],['pageFrom','Page from'],['pageTo','Page to'],['classwork','Classwork'],['homework','Homework'],['notes','Notes']]:[['','Class event / reminder']];
+ const options=key==='syllabus'?rows.map(r=>[r.key,r.label]):dates.map(d=>[d,d]);
+ if(!options.length){status.textContent='No editable class dates.';return}
+ const select=scopeSelect(panel,key==='syllabus'?'Study slot':'Date',options,show);panel.append(body);if(key==='calendar'){const today=new Date().toISOString().slice(0,10);if(dates.includes(today))select.value=today}show(select.value);
+ function show(date){body.replaceChildren();const edits=[];for(const [field,label] of fields){const value=key==='syllabus'?rows.find(r=>r.key===date)?.fields?.[field]??'':rows.find(r=>r.date===date)?.value??'';const latest=pending.filter(r=>r.date===date&&r.subject===field).sort((a,b)=>(a.createdAt?.seconds||0)-(b.createdAt?.seconds||0)).at(-1);const base=latest?.value??value,input=E('textarea'),l=E('label',label);input.value=base;input.maxLength=350;input.rows=2;l.append(input);body.append(l);edits.push({field,input,base})}
+ const button=B('Save '+(key==='calendar'?'class event':'syllabus'),async()=>{button.disabled=true;try{const f=x.f.db,db=f.getFirestore(x.app),batch=f.writeBatch(db),records=[];
+ for(const item of edits){const value=item.input.value.trim();if(value===item.base)continue;const id=crypto.randomUUID().replaceAll('-',''),record={revision:g.revision,sessionId:g.sessionId,scope:k,classId:data.classId,module:key,student:'',term:-1,date,subject:item.field,value,expected:item.base,status:'pending',createdAt:f.serverTimestamp()};batch.set(f.doc(db,'advanceClassGrants',p.id,'edits',id),record);records.push(record)}
+ if(!records.length){status.textContent='No changes.';return}await batch.commit();for(const r of records)pending.push({...r,createdAt:{seconds:Date.now()/1000}});status.textContent='Saved successfully ✓ · awaiting school sync';show(date);
+ }catch(e){status.textContent='Save failed: '+(e.code||e.message)}finally{button.disabled=false}});body.append(button)}
+}
+
 // Upgrade existing published grants even when the Owner is viewing a profile.
 // Class edits remain UID-bound; this never creates a grant or adds another class.
 async function scopeUpgradeExistingGrant(f,db,teacherId,source,staff,{onlyMissing=false}={}){
@@ -117,7 +141,7 @@ async function scopeUpgradeExistingGrant(f,db,teacherId,source,staff,{onlyMissin
     // The existing owner-issued grant is authoritative for legacy records; when
     // a newer explicit agreement exists it must also contain this class.
     if(g.duty==='Teacher'&&Array.isArray(staff.assignedClasses)&&staff.assignedClasses.length&&!staff.assignedClasses.some(v=>String(v)===String(c.id)))return 'Agreement no longer assigns this class';
-    if(onlyMissing&&prior.acl?.modules&&prior.acl?.classId===String(c.id)&&Array.isArray(prior.acl.terms)&&Array.isArray(prior.acl.attendanceDates)&&Array.isArray(prior.acl.fridayDates))return '';
+    if(onlyMissing&&prior.acl?.modules&&prior.acl?.syllabusSlots&&prior.acl?.calendarDates&&prior.acl?.classId===String(c.id)&&Array.isArray(prior.acl.terms)&&Array.isArray(prior.acl.attendanceDates)&&Array.isArray(prior.acl.fridayDates))return '';
     const modules=(prior.acl?.modules||JSON.parse(prior.payload).modules||g.modules).filter(k=>g.modules.includes(k)&&panelClassModules.includes(k));const data=window.AdvanceClassScopeProjection(source,c,modules,teacherId),payload=JSON.stringify(data),acl={...data.editAcl,modules};
     if(new TextEncoder().encode(payload).length>600000)throw Error('Class projection too large');
     if(prior.payload!==payload||JSON.stringify(prior.acl)!==JSON.stringify(acl))tx.set(ref,{revision:g.revision,sessionId:g.sessionId,payload,acl});
@@ -148,6 +172,7 @@ async function scopeOwnerSync(){
   }
   if(document.querySelector('#dialog[open],#root [data-dirty],#root [data-session-step-dirty]')||document.activeElement?.matches?.('#root input:not([type=button]):not([type=submit]),#root textarea,#root select,[contenteditable=true]'))return;
   await BOOT.flush();
+  let retired=false;for(const r of Object.values(S.employeeDirectory?.records||{})){if(r.role==='Teacher'&&Object.keys(r.permissions||{}).length){r.permissions={};retired=true}}if(retired){if(!save())throw Error('Retired Teacher permissions could not queue');await BOOT.flush()}
   const pending=[];
   for(const g of grants){
    const ref=f.db.collection(db,'advanceClassGrants',g.id,'edits');
