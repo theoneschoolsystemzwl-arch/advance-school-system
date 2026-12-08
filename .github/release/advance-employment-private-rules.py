@@ -69,3 +69,5 @@ p.write_text(source)
 
 # Personal attendance is private, timestamped and audited before hosting publication.
 runpy.run_path(str(Path(__file__).with_name('advance-teacher-punch-rules.py')))
+# Canonical AC family IDs, preserving the migration baseline.
+runpy.run_path(str(Path(__file__).with_name('advance-family-login-rules.py')))
