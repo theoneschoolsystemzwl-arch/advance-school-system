@@ -1,0 +1,55 @@
+name: S08 independent cutover read-only readiness
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/s08-independent-readiness.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@v2
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Inspect School Eight only; no writes or record contents in logs
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.error
+          p='toss-school-eight'
+          h={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
+          def read(url,body=None):
+              req=urllib.request.Request(url,headers=h,data=None if body is None else json.dumps(body).encode())
+              try:
+                  with urllib.request.urlopen(req,timeout=25) as r:return json.load(r)
+              except urllib.error.HTTPError as e:
+                  print('Read permission/status:',e.code); return None
+          apps=read('https://firebase.googleapis.com/v1beta1/projects/'+p+'/webApps')
+          if apps is not None:
+              print('FIREBASE WEB APP COUNT:',len(apps.get('apps',[])))
+          auth=read('https://identitytoolkit.googleapis.com/v1/projects/'+p+'/accounts:batchGet?maxResults=2')
+          if auth is not None: print('AUTH ACCOUNT COUNT:',len(auth.get('users',[])),'MORE:',bool(auth.get('nextPageToken')))
+          firestore=read('https://firestore.googleapis.com/v1/projects/'+p+'/databases/(default)/documents:listCollectionIds',{'pageSize':100})
+          if firestore is not None:
+              ids=firestore.get('collectionIds',[])
+              print('ROOT COLLECTION COUNT:',len(ids),'MORE:',bool(firestore.get('nextPageToken')))
+              print('MASTER WORKSPACE SCHEMA PRESENT:',any(x.startswith('advance') for x in ids))
+          for name in ('cloud.firestore','firebase.storage'):
+              rules=read('https://firebaserules.googleapis.com/v1/projects/'+p+'/releases/'+name)
+              print('RULE ACCESS',name, rules is not None)
+          site=read('https://firebasehosting.googleapis.com/v1beta1/sites/'+p+'/releases?pageSize=1')
+          if site is not None: print('HOSTING RELEASE EXISTS:',bool(site.get('releases')))
+          print('READ-ONLY AUDIT COMPLETE: no writes, data or permissions changed')
+          PY
