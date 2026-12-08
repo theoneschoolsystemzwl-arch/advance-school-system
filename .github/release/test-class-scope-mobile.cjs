@@ -53,7 +53,7 @@ assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashbo
   await page.getByRole('button',{name:'My attendance',exact:true}).click();
   await page.getByText('08:00',{exact:true}).waitFor();
   await page.getByRole('button',{name:'My pay',exact:true}).click();
-  await page.getByText('2026-12',{exact:true}).waitFor();
+  await page.getByRole('cell',{name:'2026-12',exact:true}).waitFor();
   const edits=await page.evaluate(()=>window.testWrites.map(v=>v.record));
   assert.deepEqual(edits.map(v=>[v.module,v.student,v.value]),[['exams','ST1',20],['friday','ST1',85],['studentAttendance','ST1','A']]);
   assert.ok(edits.every(v=>v.scope==='c0'&&v.classId==='play'&&v.status==='pending'));
