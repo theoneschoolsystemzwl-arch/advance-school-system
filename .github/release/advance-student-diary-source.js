@@ -5,8 +5,8 @@ window.AdvanceDiaryContext=function(){
  for(const [id,e] of Object.entries(x.familyEnrollments||{})){
   if(['leave','inactive','deleted'].includes(String(e.status||'').toLowerCase())||!classes.some(c=>c.id===String(e.classId)))continue;
   const student=registry.students[id],account=e.account||student?.account;
-  for(const key of [student?.ad||id,account&&account+'-F',account&&account+'-M']){
-   if(!key||!(/^(?:ST[1-9][0-9]*|AC[1-9][0-9]*-[FM])$/.test(key)))continue;
+  for(const key of [student?.ad||id,account,account&&account+'-F',account&&account+'-M']){
+   if(!key||!(/^(?:ST[1-9][0-9]*|AC[1-9][0-9]*(?:-[FM])?)$/.test(key)))continue;
    const list=members[key]??=[];if(!list.includes(String(e.classId)))list.push(String(e.classId));
   }
  }

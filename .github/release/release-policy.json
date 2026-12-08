@@ -1,7 +1,7 @@
 {
   "kind": "development",
-  "title": "Dynamic Teacher Dashboard and secure personal attendance",
-  "notesUr": "مقررہ کلاسوں کے طلبہ، روزانہ اٹینڈنس، ذاتی تنخواہ، محفوظ چیک ان اور چیک آؤٹ، پروفائل سیٹنگ اور نیچے اجازت یافتہ ٹیبز۔",
+  "title": "Single Family Login — AC account number",
+  "notesUr": "ہر فیملی کی ایک AC آئی ڈی، والدین اور تمام بچوں کے لیے ایک پاس ورڈ، پرانے لاگ ان کی محفوظ منتقلی، اور بچوں کے ST نمبرز صرف تعلیمی ریکارڈ کے لیے۔",
   "requiredFeatures": [],
   "masterOnly": true,
   "excludedSchoolIds": []
