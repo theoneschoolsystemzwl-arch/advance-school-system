@@ -1,8 +1,8 @@
 {
   "kind": "development",
-  "title": "Class-wise Permission and Read Only — Appearance in Admin Settings",
-  "notesUr": "ہر کلاس کے اندر الگ Save، ہر سرگرمی کے لیے Permission اور Read Only، Student Diary سمیت محفوظ سرور اجازت، اور Appearance صرف Admin Settings میں۔",
+  "title": "Dynamic Teacher Dashboard and secure personal attendance",
+  "notesUr": "مقررہ کلاسوں کے طلبہ، روزانہ اٹینڈنس، ذاتی تنخواہ، محفوظ چیک ان اور چیک آؤٹ، پروفائل سیٹنگ اور نیچے اجازت یافتہ ٹیبز۔",
   "requiredFeatures": [],
-  "masterOnly": false,
+  "masterOnly": true,
   "excludedSchoolIds": []
 }
