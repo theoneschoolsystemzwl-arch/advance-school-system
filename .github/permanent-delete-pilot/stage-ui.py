@@ -6,6 +6,7 @@ from pathlib import Path
 import json, sys, re
 root=Path(sys.argv[1])
 target=sys.argv[2] if len(sys.argv)>2 else 'S17'
+queue='--preview-queue' in sys.argv[3:]
 words='one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen'.split()
 projects={'MASTER':'advance-school-system-zwl-2026',**{f'S{i+1:02d}':'toss-school-'+w for i,w in enumerate(words)}}
 if target not in projects: raise SystemExit('Unknown TOSS school')
@@ -23,9 +24,11 @@ if a.count(anchor)!=1 or b.count("const advanceStartupScripts=[")!=1 or 'Advance
 a=a.replace(anchor,anchor+"+(owner()&&window.AdvancePermanentUserPanel?window.AdvancePermanentUserPanel():'')")
 line=next(x for x in b.splitlines() if x.startswith('const advanceStartupScripts=['))
 if not line.endswith('];'): raise SystemExit('Unexpected startup script list')
-b=b.replace(line,line[:-2]+",'/owner-permanent-delete-pilot.js?v=disabled-pilot-"+target.lower()+"-3'];")
+b=b.replace(line,line[:-2]+(",'/owner-permanent-delete-queue.js?v=preview-"+target.lower()+"-1'" if queue else '')+",'/owner-permanent-delete-pilot.js?v=disabled-pilot-"+target.lower()+"-4'];")
 panel=Path(__file__).with_name('owner-panel.js').read_text().replace('__TOSS_BOUND_PROJECT__',project).replace('__TOSS_BOUND_SCHOOL__',target)
 app.write_text(a)
 boot.write_text(b)
 (root/'owner-permanent-delete-pilot.js').write_text(panel)
+if queue:
+    (root/'owner-permanent-delete-queue.js').write_text(Path(__file__).with_name('queue-client.js').read_text().replace('__TOSS_BOUND_PROJECT__',project))
 print(target+': disabled pilot UI staged; no deployment.')
