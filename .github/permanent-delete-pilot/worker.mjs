@@ -49,7 +49,7 @@ export function createWorker(adapter,{executionEnabled=false}={}){
     const {p,blockers,fingerprint}=draft(input,request,boundProject);
     return {projectId:boundProject,role:request.role,id:request.id,affectedSessions:p.sessionsAffected,
       childCount:p.studentCount,serials:p.ids,blockers,fingerprint,executionEnabled:executionEnabled===true,
-      ...(input.counts?{inventoryCounts:Object.fromEntries(Object.entries(input.counts).filter(([k,v])=>['documentsScanned','matchedExternalDocuments','matchedHistoricalChunks','authIdentities','unknownRoots'].includes(k)&&Number.isSafeInteger(v)&&v>=0))}:{})};
+      ...(input.counts?{inventoryCounts:Object.fromEntries(Object.entries(input.counts).filter(([k,v])=>['documentsScanned','matchedExternalDocuments','matchedHistoricalChunks','authIdentities','unknownRoots','externalCleanupCandidates','sharedPatches','unresolvedReferences'].includes(k)&&Number.isSafeInteger(v)&&v>=0))}:{})};
   }
   async function execute(request,token){
     validateTarget(request,boundProject);

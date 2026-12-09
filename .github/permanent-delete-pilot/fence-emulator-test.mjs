@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto';
 import { createWorkspaceStore } from './workspace-store.mjs';
 import { loadWorkspace } from './firebase-inspector.mjs';
 import { getAuth } from 'firebase-admin/auth';
+import { createAuthStore } from './auth-store.mjs';
+import { createExternalStore } from './external-store.mjs';
 import { createFenceStore } from './fence-store.mjs';
 const projectId='advance-school-system-zwl-2026',ownerUid='synthetic-toss-owner';
 const local=v=>/^(127\.0\.0\.1|localhost):\d+$/.test(v||'');
@@ -51,7 +53,35 @@ try{
  await assert.rejects(store.acquireFence(args),/locked/);
  assert.equal((await write('advanceSparkAccounts/A1',epoch1,'blocked')).status,403);
  assert.equal((await read('advanceSparkAccounts/A1',epoch1)).status,200);
- await account.delete();
+ const authStore=createAuthStore({db,auth,projectId,ownerUid});
+ const oldAlias='synthetic-a1@'+projectId+'.firebaseapp.com';
+ const oldUser=await auth.createUser({uid:'synthetic-old-a1',email:oldAlias,password});
+ const identity={uid:oldUser.uid,alias:oldAlias,creationTime:oldUser.metadata.creationTime};
+ await assert.rejects(authStore.purgeReviewed(fence,[{...identity,uid:ownerUid}]),/evidence/);
+ await assert.rejects(authStore.purgeReviewed(fence,[{...identity,creationTime:'wrong-generation'}]),/generation/);
+ assert.equal((await authStore.purgeReviewed(fence,[identity])).verifiedAbsent,1);
+ await assert.rejects(auth.getUser(oldUser.uid),e=>e.code==='auth/user-not-found');
+ const external=createExternalStore({db,projectId,ownerUid});
+ const scope={ownerUid,ids:['A1','EMP2'],uids:[],aliases:[]};
+ const other=db.doc('advanceSparkAccounts/A10');
+ const payroll=db.doc('advanceStaffPayroll/2023/months/A1_2023-01');
+ const registry=db.doc('advanceStaffRegistry/identity');
+ await other.set({id:'A10'});
+ await payroll.set({sessionId:'2023',staffId:'A1',month:'2023-01'});
+ await registry.set({ids:{O1:'EMP1',A1:'EMP2',A10:'EMP20'},revision:1,nextEmp:21,nextRole:{A:11,T:1,E:1}});
+ async function reviewed(ref,action='delete'){
+  const s=await ref.get();return {path:ref.path,action,updateTime:String(s.updateTime.seconds)+':'+String(s.updateTime.nanoseconds)};
+ }
+ const oldRecord=await reviewed(account);
+ await assert.rejects(external.applyReviewed(fence,scope,[await reviewed(other)]),/action mismatch/);
+ await assert.rejects(external.applyReviewed(fence,{...scope,ids:['A10']},[await reviewed(other)]),/scope/);
+ await account.update({status:'blocked'});
+ await assert.rejects(external.applyReviewed(fence,scope,[oldRecord]),/changed/);
+ const applied=await external.applyReviewed(fence,scope,[await reviewed(account),await reviewed(payroll),await reviewed(registry,'patch')]);
+ assert.equal(applied.deleted,2);assert.equal(applied.patched,1);
+ assert.ok(!(await account.get()).exists);assert.ok(!(await payroll.get()).exists);assert.ok((await other.get()).exists);
+ assert.deepEqual((await registry.get()).data().ids,{O1:'EMP1',A10:'EMP20'});
+ assert.equal((await registry.get()).data().nextEmp,21);
  const ws=createWorkspaceStore({db,projectId,ownerUid,timestamp:()=>FieldValue.serverTimestamp()});
  const digest=s=>createHash('sha256').update(s).digest('hex');
  const nextWorkspace={unrelated:'keep',big:'𐐷'.repeat(200000)};
@@ -78,7 +108,9 @@ try{
  assert.deepEqual(new Set(reservations),new Set(['A1','A2']));
  assert.equal((await write('advanceSparkAccounts/A1',epoch2,'new-data')).status,200);
  assert.equal((await account.get()).data().status,'new-data');
+ const fresh=await auth.createUser({email:oldAlias,password:'DifferentSynthetic42!'});
+ assert.notEqual(fresh.uid,oldUser.uid);
  assert.equal((await write('advancePermanentDeleteSerials/A',epoch2)).status,403);
  assert.equal((await write('advancePermanentDeleteOperations/fake',epoch2)).status,403);
- console.log('PASS: reviewed Master rules + server fence; existing access retained while disabled; locked writes denied; stale epoch cannot recreate purged A1; two concurrent reservations are unique; large chunked workspace commit and reviewed historical chunk cleanup preserve unrelated data.');
+ console.log('PASS: reviewed Master rules + server fence; existing access retained while disabled; locked writes denied; stale epoch cannot recreate purged A1; two concurrent reservations are unique; large chunked workspace commit and reviewed historical chunk cleanup preserve unrelated data; exact external payroll/registry cleanup, protected Owner and unrelated A10, old Auth UID revoked/deleted and new UID verified.');
 }finally{await deleteApp(app)}
