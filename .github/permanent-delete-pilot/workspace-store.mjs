@@ -49,7 +49,9 @@ export function createWorkspaceStore({db,projectId,ownerUid,timestamp}){
    const [state,current]=await Promise.all([tx.get(control),tx.get(root)]);
    if(!validFence(state.data(),lock)||current.data()?.revision!==expectedRevision||String(current.updateTime?.seconds)+':'+String(current.updateTime?.nanoseconds)!==prior.updateTime)fail('Workspace revision or fence changed.');
    const payload=plan.snapshot!==undefined?{snapshot:plan.snapshot}:{format:3,chunkIds:plan.parts.map(p=>p.id)};
-   tx.set(root,{...payload,revision:expectedRevision+1,updatedAt:timestamp()});
+   const metadata={...current.data()};
+   for(const k of ['snapshot','format','chunkIds','generation','chunkCount','revision','updatedAt'])delete metadata[k];
+   tx.set(root,{...metadata,...payload,revision:expectedRevision+1,updatedAt:timestamp()});
   });
   const after=await loadWorkspace(db,ownerUid);
   if(after.revision!==expectedRevision+1||after.manifestHash!==hash(JSON.stringify(workspace)))fail('Committed workspace cannot be verified.');

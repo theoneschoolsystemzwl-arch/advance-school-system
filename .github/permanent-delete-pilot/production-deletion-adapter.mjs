@@ -88,16 +88,21 @@ export function createProductionDeletionAdapter({db,auth,projectId,ownerUid,time
    for(const alias of p.scope.aliases)if(!await verifyAliasAbsent(alias))fail('Old alias remains');
    let scanned=0;
    async function walk(col){
-    for(const ref of await col.listDocuments()){
-     if(++scanned>4000)fail('Verification scan limit');
-     const snap=await ref.get();
+    const docs=await col.listDocuments();
+   for(let i=0;i<docs.length;i+=12){
+    const batch=docs.slice(i,i+12);
+    scanned+=batch.length;if(scanned>4000)fail('Verification scan limit');
+    const [snaps,children]=await Promise.all([db.getAll(...batch),Promise.all(batch.map(ref=>ref.listCollections()))]);
+    for(let j=0;j<batch.length;j++){
+     const ref=batch[j],snap=snaps[j];
      if(snap.exists&&ref.path!=='advancePermanentDeleteOperations/'+lock.operationId&&ref.path!=='advancePermanentDeleteControl/state'&&ref.path!==now.ref.path){
       if(ref.path.startsWith(now.ref.path+'/chunks/')){
        if(!now.activeChunks.includes(ref.id))fail('Obsolete chunk still present');
       }else if(containsReference(ref.path,refs)||containsReference(snap.data(),refs))fail('Residual external record');
      }
-     for(const child of await ref.listCollections())await walk(child);
+     for(const child of children[j])await walk(child);
     }
+   }
    }
    for(const col of await db.listCollections())await walk(col);
    await verifyReady(lock);await verifyAuthInventory();
