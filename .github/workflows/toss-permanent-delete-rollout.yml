@@ -31,9 +31,9 @@ jobs:
           - project: toss-school-fourteen
             number: "806615463273"
             school: S14
-            rules: 76162f0436f51fb8be046801fa1f3e31662f3b3b237bdde3f513ea2726381b2b
-            hosting: 5fd3c8542799216b71857a610e3f64853e7911bc1d7153d4b249a5a1a21a152f
-            writers: 144b133236a769b9ed270e170e6dd27af13615cc1203c0d0b82fa2106a4c5c80
+            rules: e606b2cd43970f2adaf257b83d4c774e085f7ef754327833bc07aea97f3a3a63
+            hosting: ecf20bf5b419f22a751a40a5f8878b7997036f5699e741623304fdc03f831165
+            writers: e4adcf8664bcb62367c960bc5009b76bb37da874e9ebf006aa0fadfd80ed1882
           - project: toss-school-five
             number: "1045908019122"
             school: S05
@@ -61,9 +61,9 @@ jobs:
           - project: toss-school-sixteen
             number: "233433053566"
             school: S16
-            rules: e41e49586268e8184ff44ba7aebb09c75bc7717dedebecda3cb913ef003e1545
-            hosting: 00efe910d6e861812ede9965176d13cc4d90c42556d93583542b382cd32cf9c7
-            writers: 25c423d12b91a4bb12c0346ff772f55ca87c90b89f2a732cec2a93a2479fce5f
+            rules: 18d2efec4ec5bcae6c55f813a791733b51581f0185631ea58715abff31ef7c13
+            hosting: e4596c00903fbf427f9daec403d0853b04474a91f4d198bad84602fc0918d015
+            writers: 28edfca9092970449dad5d26b96ab681569cb097ea5b664904200a9a7240e012
           - project: toss-school-eleven
             number: "1006539370515"
             school: S11
