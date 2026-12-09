@@ -384,7 +384,7 @@ jobs:
     concurrency:
       group: toss-permanent-delete-${{ matrix.project }}
       cancel-in-progress: false
-    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -627,6 +627,7 @@ jobs:
                 if((cs.exists||ms.exists)&&!cs.exists||cfg.executionEnabled&&(!cs.exists||!ms.exists))throw Error('Inconsistent existing activation');
               }else{
                 if(cs.exists||ms.exists)throw Error('Existing control without queue');
+                if(process.env.GITHUB_EVENT_NAME==='schedule'){console.log('WAITING_MASTER_REVIEW: no verified initial queue; no school data changed.');await deleteApp(app);process.exit(0);}
                 const inv=await scanActivationInventory({db,auth,projectId,ownerUid});
                 const result=await stageInitialMigration({db,projectId,ownerUid,...inv,timestamp:()=>FieldValue.serverTimestamp()});
                 if(result.status!=='candidate'||result.pools!==10)throw Error('Allocation migration not verified');
@@ -701,3 +702,4 @@ jobs:
           if [ "$result" = 2 ]; then echo 'Recent Master activity: safely deferred; no user data deletion.'; exit 0; fi
           if [ "$result" != 0 ]; then exit "$result"; fi
           echo 'PASS: Master activation verified; both unbound Auth identities retained; no user deletion.'
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then node production-queue-runner.mjs; fi
