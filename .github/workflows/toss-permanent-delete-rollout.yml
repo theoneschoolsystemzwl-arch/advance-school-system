@@ -1,14 +1,19 @@
-name: TOSS permanent deletion - exact legacy migration diagnostics
+name: TOSS permanent deletion - scoped activation and confirmed queue
 on:
   push:
     branches: [main]
     paths: ['.github/workflows/toss-permanent-delete-rollout.yml']
   workflow_dispatch:
+  schedule:
+    - cron: '6,21,36,51 * * * *'
 permissions:
   contents: read
   id-token: write
 jobs:
   activation-preflight:
+    concurrency:
+      group: toss-permanent-delete-${{ matrix.project }}
+      cancel-in-progress: false
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -17,28 +22,123 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - project: advance-school-system-zwl-2026
-            number: "175725072379"
-            school: MASTER
-            rules: d3975c55d0f260502f978e9640d08facc71f90febbce3a768fabd66a90e03269
+          - project: toss-school-seven
+            number: "1000210090294"
+            school: S07
+            rules: 8011a3e8e889f9c1b1eabd51a898d3793cdd6c2cd93a0e6050b0885a8efef5f5
+            hosting: e9901ba98999519a9c6fb33dbf427b1547776fb9a79b4c35a6a3ecc27f3bbe34
+            writers: 46b20a7d09ab2dea73b9bb4cef78b1795d40c34f6c19bed751872287922c4de8
+          - project: toss-school-fourteen
+            number: "806615463273"
+            school: S14
+            rules: 76162f0436f51fb8be046801fa1f3e31662f3b3b237bdde3f513ea2726381b2b
+            hosting: 5fd3c8542799216b71857a610e3f64853e7911bc1d7153d4b249a5a1a21a152f
+            writers: 144b133236a769b9ed270e170e6dd27af13615cc1203c0d0b82fa2106a4c5c80
+          - project: toss-school-five
+            number: "1045908019122"
+            school: S05
+            rules: b46f43888290a1953f6028879d831481cc51ba601668d922a462e4f79e551a99
+            hosting: a0f1dccca27a7c6cdfe7aee2f1cbe11bd7796a6458f31441781bf6e7a2805ebc
+            writers: 95b70ea93fc3c4cabc185eb92afaca6ab34a32db394a22466036108a563944f0
+          - project: toss-school-twelve
+            number: "873152124300"
+            school: S12
+            rules: 5f61d93dddcbfcb5ff23b1a5f1c6f1cc1acee569312bf151b4b472b92f56d932
+            hosting: 5ada83e25c1763da7d9ac59e176540134b5a010d590f33eff7967d956fecc6c6
+            writers: 322a68532c8dd0a760f059696b9f7ab7753299a5047f0e914fdb990f814d5c42
+          - project: toss-school-thirteen
+            number: "395497832548"
+            school: S13
+            rules: 728a7fd11baeae71e08ff16aef668066be223b42a8f6eeda781f5a7fb499d54b
+            hosting: 88062bd8b6e6f812cc02eb65da6d8857352ee0e44f31736e8671220684cff6cc
+            writers: 2ce912e1202358e8ede51ea5213049861cc21f4ec243058516854960b523617b
           - project: toss-school-one
             number: "989688132571"
             school: S01
             rules: b1f9367ff9b43be35645d5f9785df1c294180dd7b5b05c492a8651d1a2f8072b
+            hosting: 967de7054cfefc1cd0ad6a27f8e42738b404e3b644e7e6b8a2e5329e6c80f3e8
+            writers: 2daa5a1d03f47f2bcfb80a14e91d209c7a3e111358dfdc54546982fccf6a6888
+          - project: toss-school-sixteen
+            number: "233433053566"
+            school: S16
+            rules: e41e49586268e8184ff44ba7aebb09c75bc7717dedebecda3cb913ef003e1545
+            hosting: 00efe910d6e861812ede9965176d13cc4d90c42556d93583542b382cd32cf9c7
+            writers: 25c423d12b91a4bb12c0346ff772f55ca87c90b89f2a732cec2a93a2479fce5f
+          - project: toss-school-eleven
+            number: "1006539370515"
+            school: S11
+            rules: 9464e5a26b50b71634485e60533fc343dd010fe486a4c5d3f98a11491a2d6f69
+            hosting: 65cc0d71a8686028fdea5e809223608ce32ce1dd5d12af5825a67bb0af147301
+            writers: 5af8daaf410609f76ee6ee027f73ce1bd3292f7e5f37e64c4aa329d2012a60e4
+          - project: toss-school-six
+            number: "244532203384"
+            school: S06
+            rules: 177fd1249985bf5011f2bc2f7cba0e0c499061759c68c0dc6432ffc86b2bc0e8
+            hosting: 4d6dd6520767c8b685f15f8e318d9aa2c24e584eb86d268375bcd3e00d23c79e
+            writers: 159efb9b184903eacaf82ac07150a5ab834bd33792d7fb456010eb412629a35f
+          - project: toss-school-fifteen
+            number: "600948047025"
+            school: S15
+            rules: 134e8892e2d119ecb329e47c9dc4e0a9bbc9aa4b189286ccb8110a6a77e57aed
+            hosting: 58d191801e67fee95bbe266f838246e118ebc09e9afe77ad7c9f60fcda506bf9
+            writers: ea0941a03afa0da274e4080a720e673c47a05d6a438574873fb1a3a79501ea73
+          - project: toss-school-two
+            number: "377404364077"
+            school: S02
+            rules: 9b01714c5f5c5788e6f108cdd5b8ba342914acf58ecd3bbd8cbd0b78c7e74e22
+            hosting: b7c013a21bab430f2024dd5f8d148511c6da93907619ea27fddb26937b357e86
+            writers: 69dc52628c6d56f36862a4be55157464fb35b59e1b852e84c44b773905dfe37b
     steps:
+
+      - name: Obtain scoped token for masked workspace existence check
+        id: peek
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
+          service_account: toss-permanent-delete-v2@${{ matrix.project }}.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Check whether actual Owner workspace exists, without fetching record contents
+        id: workspace
+        env:
+          SCHOOL_PROJECT: ${{ matrix.project }}
+          ACCESS_TOKEN: ${{ steps.peek.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import os,re,urllib.request,urllib.error
+          p=os.environ['SCHOOL_PROJECT']
+          with urllib.request.urlopen('https://'+p+'.web.app/bootstrap.js',timeout=20) as r:b=r.read().decode()
+          config=set(re.findall(r"['\"]?projectId['\"]?\s*:\s*['\"]([^'\"]+)['\"]",b))
+          owner=re.findall(r"const OWNER_UID='([A-Za-z0-9_-]{10,128})';",b)
+          if config!={p} or len(owner)!=1:raise SystemExit('Workspace project scope invalid')
+          url='https://firestore.googleapis.com/v1/projects/'+p+'/databases/(default)/documents/advanceOwnerWorkspace/'+owner[0]+'?mask.fieldPaths=revision'
+          req=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']})
+          try:
+              with urllib.request.urlopen(req,timeout=20):ready='true'
+          except urllib.error.HTTPError as e:
+              if e.code!=404:raise SystemExit('Workspace metadata HTTP '+str(e.code))
+              ready='false'
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:out.write('ready='+ready+'\n')
+          if ready=='false':print('WAITING_OWNER_WORKSPACE: awaiting first real Owner save; no artificial records.')
+          PY
       - uses: actions/checkout@v4
+        if: steps.workspace.outputs.ready == 'true'
         with:
           ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
           path: .reviewed-pilot
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
       - uses: actions/setup-node@v4
+        if: steps.workspace.outputs.ready == 'true'
         with:
           node-version: '22'
       - name: Install pinned runtime packages before cloud credentials
+        if: steps.workspace.outputs.ready == 'true'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Bind reviewed runtime to exactly one approved school
+        if: steps.workspace.outputs.ready == 'true'
         env:
           SCHOOL_PROJECT: ${{ matrix.project }}
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
@@ -77,7 +177,7 @@ jobs:
           assert src.count(old)==1
           src=src.replace(old,"if(authInventory!=='complete'||unmapped||malformed||!int(family.nextAccount)||!int(family.nextAdmission)||empIds.length!==new Set(empIds).size){console.log('INVENTORY_DIAGNOSTICS:',JSON.stringify({authInventory,authCount,unmapped,malformed,accountCounterValid:int(family.nextAccount),admissionCounterValid:int(family.nextAdmission),duplicateEmployeeIds:empIds.length-new Set(empIds).size}));throw Error('Incomplete initial allocation inventory.');}")
           q.write_text(src)
-          if p=='toss-school-one':
+          if p!='advance-school-system-zwl-2026':
               q=Path('legacy-staff-migration.mjs');src=q.read_text()
               old=" if(existingRegistry!==null||!workspace?.employeeDirectory?.records||!Array.isArray(historicalIds)||!Array.isArray(accountIds))fail('Initial legacy registry inventory required.');"
               assert src.count(old)==1
@@ -88,6 +188,7 @@ jobs:
           print('Bound reviewed runtime to one project; no deployment or cloud mutation.')
           PY
       - name: Authenticate only for rules and Hosting metadata
+        if: steps.workspace.outputs.ready == 'true'
         id: release
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
@@ -97,11 +198,14 @@ jobs:
           access_token_lifetime: 300s
           create_credentials_file: false
       - name: Verify complete current live code and rules, no data touched
+        if: steps.workspace.outputs.ready == 'true'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           HOSTING_TOKEN: ${{ steps.release.outputs.access_token }}
           RULES_ACCESS_TOKEN: ${{ steps.release.outputs.access_token }}
           EXPECTED_RULES: ${{ matrix.rules }}
+          EXPECTED_HOSTING: ${{ matrix.hosting }}
+          EXPECTED_WRITERS: ${{ matrix.writers }}
         run: |
           python3 deployment-proof.py "$RUNNER_TEMP/toss-proof.json" "$EXPECTED_RULES"
           python3 - <<'PY'
@@ -120,23 +224,34 @@ jobs:
           assert h.current()==v
           proof=json.loads((Path(os.environ['RUNNER_TEMP'])/'toss-proof.json').read_text())
           assert hashlib.sha256(json.dumps([(p,d) for p,d,_ in rows]).encode()).hexdigest()==proof['writerAuditHash']
+          assert proof['hostingHash']==os.environ['EXPECTED_HOSTING'] and proof['writerAuditHash']==os.environ['EXPECTED_WRITERS']
           for p,d,flags in rows:print('WRITER AUDIT:',json.dumps({'asset':p,**flags},sort_keys=True))
           PY
       - name: Authenticate only as school-local data worker
+        if: steps.workspace.outputs.ready == 'true'
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
           workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
           service_account: toss-permanent-delete-v2@${{ matrix.project }}.iam.gserviceaccount.com
           create_credentials_file: true
           export_environment_variables: true
-      - name: Verify real Owner and complete initial migration inventory, no writes
+
+      - name: Initialize only verified school queue and activate migration; no deletion on push
+        if: steps.workspace.outputs.ready == 'true'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
+          TOSS_EXPECT_RULES: ${{ matrix.rules }}
+          TOSS_EXPECT_HOSTING: ${{ matrix.hosting }}
+          TOSS_EXPECT_WRITERS: ${{ matrix.writers }}
+          TOSS_ACTIVATE_S17: 'true'
         run: |
           set -euo pipefail
-          cat > live-activation-check.mjs <<'JS'
-          import {readFile} from 'node:fs/promises';
+          export TOSS_DEPLOYMENT_PROOF="$RUNNER_TEMP/toss-proof.json"
+          export TOSS_OWNER_UID="$(node --input-type=module -e 'import {readFileSync} from "node:fs";const p=JSON.parse(readFileSync(process.env.TOSS_DEPLOYMENT_PROOF,"utf8"));if(p.projectId!==process.env.GOOGLE_CLOUD_PROJECT||!p.ownerUid)throw Error("Proof scope");process.stdout.write(p.ownerUid)')"
+          export TOSS_CACHE_SAFE_AFTER="$(node -e 'process.stdout.write(String(Date.now()+15*60*1000))')"
+          cat > prepare-verified-school-queue.mjs <<'JS'
+          import {readFile,writeFile} from 'node:fs/promises';
           import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
           import {getFirestore,FieldValue} from 'firebase-admin/firestore';
           import {getAuth} from 'firebase-admin/auth';
@@ -144,40 +259,51 @@ jobs:
           import {stageInitialMigration} from './migration-commit.mjs';
           import {inspectManagedRetention} from './managed-retention.mjs';
           import {assertProject} from './project-scope.mjs';
-          const projectId=process.env.GOOGLE_CLOUD_PROJECT,p=JSON.parse(await readFile(process.env.RUNNER_TEMP+'/toss-proof.json','utf8'));
+          const projectId=process.env.GOOGLE_CLOUD_PROJECT,ownerUid=process.env.TOSS_OWNER_UID,p=JSON.parse(await readFile(process.env.TOSS_DEPLOYMENT_PROOF,'utf8'));
           assertProject(projectId);
-          const ownerUid=p.ownerUid;
-          if(p.projectId!==projectId||!ownerUid||ownerUid.includes('/')||Math.abs(Date.now()-p.checkedAt)>300000)throw Error('Scope or proof invalid');
+          if(p.projectId!==projectId||p.ownerUid!==ownerUid||!ownerUid||ownerUid.includes('/')||Math.abs(Date.now()-p.checkedAt)>300000||p.rulesHash!==process.env.TOSS_EXPECT_RULES||p.hostingHash!==process.env.TOSS_EXPECT_HOSTING||p.writerAuditHash!==process.env.TOSS_EXPECT_WRITERS)throw Error('Reviewed proof scope mismatch');
           const app=initializeApp({projectId,credential:applicationDefault()});
-          let phase='owner';
           try{
-            const auth=getAuth(app),db=getFirestore(app);
+            const db=getFirestore(app),auth=getAuth(app);
             const owner=await auth.getUser(ownerUid);
-            if(owner.uid!==ownerUid||owner.disabled)throw Error('Owner not available');
-            console.log('PASS: actual school Owner verified, UID not logged.');
-            phase='retention';
-            const r=await inspectManagedRetention({projectId,tokenProvider:()=>app.options.credential.getAccessToken()});
-            if(r.bucketCount||r.backupCount||r.scheduleCount||r.pitrEnabled!==false||!r.storageEmpty||!r.managedBackupsAbsent)throw Error('Retention review required');
-            phase='workspace';
-            const workspace=await db.doc('advanceOwnerWorkspace/'+ownerUid).get();
-            if(!workspace.exists){
-              const roots=await db.listCollections();
-              console.log('WAITING_OWNER_WORKSPACE: actual owner workspace has not been initialized; aggregate root count',roots.length,'; no artificial user data created.');
-            }else{
-              phase='control';
-              const control=await db.getAll(...['advancePermanentDeleteQueue/state','advancePermanentDeleteControl/state','advancePermanentDeleteEpoch/state'].map(x=>db.doc(x)));
-              if(control.some(d=>d.exists))throw Error('Existing control state requires separate review');
-              phase='inventory';
-              const inv=await scanActivationInventory({db,auth,projectId,ownerUid});
-              phase='migration';
-              const candidate=await stageInitialMigration({db,projectId,ownerUid,...inv,timestamp:()=>FieldValue.serverTimestamp()});
-              console.log('PASS: live school allocation migration dry-run verified; no data writes.',JSON.stringify({mapped:candidate.mapped,pools:candidate.pools,status:candidate.status,counts:inv.counts}));
-              console.log('ACTIVATION_READY:',JSON.stringify({projectId,rulesHash:p.rulesHash,hostingHash:p.hostingHash,writerAuditHash:p.writerAuditHash}));
+            if(owner.uid!==ownerUid||owner.disabled)throw Error('School Owner not available');
+            const w=await db.doc('advanceOwnerWorkspace/'+ownerUid).get();
+            if(!w.exists){console.log('WAITING_OWNER_WORKSPACE: no artificial records created.');}
+            else{
+              const retention=await inspectManagedRetention({projectId,tokenProvider:()=>app.options.credential.getAccessToken()});
+              if(retention.bucketCount||retention.backupCount||retention.scheduleCount||retention.pitrEnabled!==false||!retention.storageEmpty||!retention.managedBackupsAbsent)throw Error('Retention review required');
+              const q=db.doc('advancePermanentDeleteQueue/state'),c=db.doc('advancePermanentDeleteControl/state'),m=db.doc('advancePermanentDeleteEpoch/state');
+              const [qs,cs,ms]=await db.getAll(q,c,m);
+              if(qs.exists){
+                const cfg=qs.data();
+                if(cfg.projectId!==projectId||cfg.ownerUid!==ownerUid||cfg.previewEnabled!==true||typeof cfg.executionEnabled!=='boolean')throw Error('Existing queue scope invalid');
+                // Existing state is validated by the reviewed activation
+                // runner, including recovery of expired uncommitted locks.
+                if((cs.exists||ms.exists)&&!cs.exists||cfg.executionEnabled&&(!cs.exists||!ms.exists))throw Error('Inconsistent existing activation');
+              }else{
+                if(cs.exists||ms.exists)throw Error('Existing control without queue');
+                const inv=await scanActivationInventory({db,auth,projectId,ownerUid});
+                const result=await stageInitialMigration({db,projectId,ownerUid,...inv,timestamp:()=>FieldValue.serverTimestamp()});
+                if(result.status!=='candidate'||result.pools!==10)throw Error('Allocation migration not verified');
+                await db.runTransaction(async tx=>{
+                  const [a,b,d]=await Promise.all([q,c,m].map(r=>tx.get(r)));
+                  if(a.exists||b.exists||d.exists)throw Error('Queue state appeared; retry safely');
+                  tx.create(q,{projectId,ownerUid,previewEnabled:true,executionEnabled:false,createdAt:FieldValue.serverTimestamp()});
+                });
+                console.log('PASS: verified school-local queue initialized, execution still disabled.');
+              }
+              await writeFile(process.env.RUNNER_TEMP+'/toss-can-activate','yes');
             }
-          }catch(e){
-            const known=new Set(['Initial legacy registry inventory required.','Unreviewed legacy staff identity shape.','Protected Owner employee identity mismatch.','Conflicting or unknown legacy EMP mapping.','Migration exceeds atomic write budget.','Complete reviewed migration inventory required.','Unrecognized historical ID; migration blocked.','Unverified visitor counter.','Verified school-local migration input required.','Workspace changed after inventory.','Existing staff registry does not exactly match existing staff identities.','Incomplete initial allocation inventory.','No verified Owner workspace revision.','Legacy staff identity needs explicit review.']);
-            console.error('Activation preflight blocked at '+phase+'; no writes; reason:',known.has(e.message)?e.message:'unclassified; do not bypass.');
-            process.exitCode=1;
-          }finally{await deleteApp(app)}
+          }catch{console.error('Queue preparation blocked safely; no real deletion attempted.');process.exitCode=1}
+          finally{await deleteApp(app)}
           JS
-          node live-activation-check.mjs
+          node prepare-verified-school-queue.mjs
+          if [ ! -f "$RUNNER_TEMP/toss-can-activate" ]; then exit 0; fi
+          set +e
+          node activation-runner.mjs
+          result=$?
+          set -e
+          if [ "$result" = 2 ]; then echo 'Recent school activity: deferred to next scheduled check.'; exit 0; fi
+          if [ "$result" != 0 ]; then exit "$result"; fi
+          echo 'PASS: school-local activation verified; no user deletion on push.'
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then node production-queue-runner.mjs; fi
