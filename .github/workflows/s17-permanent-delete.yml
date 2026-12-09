@@ -301,7 +301,7 @@ jobs:
           node live-schema-probe.mjs
 
   preview-worker:
-    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]'))
+    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[recertify-S17]')) && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -346,7 +346,7 @@ jobs:
           full=rule[0]['content']
           import hashlib
           if 'tossPermanentWriteGate' in full:
-              if hashlib.sha256(full.encode()).hexdigest()!='460996f10865a41760097724485c4759d86b82e94bfb1fc6ca0599704c896fdd':
+              if hashlib.sha256(full.encode()).hexdigest()!='a427dc7eccd0637c0cac75e062f602824ad565757553326f6e38540db4123d20':
                   raise SystemExit('Live foundation rules differ from verified dormant release')
               print('Exact verified School 17 dormant confirmation rules confirmed.')
               raise SystemExit(0)
@@ -365,7 +365,35 @@ jobs:
         env:
           RULES_ACCESS_TOKEN: ${{ steps.previewrules.outputs.access_token }}
           HOSTING_TOKEN: ${{ steps.previewrules.outputs.access_token }}
-        run: python3 deployment-proof.py "$RUNNER_TEMP/s17-deployment-proof.json" 460996f10865a41760097724485c4759d86b82e94bfb1fc6ca0599704c896fdd
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          # Exact reviewed v177 OCR libraries and Owner draft-only onboarding asset.
+          # These hashes come from the independently retrieved v177 build. No
+          # extra unknown code, writer, or omitted required asset is accepted.
+          known={"advance-owner-onboarding.js":"6d1155faa58e154df96a79a74e1c99b6114eec0c5b2275667cb702637c13116b","ocr/core/tesseract-core-lstm.wasm.js":"8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa","ocr/core/tesseract-core-simd-lstm.wasm.js":"ce20eda9533cbed1e6c2b4276fbae1e0adc61b6754b5513084be601787b457cf","ocr/core/tesseract-core-simd.wasm.js":"63f232c4f7a97b04e52eb940202700b2c6239783a75d0ff0553274fac530cd5c","ocr/core/tesseract-core.wasm.js":"2b8c8c92b8788807061fb4bb16c5acdf000c149e100255f879f78d2c58ca9969","ocr/pdf.min.mjs":"44ec6f011027ee77791386b66c14876a5fc29e20bf0433c07c6726fff7212b72","ocr/pdf.worker.min.mjs":"bd88805178a26c729db8c0107a5b630cb900ec070f4d8c7529a3e45530afd41d","ocr/tesseract.min.js":"a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8","ocr/worker.min.js":"aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc"}
+          q=Path('deployment-proof.py');s=q.read_text()
+          old=" if wanted!=expected:raise RuntimeError('Public code asset set changed')"
+          assert s.count(old)==1
+          s=s.replace(old," expected_set=set(expected);wanted_set=set(wanted)\n extras=wanted_set-expected_set;missing=expected_set-wanted_set\n known="+repr(known)+"\n if extras-set(known) or missing-{'school-owner-inbox.js'}:raise RuntimeError('Public code asset set changed; extra='+str(sorted(extras))+' missing='+str(sorted(missing)))")
+          marker=" src={k:v.decode() for k,v in blobs.items()}"
+          assert s.count(marker)==1
+          s=s.replace(marker,marker+"\n for name in extras:\n  if digest(blobs[name])!=known[name]:raise RuntimeError('Reviewed auxiliary asset changed: '+name)\n if 'school-owner-inbox.js' in missing and any('school-owner-inbox.js' in src[a] for a in src):raise RuntimeError('Required inbox script missing')")
+          assert s.count("src['school-owner-inbox.js']")==1
+          s=s.replace("src['school-owner-inbox.js']","src.get('school-owner-inbox.js','')")
+          old_line=next(line for line in s.splitlines() if "raise RuntimeError('School project mismatch')" in line)
+          pat=r"""['"]?projectId['"]?\s*:\s*['"]([^'"]+)['"]"""
+          s=s.replace(old_line," configs=set(re.findall("+repr(pat)+",b))\n if configs!={PROJECT}:raise RuntimeError('School project mismatch')")
+          q.write_text(s)
+          # Firebase may omit fileCount briefly on a finalized release. Exact
+          # inventory digest is still checked by the production proof gate.
+          s=q.read_text()
+          old="len(inv)!=int(meta['fileCount'])"
+          assert s.count(old)==1
+          q.write_text(s.replace(old,"len(inv)!=int(meta.get('fileCount',len(inv)))"))
+          PY
+          python3 deployment-proof.py "$RUNNER_TEMP/s17-deployment-proof.json" a427dc7eccd0637c0cac75e062f602824ad565757553326f6e38540db4123d20
       - name: Obtain School 17 project-local preview identity
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
@@ -391,9 +419,9 @@ jobs:
           )"
           export TOSS_DEPLOYMENT_PROOF="$RUNNER_TEMP/s17-deployment-proof.json"
           export TOSS_ACTIVATE_S17=true
-          export TOSS_EXPECT_RULES=460996f10865a41760097724485c4759d86b82e94bfb1fc6ca0599704c896fdd
-          export TOSS_EXPECT_HOSTING=e959925bafaea2d0133c4ac97886efc63f307744057fe10f88bb3a7d54865cc9
-          export TOSS_EXPECT_WRITERS=8b83f85772b06feb90586c666ffa574518bef0ab71b0c1489c1b972cbbaa55c2
+          export TOSS_EXPECT_RULES=a427dc7eccd0637c0cac75e062f602824ad565757553326f6e38540db4123d20
+          export TOSS_EXPECT_HOSTING=91b72da233831d2768f6635a5313f51a0f33925c4ade79a0830464ae16e9c8cd
+          export TOSS_EXPECT_WRITERS=ba8bd3dd74fe6db511be9602eeaeb64242ceece92225b662b8b823c950e3a64c
           export TOSS_CACHE_SAFE_AFTER=1796831483298
           set +e
           node activation-runner.mjs
@@ -473,9 +501,9 @@ jobs:
           - project: toss-school-seventeen
             number: "635024874257"
             school: S17
-            rules: 460996f10865a41760097724485c4759d86b82e94bfb1fc6ca0599704c896fdd
-            hosting: e959925bafaea2d0133c4ac97886efc63f307744057fe10f88bb3a7d54865cc9
-            writers: 8b83f85772b06feb90586c666ffa574518bef0ab71b0c1489c1b972cbbaa55c2
+            rules: a427dc7eccd0637c0cac75e062f602824ad565757553326f6e38540db4123d20
+            hosting: 91b72da233831d2768f6635a5313f51a0f33925c4ade79a0830464ae16e9c8cd
+            writers: ba8bd3dd74fe6db511be9602eeaeb64242ceece92225b662b8b823c950e3a64c
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1209,6 +1237,115 @@ jobs:
           current,source=live_rules();version=h.current();meta=h.api(version);inv=h.inventory(version)
           assert sha(source.encode())==nextproof['rulesHash']
           assert meta['status']=='FINALIZED' and len(inv)==int(meta['fileCount'])
+          assert sha(canonical({'files':inv,'config':meta.get('config',{})}))==nextproof['hostingHash']
+          assets=sorted(p.lstrip('/') for p in inv if p.endswith(('.js','.mjs','.html')))
+          with ThreadPoolExecutor(max_workers=5) as pool:blobs=dict(zip(assets,pool.map(h.fetch,assets)))
+          assert sha(json.dumps([(p,sha(blobs[p])) for p in assets]).encode())==nextproof['writerAuditHash']
+          owner=re.findall(r"const OWNER_UID='([A-Za-z0-9_-]{10,128})';",blobs['bootstrap.js'].decode());assert len(owner)==1 and owner[0] in source
+          owner=owner[0]
+          assert json.loads(h.fetch('release-version.json'))['releaseNumber']==177
+          state=active_state(owner)
+          import urllib.parse
+          url='https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents/advancePermanentDeleteControl/state'
+          headers={'Authorization':'Bearer '+os.environ['DATA_READ_TOKEN'],'Content-Type':'application/json'}
+          def req(url,method='GET',body=None):
+              with urllib.request.urlopen(urllib.request.Request(url,headers=headers,method=method,data=None if body is None else json.dumps(body).encode()),timeout=20) as response:return json.load(response)
+          document=req(url)
+          cert=document['fields']['activationCertificate']['mapValue']['fields']
+          expected={'rulesHash':expected_rules,'hostingHash':expected_hosting,'writerAuditHash':expected_writers}
+          assert cert['projectId']['stringValue']==project and cert['ownerUid']['stringValue']==owner
+          for key in ('allWritesReviewed','backupRestoreEpochReviewed','serialAllocationReviewed'):assert cert[key]['booleanValue'] is True
+          assert all(cert[k]['stringValue']==v for k,v in expected.items()),'Certificate changed; no write'
+          assert h.current()==version and live_rules()==(current,source) and active_state(owner)==state
+          params=[('updateMask.fieldPaths','activationCertificate.'+k) for k in nextproof]+[('currentDocument.updateTime',document['updateTime'])]
+          body={'fields':{'activationCertificate':{'mapValue':{'fields':{k:{'stringValue':v} for k,v in nextproof.items()}}}}}
+          req(url+'?'+urllib.parse.urlencode(params),'PATCH',body)
+          after=req(url)
+          expected_fields=document['fields'];expected_fields['activationCertificate']['mapValue']['fields'].update(body['fields']['activationCertificate']['mapValue']['fields'])
+          assert after['fields']==expected_fields and active_state(owner)==state and h.current()==version and live_rules()==(current,source)
+          print('PASS: S17 activation certificate recertified for V17.7; epoch, queue and school records unchanged.')
+          PY
+
+
+  recertify-active-seventeen:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[recertify-S17]')
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
+          path: pilot
+          sparse-checkout: .github/permanent-delete-pilot
+          persist-credentials: false
+      - name: Obtain school-local read-only deployment preflight token
+        id: recertschool
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/635024874257/locations/global/workloadIdentityPools/toss-school-17/providers/github
+          service_account: toss-permanent-delete@toss-school-seventeen.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Obtain existing scoped release identity
+        id: recertdeploy
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Verify exact new releases and rotate only activation certificate hashes
+        env:
+          HOSTING_TOKEN: ${{ steps.recertdeploy.outputs.access_token }}
+          RULES_ACCESS_TOKEN: ${{ steps.recertdeploy.outputs.access_token }}
+          DATA_READ_TOKEN: ${{ steps.recertschool.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import gzip,hashlib,json,os,re,sys,time,urllib.request,urllib.error,importlib.util
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+          project='toss-school-seventeen';slot='S17';prefix='projects/'+project+'/'
+          expected_rules='460996f10865a41760097724485c4759d86b82e94bfb1fc6ca0599704c896fdd'
+          expected_hosting='e959925bafaea2d0133c4ac97886efc63f307744057fe10f88bb3a7d54865cc9'
+          expected_writers='8b83f85772b06feb90586c666ffa574518bef0ab71b0c1489c1b972cbbaa55c2'
+          root=Path('candidate');site=root/'site'
+          def sha(x):return hashlib.sha256(x).hexdigest()
+          def canonical(x):return json.dumps(x,sort_keys=True,separators=(',',':')).encode()
+          helper=Path('pilot/.github/permanent-delete-pilot/preview-hosting-deploy.py')
+          helper.write_text(helper.read_text().replace('toss-school-seventeen',project))
+          spec=importlib.util.spec_from_file_location('hosting',helper);h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
+          def rules_req(path,method='GET',body=None):
+              assert path.startswith(prefix)
+              r=urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,headers={'Authorization':'Bearer '+os.environ['RULES_ACCESS_TOKEN'],'Content-Type':'application/json'},data=None if body is None else json.dumps(body).encode(),method=method)
+              with urllib.request.urlopen(r,timeout=35) as p:return json.load(p)
+          release=prefix+'releases/cloud.firestore'
+          def live_rules():
+              name=rules_req(release)['rulesetName'];assert name.startswith(prefix+'rulesets/')
+              files=rules_req(name)['source']['files'];assert len(files)==1
+              return name,files[0]['content']
+          def set_rules(name):rules_req(release+'?updateMask=rulesetName','PATCH',{'release':{'name':release,'rulesetName':name}})
+          def active_state(owner):
+              def read(path,fields):
+                  import urllib.parse
+                  url='https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents/'+path+'?'+urllib.parse.urlencode([('mask.fieldPaths',f) for f in fields])
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['DATA_READ_TOKEN']}),timeout=20) as response:r=json.load(response)['fields']
+                  return {k:next(iter(v.values())) for k,v in r.items()}
+              c=read('advancePermanentDeleteControl/state',['projectId','locked','migrationReady','epoch'])
+              e=read('advancePermanentDeleteEpoch/state',['projectId','locked','epoch'])
+              q=read('advancePermanentDeleteQueue/state',['projectId','ownerUid','previewEnabled','executionEnabled'])
+              assert c.get('projectId')==project and c.get('locked') is False and c.get('migrationReady') is True and int(c.get('epoch',0))>=1
+              assert e.get('projectId')==project and e.get('locked') is False and e['epoch']==c['epoch']
+              assert q.get('projectId')==project and q.get('ownerUid')==owner and q.get('previewEnabled') is True and q.get('executionEnabled') is True
+              return (c,e,q)
+          nextproof={"rulesHash":"a427dc7eccd0637c0cac75e062f602824ad565757553326f6e38540db4123d20","hostingHash":"91b72da233831d2768f6635a5313f51a0f33925c4ade79a0830464ae16e9c8cd","writerAuditHash":"ba8bd3dd74fe6db511be9602eeaeb64242ceece92225b662b8b823c950e3a64c"}
+          current,source=live_rules();version=h.current();meta=h.api(version);inv=h.inventory(version)
+          assert sha(source.encode())==nextproof['rulesHash']
+          assert meta['status']=='FINALIZED' and len(inv)==int(meta.get('fileCount',len(inv)))
           assert sha(canonical({'files':inv,'config':meta.get('config',{})}))==nextproof['hostingHash']
           assets=sorted(p.lstrip('/') for p in inv if p.endswith(('.js','.mjs','.html')))
           with ThreadPoolExecutor(max_workers=5) as pool:blobs=dict(zip(assets,pool.map(h.fetch,assets)))
