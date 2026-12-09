@@ -1,0 +1,80 @@
+name: School 17 initial epoch migration tests - no deployment
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/s17-activation-migration-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: s17-activation-migration-test
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2cb00288e36c50c1209675d16d7288c5ff9aa760
+          persist-credentials: false
+          sparse-checkout: .github/permanent-delete-pilot
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install test-only dependencies
+        working-directory: .github/permanent-delete-pilot
+        run: npm install --no-save --package-lock=false --no-audit --no-fund firebase-tools@15.38.1
+      - name: Run local unit tests
+        working-directory: .github/permanent-delete-pilot
+        run: npm test
+      - name: Read actual School 17 rules through existing deploy identity
+        id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Copy current School 17 rules and bootstrap locally only
+        working-directory: .github/permanent-delete-pilot
+        env:
+          RULES_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import os,json,re,subprocess,urllib.request,hashlib
+          from pathlib import Path
+          prefix='projects/toss-school-seventeen/'
+          def get(path):
+              if not path.startswith(prefix): raise RuntimeError('Project scope mismatch')
+              r=urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,headers={'Authorization':'Bearer '+os.environ['RULES_ACCESS_TOKEN']})
+              with urllib.request.urlopen(r,timeout=30) as f:return json.load(f)
+          current=get(prefix+'releases/cloud.firestore')
+          sources=get(current['rulesetName'])['source']['files']
+          if len(sources)!=1:raise SystemExit('Unexpected current rule structure')
+          source=sources[0]['content']
+          with urllib.request.urlopen('https://toss-school-seventeen.web.app/bootstrap.js',timeout=20) as f:boot=f.read().decode()
+          if not re.search(r'"projectId"\s*:\s*"toss-school-seventeen"',boot):raise SystemExit('Hosting project mismatch')
+          owner=re.findall(r"const OWNER_UID='([A-Za-z0-9_-]{10,128})';",boot)
+          if len(owner)!=1 or not re.search(r'function\s+owner\s*\(\)\s*\{[^}]*'+re.escape(owner[0]),source):raise SystemExit('Owner mismatch')
+          root=Path(os.environ['RUNNER_TEMP'])/'s17-atomic';root.mkdir()
+          if hashlib.sha256(source.encode()).hexdigest()!='bc320085779e02d23382f6ca5e6ff9369b03dea0d77fb69f2cbc73307273c8cc':raise SystemExit('Foundation rules hash changed')
+          (root/'firestore.rules').write_text(source.replace(owner[0],'synthetic-toss-owner'))
+          (root/'firebase.json').write_text(json.dumps({'emulators':{'firestore':{'host':'127.0.0.1','port':8988},'auth':{'host':'127.0.0.1','port':8999},'ui':{'enabled':False}},'firestore':{'rules':'firestore.rules'}}))
+          print('School 17 actual rules and Hosting bootstrap staged; no live changes.')
+          PY
+      - name: Test initial lock, rollback and migration on local synthetic identities
+        env:
+          TOSS_EMULATOR_PROJECT: toss-school-seventeen
+        run: |
+          set -euo pipefail
+          BASE="$GITHUB_WORKSPACE/.github/permanent-delete-pilot"
+          cd "$RUNNER_TEMP/s17-atomic"
+          "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/activation-migration-emulator-test.mjs"

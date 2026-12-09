@@ -307,7 +307,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4e99e682f2ca817714a61d89e1262a5dc6976fb6
+          ref: 2cb00288e36c50c1209675d16d7288c5ff9aa760
           path: .preview-worker
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
@@ -347,9 +347,9 @@ jobs:
           full=rule[0]['content']
           import hashlib
           if 'tossPermanentWriteGate' in full:
-              if hashlib.sha256(full.encode()).hexdigest()!='16b88407ac0be507ef27b343f75b913c0bbc71b80f02c097039c5caf50681c09':
+              if hashlib.sha256(full.encode()).hexdigest()!='bc320085779e02d23382f6ca5e6ff9369b03dea0d77fb69f2cbc73307273c8cc':
                   raise SystemExit('Live foundation rules differ from verified dormant release')
-              print('Exact verified School 17 dormant foundation rules confirmed.')
+              print('Exact verified School 17 dormant confirmation rules confirmed.')
               raise SystemExit(0)
           a=full.index('\n    // Owner-only preview request queue;')
           end='      allow list, update, delete: if false;\n    }\n'
@@ -436,7 +436,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4e99e682f2ca817714a61d89e1262a5dc6976fb6
+          ref: 2cb00288e36c50c1209675d16d7288c5ff9aa760
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
       - name: Obtain existing scoped Hosting metadata identity
