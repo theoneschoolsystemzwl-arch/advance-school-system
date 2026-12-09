@@ -1,0 +1,40 @@
+name: School 17 dormant local cache protection publication
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/s17-dormant-cache.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: s17-dormant-cache
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 38d71210be2e2d881f3cedc78d4ac35a1c33d17b
+          persist-credentials: false
+          sparse-checkout: .github/permanent-delete-pilot
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Obtain existing scoped Hosting metadata identity
+        id: hosting
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Test and publish only exact reviewed cache protection
+        working-directory: .github/permanent-delete-pilot
+        env:
+          HOSTING_TOKEN: ${{ steps.hosting.outputs.access_token }}
+        run: python3 deploy-dormant-cache.py
