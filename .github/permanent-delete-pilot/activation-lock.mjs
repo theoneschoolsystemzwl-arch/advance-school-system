@@ -23,7 +23,7 @@ export function createInitialActivationLock({db,projectId,ownerUid,clock=()=>Dat
   await db.runTransaction(async tx=>{
    const [s,m,q,r,p]=await Promise.all(refs.map(ref=>tx.get(ref)));
    const a=s.data(),b=m.data(),c=q.data();
-   if(!a||a.projectId!==projectId||a.ownerUid!==ownerUid||a.activationNonce!==activation?.nonce||a.locked!==true||a.migrationReady!==false||a.epoch!==1||b?.epoch!==1||b.locked!==true||(r.exists?String(r.updateTime.seconds)+':'+String(r.updateTime.nanoseconds):'missing')!==a.registryVersion||p.exists||c?.executionEnabled!==false)fail('Cannot rollback: migration state changed or already committed.');
+   if(!a||a.projectId!==projectId||a.ownerUid!==ownerUid||a.activationNonce!==activation?.nonce||a.locked!==true||a.migrationReady!==false||a.epoch!==1||b?.epoch!==1||b.locked!==true||p.exists||c?.executionEnabled!==false)fail('Cannot rollback: migration state changed or already committed.');
    tx.delete(state);tx.delete(mirror);
   });
  }
