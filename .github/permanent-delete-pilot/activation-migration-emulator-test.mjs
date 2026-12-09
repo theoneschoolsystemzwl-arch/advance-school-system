@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {initializeApp,deleteApp} from 'firebase-admin/app';
+import {getFirestore,FieldValue} from 'firebase-admin/firestore';
+import {stageInitialMigration} from './migration-commit.mjs';
+import {createInitialActivationLock} from './activation-lock.mjs';
+import {loadWorkspace} from './firebase-inspector.mjs';
+const projectId='toss-school-seventeen',ownerUid='synthetic-toss-owner';
+if(!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST||''))throw Error('Loopback emulator required');
+const app=initializeApp({projectId});const db=getFirestore(app);
+try{
+ const w={employeeDirectory:{records:{A1:{role:'Admin',id:'A1'},T1:{role:'Teacher'}}},academic:{familyRegistry:{parents:{},students:{},nextAccount:1,nextAdmission:1},sessions:[{id:'2023',familyAccounts:{},familyEnrollments:{},students:{},teacherMembership:{}}],archivedSessions:[]},unrelated:{payload:'گ'.repeat(390000)}};
+ // Use a real format 3 manifest, exercise Unicode and chunk conversion.
+ const s=JSON.stringify(w),split=Math.floor(s.length/2),parts=[s.slice(0,split),s.slice(split)];
+ const root=db.doc('advanceOwnerWorkspace/'+ownerUid);
+ const ids=[];
+ for(const content of parts){const id='g'+createHash('sha256').update(content).digest('hex').slice(0,32)+'-0';ids.push(id);await root.collection('chunks').doc(id).set({content});}
+ await root.set({format:3,chunkIds:ids,revision:1,extra:'preserve'});
+ const source=await loadWorkspace(db,ownerUid);
+ const args={db,projectId,ownerUid,historicalIds:['A12','EMP81'],accountIds:['A1','T1'],visitorIds:[],visitorCounters:{},timestamp:()=>FieldValue.serverTimestamp(),expectedRevision:source.revision,expectedHash:source.manifestHash,inventoryVerified:true};
+ const dry=await stageInitialMigration(args);assert.equal(dry.status,'candidate');assert.ok(!(await db.doc('advanceStaffRegistry/identity').get()).exists);
+ const queue=db.doc('advancePermanentDeleteQueue/state'),gate=db.doc('advancePermanentDeleteControl/state'),mirror=db.doc('advancePermanentDeleteEpoch/state');
+ await queue.set({projectId,ownerUid,previewEnabled:true,executionEnabled:false});
+ const lock=createInitialActivationLock({db,projectId,ownerUid});
+ const cert={projectId,ownerUid,rulesHash:'a'.repeat(64),hostingHash:'b'.repeat(64),writerAuditHash:'c'.repeat(64),allWritesReviewed:true,backupRestoreEpochReviewed:true,serialAllocationReviewed:true};
+ await assert.rejects(lock.begin({...cert,allWritesReviewed:false}));
+ const temporary=await lock.begin(cert);
+ assert.equal((await gate.get()).data().locked,true);
+ assert.equal((await mirror.get()).data().locked,true);
+ await assert.rejects(lock.begin(cert));
+ await assert.rejects(lock.rollback({...temporary,nonce:'incorrect'}));
+ await lock.rollback(temporary);
+ assert.ok(!(await gate.get()).exists);assert.ok(!(await mirror.get()).exists);
+ const activation=await lock.begin(cert);
+ await assert.rejects(stageInitialMigration({...args,commit:true,activation:{...activation,nonce:'wrong'}}));
+ const r=await stageInitialMigration({...args,commit:true,activation});assert.equal(r.status,'migration-verified');assert.equal(r.activated,true);assert.equal(r.mapped,2);assert.equal(r.pools,10);
+ const after=await loadWorkspace(db,ownerUid);
+ assert.equal(after.revision,2);assert.deepEqual(after.workspace.unrelated,w.unrelated);assert.deepEqual(after.workspace.academic,w.academic);
+ assert.equal(after.workspace.employeeDirectory.records.A1.employeeId,'EMP82');
+ assert.equal(after.workspace.employeeDirectory.records.T1.employeeId,'EMP83');
+ assert.equal((await root.get()).data().extra,'preserve');
+ assert.deepEqual((await gate.get()).data(),{projectId,locked:false,migrationReady:true,epoch:1,activationCertificate:cert});
+ assert.deepEqual((await mirror.get()).data(),{projectId,locked:false,epoch:1});
+ assert.equal((await queue.get()).data().executionEnabled,false);
+ await assert.rejects(lock.rollback(activation));
+ for(const id of ids)assert.ok((await root.collection('chunks').doc(id).get()).exists);
+ for(const pool of (await db.collection('advancePermanentDeleteSerials').get()).docs)assert.deepEqual(pool.data().released,[]);
+ await assert.rejects(stageInitialMigration({...args,commit:true}),/changed/);
+ console.log('PASS: atomic Firestore migration, format 3 Unicode chunks, unaffected 2023 data preserved, 10 empty pools, migration lock rollback, certificate, synchronized active epoch, deletion still disabled.');
+}finally{await deleteApp(app)}

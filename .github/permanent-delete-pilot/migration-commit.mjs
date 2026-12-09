@@ -27,9 +27,10 @@ function encode(workspace){
  const entries=parts.map(content=>({id:'g'+digest(content).slice(0,32)+'-0',content}));
  return {json,parts:entries,payload:{format:3,chunkIds:entries.map(p=>p.id)}};
 }
-export async function stageInitialMigration({db,projectId,ownerUid,historicalIds,accountIds,visitorIds,visitorCounters,timestamp,expectedRevision,expectedHash,inventoryVerified=false,commit=false}){
+export async function stageInitialMigration({db,projectId,ownerUid,historicalIds,accountIds,visitorIds,visitorCounters,timestamp,expectedRevision,expectedHash,inventoryVerified=false,commit=false,activation=null}){
  assertProject(projectId);
  if(!db||db.projectId&&db.projectId!==projectId||!ownerUid||ownerUid.includes('/')||typeof timestamp!=='function'||inventoryVerified!==true||!Number.isSafeInteger(expectedRevision)||!/^[a-f0-9]{64}$/.test(expectedHash||''))fail('Verified school-local migration input required.');
+ if(activation&&(!commit||projectId!=='toss-school-seventeen'||typeof activation.nonce!=='string'||!activation.certificate||activation.certificate.projectId!==projectId||activation.certificate.ownerUid!==ownerUid||!['rulesHash','hostingHash','writerAuditHash'].every(k=>/^[a-f0-9]{64}$/.test(activation.certificate[k]||''))||!['allWritesReviewed','backupRestoreEpochReviewed','serialAllocationReviewed'].every(k=>activation.certificate[k]===true)))fail('Verified activation certificate required.');
  const prior=await loadWorkspace(db,ownerUid);
  if(prior.revision!==expectedRevision||prior.manifestHash!==expectedHash)fail('Workspace changed after inventory.');
  const legacy=planLegacyStaffMigration({projectId,workspace:prior.workspace,historicalIds,accountIds});
@@ -43,7 +44,14 @@ export async function stageInitialMigration({db,projectId,ownerUid,historicalIds
  const target=[...new Map(candidate.parts.map(p=>[p.id,p])).values()].map(p=>({...p,ref:root.collection('chunks').doc(p.id)}));
  await db.runTransaction(async tx=>{
   const [current,reg,gate,epoch,existingReceipt,...rest]=await Promise.all([root,registry,control,mirror,receipt,...pools.map(p=>p.ref),...active,...target.map(p=>p.ref)].map(r=>tx.get(r)));
-  if(!current.exists||current.data().revision!==expectedRevision||version(current)!==prior.updateTime||reg.exists||gate.exists||epoch.exists||existingReceipt.exists||rest.slice(0,pools.length).some(s=>s.exists))fail('Migration precondition changed; no writes.');
+  const locked=gate.data(),mirrored=epoch.data();
+  const validGate=activation?locked?.projectId===projectId&&locked.ownerUid===ownerUid&&locked.activationNonce===activation.nonce&&locked.locked===true&&locked.migrationReady===false&&locked.epoch===1&&mirrored?.projectId===projectId&&mirrored.locked===true&&mirrored.epoch===1:!gate.exists&&!epoch.exists;
+  if(!current.exists||current.data().revision!==expectedRevision||version(current)!==prior.updateTime||reg.exists||!validGate||existingReceipt.exists||rest.slice(0,pools.length).some(s=>s.exists))fail('Migration precondition changed; no writes.');
+  if(activation){
+   const q=await tx.get(db.doc('advancePermanentDeleteQueue/state'));
+   const data=q.data();
+   if(data?.projectId!==projectId||data.ownerUid!==ownerUid||data.previewEnabled!==true||data.executionEnabled!==false)fail('Dormant school-local queue required.');
+  }
   const activeSnapshots=rest.slice(pools.length,pools.length+active.length);
   if(activeSnapshots.some(s=>!s.exists||typeof s.data().content!=='string'))fail('Active snapshot incomplete.');
   const contents=active.length?activeSnapshots.map(s=>s.data().content).join(''):current.data().snapshot;
@@ -60,9 +68,13 @@ export async function stageInitialMigration({db,projectId,ownerUid,historicalIds
   const metadata={...current.data()};
   for(const k of ['snapshot','format','chunkIds','generation','chunkCount','revision','updatedAt'])delete metadata[k];
   tx.set(root,{...metadata,...candidate.payload,revision:expectedRevision+1,updatedAt:timestamp()});
-  tx.create(receipt,{projectId,status:'prepared-inactive',revision:expectedRevision+1,hash:result.hash});
+  tx.create(receipt,{projectId,status:activation?'migration-verified':'prepared-inactive',revision:expectedRevision+1,hash:result.hash});
+  if(activation){
+   tx.set(control,{projectId,locked:false,migrationReady:true,epoch:1,activationCertificate:activation.certificate});
+   tx.set(mirror,{projectId,locked:false,epoch:1});
+  }
  });
  const after=await loadWorkspace(db,ownerUid);
  if(after.revision!==result.newRevision||after.manifestHash!==result.hash)fail('Migration committed but workspace changed; inspect before further work.');
- return {...result,status:'prepared-inactive'};
+ return {...result,activated:!!activation,status:activation?'migration-verified':'prepared-inactive'};
 }
