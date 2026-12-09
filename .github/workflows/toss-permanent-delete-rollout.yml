@@ -307,3 +307,151 @@ jobs:
           if [ "$result" != 0 ]; then exit "$result"; fi
           echo 'PASS: school-local activation verified; no user deletion on push.'
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then node production-queue-runner.mjs; fi
+
+  remaining-iam-audit:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include:
+          - project: toss-school-three
+            number: "456392479999"
+          - project: toss-school-four
+            number: "1008602959342"
+          - project: toss-school-eight
+            number: "504562404267"
+          - project: toss-school-nine
+            number: "442839454580"
+          - project: toss-school-ten
+            number: "652992255227"
+    steps:
+      - name: Authenticate only as the school-local worker
+        id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
+          service_account: toss-permanent-delete-v2@${{ matrix.project }}.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Verify scoped IAM; no school data touched
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          SCHOOL_PROJECT: ${{ matrix.project }}
+        run: |
+          python3 - <<'PYCODE'
+          import os,json,urllib.request,urllib.error
+          school=os.environ['SCHOOL_PROJECT']
+          projects=['advance-school-system-zwl-2026']+['toss-school-'+x for x in 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen'.split()]
+          assert school in projects[:-1]
+          required=set('datastore.entities.get datastore.entities.list datastore.entities.create datastore.entities.update datastore.entities.delete firebaseauth.users.get firebaseauth.users.update firebaseauth.users.delete storage.buckets.list storage.objects.list storage.objects.get datastore.databases.list datastore.databases.getMetadata datastore.backups.list datastore.backupSchedules.list'.split())
+          forbidden=set('firebaseauth.users.create storage.objects.create storage.objects.delete resourcemanager.projects.setIamPolicy iam.serviceAccounts.setIamPolicy iam.serviceAccountKeys.create iam.roles.create iam.roles.update firebaserules.rulesets.create firebaserules.releases.update firebasehosting.sites.update'.split())
+          mutation=set('datastore.entities.create datastore.entities.update datastore.entities.delete firebaseauth.users.update firebaseauth.users.delete storage.objects.create storage.objects.delete'.split())
+          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
+          def permissions(project,perms,other=False):
+              req=urllib.request.Request('https://cloudresourcemanager.googleapis.com/v1/projects/'+project+':testIamPermissions',data=json.dumps({'permissions':sorted(perms)}).encode(),headers=headers)
+              try:
+                  with urllib.request.urlopen(req,timeout=15) as r:return set(json.load(r).get('permissions',[]))
+              except urllib.error.HTTPError as e:
+                  if other and e.code in (403,404):return set()
+                  raise SystemExit(project+' IAM HTTP '+str(e.code))
+          actual=permissions(school,required|forbidden)
+          missing=required-actual
+          excess=forbidden&actual
+          print(school,'missing:',','.join(sorted(missing)) or 'none','unexpected:',','.join(sorted(excess)) or 'none',flush=True)
+          if missing or excess:raise SystemExit('Permission gate failed')
+          for other in projects:
+              if other!=school and permissions(other,mutation,True):
+                  raise SystemExit('Cross-project mutation access: '+other)
+          print('PASS: scoped project IAM, not application activation; no school records touched.')
+          PYCODE
+
+
+
+  master-auth-mapping-diagnostic:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
+          path: .reviewed-master
+          persist-credentials: false
+          sparse-checkout: .github/permanent-delete-pilot
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install reviewed data SDK before credentials
+        working-directory: .reviewed-master/.github/permanent-delete-pilot
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
+          service_account: toss-permanent-delete-v2@advance-school-system-zwl-2026.iam.gserviceaccount.com
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Verify unmatched Master Auth mapping categories, never print account identifiers
+        working-directory: .reviewed-master/.github/permanent-delete-pilot
+        env:
+          GOOGLE_CLOUD_PROJECT: advance-school-system-zwl-2026
+        run: |
+          node --input-type=module - <<'JS'
+          import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
+          import {getFirestore} from 'firebase-admin/firestore';
+          import {getAuth} from 'firebase-admin/auth';
+          const projectId=process.env.GOOGLE_CLOUD_PROJECT;
+          if(projectId!=='advance-school-system-zwl-2026')throw Error('Master only');
+          const r=await fetch('https://'+projectId+'.web.app/bootstrap.js',{cache:'no-store'});
+          if(!r.ok)throw Error('Master release unavailable');
+          const boot=await r.text(),owners=[...boot.matchAll(/const OWNER_UID='([A-Za-z0-9_-]{10,128})';/g)];
+          if(owners.length!==1||!boot.includes('projectId:"'+projectId+'"'))throw Error('Master project verification failed');
+          const ownerUid=owners[0][1],app=initializeApp({projectId,credential:applicationDefault()});
+          try{
+            const db=getFirestore(app),auth=getAuth(app);
+            const knownUids=new Set([ownerUid]),knownAliases=new Set(),accountIds=new Set();
+            for(const col of ['advanceSparkAccounts','advanceSparkRoutes','advanceVisitorProfiles']){
+              const refs=await db.collection(col).listDocuments();
+              if(refs.length>4000)throw Error('Inventory scan exceeds cap');
+              for(let i=0;i<refs.length;i+=40){
+                for(const d of await db.getAll(...refs.slice(i,i+40))){
+                  if(!d.exists)continue;const v=d.data();
+                  if(col==='advanceSparkAccounts')accountIds.add(d.id.toUpperCase());
+                  if(typeof v.uid==='string'&&v.uid)knownUids.add(v.uid);
+                  if(typeof v.alias==='string'&&v.alias)knownAliases.add(v.alias);
+                  if(Array.isArray(v.retiredAliases))for(const a of v.retiredAliases)if(typeof a==='string')knownAliases.add(a);
+                }
+              }
+            }
+            const unmatched=[];let token,authCount=0;
+            for(let i=0;i<20;i++){
+              const page=await auth.listUsers(1000,token);authCount+=page.users.length;
+              for(const u of page.users)if(!knownUids.has(u.uid)&&!(u.email&&knownAliases.has(u.email)))unmatched.push(u);
+              token=page.pageToken;if(!token)break;
+            }
+            if(token)throw Error('Auth inventory incomplete');
+            const categories={authCount,unmatched:unmatched.length,projectAlias:0,externalEmail:0,noEmail:0,disabled:0,hasKnownUidBinding:0,matchesKnownAccountId:0,noKnownBinding:0,adminBinding:0,teacherBinding:0,diaryBinding:0,visitorBinding:0};
+            const cols=['advanceAdminBindings','advanceTeacherBindings','advanceDiaryIdentity','advanceVisitorUids'];const keys=['adminBinding','teacherBinding','diaryBinding','visitorBinding'];
+            for(const u of unmatched){
+              if(!u.email)categories.noEmail++;else if(u.email.endsWith('@'+projectId+'.firebaseapp.com'))categories.projectAlias++;else categories.externalEmail++;
+              if(u.disabled)categories.disabled++;
+              const bindings=await db.getAll(...cols.map(c=>db.doc(c+'/'+u.uid)));
+              let has=false,match=false;
+              for(let i=0;i<bindings.length;i++){
+                if(!bindings[i].exists)continue;
+                const id=bindings[i].data().id;
+                if(typeof id!=='string'||!/^(?:EMP|AC|ST|TV|PV|AV|[ATEV])[1-9]\d{0,8}(?:-[FM])?$/.test(id.toUpperCase()))continue;
+                has=true;categories[keys[i]]++;
+                if(accountIds.has(id.toUpperCase()))match=true;
+              }
+              if(has)categories.hasKnownUidBinding++;else categories.noKnownBinding++;
+              if(match)categories.matchesKnownAccountId++;
+            }
+            console.log('MASTER_AUTH_MAPPING:',JSON.stringify(categories));
+            console.log('Read-only mapping categories; no account information or user data changed.');
+          }catch{console.error('Master mapping diagnostic failed safely; no writes.');process.exitCode=1}
+          finally{await deleteApp(app)}
+          JS
