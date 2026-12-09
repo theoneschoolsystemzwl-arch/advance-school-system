@@ -72,3 +72,32 @@ existing allocators and rules; an individual ST with pooled paid receipts must b
 reconciled. An actual owner project needs appropriate Admin SDK credentials and enabled
 trusted backend. Do not switch a school to billable services without its explicit
 approval. No production data was read or modified by the backend tests.
+
+## No paid Firebase plan: Spark + trusted maintenance worker
+The Admin SDK does not require a Cloud Functions deployment. Use a trusted
+owner-controlled Node.js worker with Application Default Credentials. This may
+be an existing always-available machine, or a controlled repository maintenance
+workflow with short-lived Workload Identity Federation credentials; do not use
+GitHub Actions as a general app hosting platform. A maintenance queue is not
+instant, and scheduled jobs may be delayed/stopped. No public logs may contain
+student IDs, names, authentication aliases, school content, or credentials.
+
+Read-only IAM audit on the existing deployment identities (run 48250409525):
+- Master: Firestore permissions present; missing Firebase Auth update/delete
+  and Storage object delete.
+- Schools 1–17: existing school-deploy identity has Auth permissions but lacks
+  Firestore entity get/list/create/update/delete and Storage object permissions.
+- Do not extend the shared hosting identity to data access across all schools.
+  Provision an independently scoped service identity for each school, restricted
+  to that school. Custom permissions must be granted by the cloud project admin.
+  Confirm only necessary permissions; don't add paid billing or transmit service
+  account private keys in chat or source code.
+
+`spark-queue.cjs`, `spark-queue-rules-draft.txt` and `spark-worker-cli.cjs`
+provide the **read-only preview** queue protocol and a Firebase Admin SDK-shaped
+worker entry point. Client requests bind to the Firebase-authenticated Owner or
+full-owner Admin, recent authentication, and exact record ID; worker claims
+once and checks the current authority. The queue stores only summary counts.
+Tests use mocks; no queue rules or worker have been deployed. The execution
+adapter, old chunk cleanup and write-generation fences remain mandatory before
+any permanent-delete or free-ID allocator is enabled.

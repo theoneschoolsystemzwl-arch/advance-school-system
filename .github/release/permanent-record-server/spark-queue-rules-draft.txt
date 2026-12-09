@@ -1,0 +1,25 @@
+// REVIEW ONLY: merge into the school's generated Firestore rules after emulator tests.
+// Keep all execution status writes server-only. Other matching allow rules must not
+// grant an unintended write to this collection.
+match /advancePermanentDeleteRequests/{requestId} {
+  function deletionManager() {
+    return owner() || (request.auth != null && exists(adminBinding()) && fullOwnerAuthority());
+  }
+  function validDeleteRequest() {
+    let d = request.resource.data;
+    return request.auth != null && deletionManager() &&
+      requestId.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}') &&
+      d.keys().hasOnly(['id','requesterUid','status','authTime','createdAt']) &&
+      d.keys().hasAll(['id','requesterUid','status','authTime','createdAt']) &&
+      d.requesterUid == request.auth.uid &&
+      d.id is string && d.id.matches('(AC|ST|EMP|TV|PV|AV|A|T|E)[1-9][0-9]{0,8}') &&
+      d.id != 'EMP1' && d.status == 'requested' &&
+      d.createdAt == request.time &&
+      d.authTime is int && d.authTime == request.auth.token.auth_time &&
+      d.authTime * 1000 <= request.time.toMillis() &&
+      d.authTime * 1000 >= request.time.toMillis() - 300000;
+  }
+  allow create: if validDeleteRequest();
+  allow get: if deletionManager() && (owner() || resource.data.requesterUid == request.auth.uid);
+  allow list, update, delete: if false;
+}

@@ -1,0 +1,20 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {createSparkQueueWorker,QUEUE}=require('./spark-queue.cjs');
+const time=Date.now(),stamp={toMillis:()=>time},ownerUid='owner-test',projectId='school-test';
+const path=QUEUE+'/00000000-0000-4000-8000-000000000000';
+const base={id:'AC1',status:'requested',requesterUid:ownerUid,authTime:Math.floor(time/1000),createdAt:stamp};
+const values=new Map([[path,{...base}]]);
+const ref=p=>({path:p,get:async()=>({exists:values.has(p),data:()=>values.get(p)})});
+const db={doc:ref,runTransaction:async fn=>fn({get:r=>r.get(),update:(r,patch)=>values.set(r.path,{...values.get(r.path),...patch})})};
+const auth={getUser:async uid=>({uid,email:'synthetic@example.invalid',disabled:false})};
+let scanned=0;
+const worker=createSparkQueueWorker({db,auth,projectId,ownerUid,now:()=>time,serverTimestamp:()=>stamp,plan:async(s,id)=>{assert.equal(s,projectId);scanned++;return {projectId,ownerUid,id,linkedIds:[id,'ST1'],uids:['other-test'],counts:{cloudDocuments:2,sessions:3},complete:false}}});
+(async()=>{
+ assert.equal((await worker(ref(path))).status,'previewed');assert.deepEqual(values.get(path).counts,{workspaceLocations:0,cloudDocuments:2,authAccounts:0,sessions:3});
+ assert.equal(scanned,1);assert.equal((await worker(ref(path))).status,'skipped');assert.equal(scanned,1);
+ values.set(path,{...base,authTime:base.authTime-600});assert.equal((await worker(ref(path))).status,'skipped');assert.equal(values.get(path).status,'rejected');
+ values.set(path,{...base,requesterUid:'unknown-admin'});assert.equal((await worker(ref(path))).status,'rejected');assert.equal(scanned,1);
+ await assert.rejects(worker(ref('other/path')));
+ console.log('PASS Spark preview queue: claims once, validates freshness and owner authority, refuses unauthorized requests; stores only counts, no deletion.');
+})().catch(e=>{console.error(e);process.exitCode=1});
