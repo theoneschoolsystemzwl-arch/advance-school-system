@@ -46,5 +46,56 @@ try{
  assert.equal(reserve,'A1');
  const fresh=await auth.createUser({email:alias,password:'DifferentSynthetic42!'});
  assert.notEqual(fresh.uid,oldUid);
+ // Additional role scenarios on the same disposable school, with complete
+ // synthetic fixtures and distinct generations.
+ async function seedRole(id,role,uid){
+  const email='synthetic-'+id.toLowerCase()+'@'+projectId+'.firebaseapp.com';
+  const u=await auth.createUser({uid,email,password});
+  await db.doc('advanceSparkAccounts/'+id).set({id,uid:u.uid,alias:email,status:'active'});
+  await db.doc('advanceSparkRoutes/'+id).set({alias:email});
+  return u.uid;
+ }
+ async function replaceWorkspace(next){
+  const current=await root.get();await root.set({snapshot:JSON.stringify(next),revision:current.data().revision+1});
+ }
+ async function executeSynthetic(role,id,cascadeChildren=false){
+  const req={projectId,role,id,cascadeChildren},p=await worker.inspect(req,token);
+  assert.deepEqual(p.blockers,[],role+' '+id+' preview blockers');
+  const result=await worker.execute({...req,confirmation:'DELETE '+id,fingerprint:p.fingerprint},token);
+  assert.equal(result.status,'verified-deleted');
+ }
+ const now=JSON.parse((await root.get()).data().snapshot);
+ now.employeeDirectory.records.T1={role:'Teacher',employeeId:'EMP3'};
+ now.employeeDirectory.records.E1={role:'Employee',employeeId:'EMP4'};
+ now.employeeDirectory.records.E2={role:'Employee',employeeId:'EMP5'};
+ now.academic.familyRegistry.parents={AC1:{name:'Synthetic Parent'},AC2:{name:'Unrelated parent'}};
+ now.academic.familyRegistry.students={ST1:{account:'AC1'},ST2:{account:'AC1'},ST3:{account:'AC2'},ST4:{account:'AC2'}};
+ now.academic.sessions[0].familyAccounts={AC1:{},AC2:{}};
+ now.academic.sessions[0].familyEnrollments={ST1:{account:'AC1'},ST2:{account:'AC1'},ST3:{account:'AC2'},ST4:{account:'AC2'}};
+ await replaceWorkspace(now);
+ const currentRegistry=db.doc('advanceStaffRegistry/identity');
+ await currentRegistry.update({'ids.T1':'EMP3','ids.E1':'EMP4','ids.E2':'EMP5',nextRole:{A:11,T:2,E:3},revision:3});
+ for(const [prefix,next] of [['T',2],['E',3],['AC',3],['ST',5],['TV',2],['PV',2],['AV',2],['V',2]])
+  await db.doc('advancePermanentDeleteSerials/'+prefix).set({projectId,next,released:[]});
+ for(const [id,role] of [['T1','Teacher'],['E1','Employee'],['E2','Employee'],['AC1-F','Parent'],['AC1-M','Parent'],['ST1','Student'],['ST2','Student'],['ST3','Student']])
+  await seedRole(id,role,'synthetic-'+id.toLowerCase());
+ await executeSynthetic('Teacher','T1');
+ await executeSynthetic('Employee','EMP4');
+ await executeSynthetic('Worker','E2');
+ await executeSynthetic('Student','ST3');
+ await executeSynthetic('Parent','AC1',true);
+ const remain=JSON.parse((await root.get()).data().snapshot);
+ assert.ok(remain.academic.familyRegistry.parents.AC2);assert.ok(remain.academic.familyRegistry.students.ST4);
+ assert.ok(!remain.academic.familyRegistry.parents.AC1);assert.ok(!remain.academic.familyRegistry.students.ST1);
+ for(const id of ['TV1','PV1','AV1','V1']){
+  const uid='synthetic-'+id.toLowerCase(),email=uid+'@'+projectId+'.firebaseapp.com';
+  await auth.createUser({uid,email,password});
+  await db.doc('advanceVisitorProfiles/'+id.toLowerCase()).set({id:id.toLowerCase(),uid,alias:email});
+  await db.doc('advanceVisitorLogins/'+id.toLowerCase()).set({alias:email});
+  await db.doc('advanceVisitorUids/'+uid).set({id:id.toLowerCase()});
+  await executeSynthetic(id.startsWith('TV')?'Visitor Teacher':id.startsWith('V')?'Visitor':'Visitor Parent',id);
+  await assert.rejects(auth.getUser(uid),e=>e.code==='auth/user-not-found');
+ }
+ console.log('PASS: integrated teacher, employee, worker, individual student, parent cascade, TV/PV/AV/V visitor deletion across synthetic role identities.');
  console.log('PASS: integrated real local Firebase worker from Owner preview through verified purge, old UID and obsolete workspace removal, unrelated A10 preserved, serial A1 reused with new UID.');
 }finally{await deleteApp(app)}

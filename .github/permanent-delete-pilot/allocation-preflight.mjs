@@ -22,7 +22,10 @@ try{
   const rows=await db.collection(root).listDocuments();
   if(rows.length>4000)throw Error('Bounded allocator inventory exceeded');
   const result=[];
-  for(const ref of rows){const s=await ref.get();if(s.exists)result.push([ref.id,s.data()]);}
+  for(let i=0;i<rows.length;i+=40){
+   const batch=await db.getAll(...rows.slice(i,i+40));
+   for(const s of batch)if(s.exists)result.push([s.id,s.data()]);
+  }
   return result;
  }
  const [accounts,routes,visitors,counters,registrySnap]=await Promise.all([
@@ -54,10 +57,13 @@ try{
  }catch{authInventory='unavailable'}
  const historical=new Set(),chunks=await loaded.ref.collection('chunks').listDocuments();
  if(chunks.length>4000)throw Error('Historical chunk inventory exceeds cap');
- for(const ref of chunks){
-  const s=await ref.get();if(!s.exists||typeof s.data().content!=='string')continue;
-  const text=s.data().content;
-  for(const m of text.matchAll(/(?:^|[^A-Z0-9])((?:EMP|AC|ST|TV|PV|AV|[ATEV])[1-9]\d{0,8})(?=$|[^0-9A-Z])/g))historical.add(m[1]);
+ for(let i=0;i<chunks.length;i+=12){
+  const batch=await db.getAll(...chunks.slice(i,i+12),{fieldMask:['content']});
+  for(const s of batch){
+   if(!s.exists||typeof s.data().content!=='string')continue;
+   const text=s.data().content;
+   for(const m of text.matchAll(/(?:^|[^A-Z0-9])((?:EMP|AC|ST|TV|PV|AV|[ATEV])[1-9]\d{0,8})(?=$|[^0-9A-Z])/g))historical.add(m[1]);
+  }
  }
  let migrationStatus='requires verified existing counters';
  if(registrySnap.exists&&int(family.nextAccount)&&int(family.nextAdmission)&&!malformed&&!requiredStaffMissing&&staffOwnerPresent){
