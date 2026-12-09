@@ -861,8 +861,6 @@ jobs:
              const p=await q.previewOne();
              console.log('Preview queue:',p.status,'blocker count:',p.blockerCount??0);
             }"""
-          # Pinned source uses two spaces of indentation in this block.
-          anchor="\n".join(line[2:] if i else line for i,line in enumerate(anchor.splitlines()))
           assert s.count(anchor)==1
           s=s.replace(anchor,"  const p=await q.previewOne();\n  console.log('AC1_PREVIEW_ONLY:',p.status,'blocker count:',p.blockerCount??0);")
           assert 'q.executeOne()' not in s
