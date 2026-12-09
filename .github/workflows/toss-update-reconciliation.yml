@@ -4,6 +4,10 @@ on:
     branches: [main]
     paths: ['.github/workflows/toss-update-reconciliation.yml']
   workflow_dispatch:
+  workflow_run:
+    workflows: ['Advance production hosting']
+    types: [completed]
+    branches: [main]
 permissions:
   contents: read
   actions: read
@@ -12,6 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   candidate:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -30,9 +35,25 @@ jobs:
           path: pilot
           sparse-checkout: .github/permanent-delete-pilot
           persist-credentials: false
+      - name: Resolve the exact successful Master release currently live
+        id: master
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGER_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 3 "https://advance-school-system-zwl-2026.web.app/release-version.json?t=$GITHUB_RUN_ID" > live-master.json
+          sha=$(jq -er 'select(.edition=="master")|.version' live-master.json)
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          if [[ -n "$TRIGGER_SHA" ]]; then [[ "$sha" == "$TRIGGER_SHA" ]]; fi
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/advance-production-hosting.yml/runs?head_sha=$sha&status=success&branch=main" --jq '.workflow_runs[0].id')
+          [[ "$run" =~ ^[0-9]+$ ]]
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n advance-reviewed-master -D reviewed
+          python3 -c "import json; assert json.load(open('live-master.json')) == json.load(open('reviewed/hosting-public/release-version.json'))"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: 595b2b5880c481953e02d776bc768bedab8e06d3
+          ref: ${{ steps.master.outputs.sha }}
           path: master-release
           sparse-checkout: .github/release
           persist-credentials: false
@@ -47,11 +68,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SCHOOL_WORD: ${{ matrix.school }}
-          MASTER_SHA: 595b2b5880c481953e02d776bc768bedab8e06d3
+          MASTER_SHA: ${{ steps.master.outputs.sha }}
           SCHOOL_GROUP: second
         run: |
           set -euo pipefail
-          gh run download 48247795130 -R "$GITHUB_REPOSITORY" -n advance-reviewed-master -D reviewed
           python3 - <<'PY'
           import os,re,json,runpy,subprocess,shutil,sys,urllib.request
           from pathlib import Path
@@ -67,7 +87,7 @@ jobs:
                   return response.read().decode()
           meta=json.loads((release/'hosting-public/release-version.json').read_text())
           assert meta==json.loads(get('advance-school-system-zwl-2026','release-version.json'))
-          assert meta['releaseNumber']==177 and meta['version']==os.environ['MASTER_SHA']
+          assert isinstance(meta['releaseNumber'],int) and meta['releaseNumber']>=177 and meta['version']==os.environ['MASTER_SHA']
           live=json.loads(get(project,'release-version.json')); assert live['schoolId']==slot
           s=get(project,'bootstrap.js')
           config=json.loads(re.search(r'const config=(\{[^\n]+\});',s).group(1))
@@ -130,7 +150,7 @@ jobs:
           emu=base/'synthetic';emu.mkdir()
           (emu/'firestore.rules').write_text(rules.replace(uid,'synthetic-toss-owner').replace(project,'toss-school-seventeen'))
           (emu/'firebase.json').write_text(json.dumps({'emulators':{'firestore':{'host':'127.0.0.1','port':8988},'auth':{'host':'127.0.0.1','port':8999},'ui':{'enabled':False}},'firestore':{'rules':'firestore.rules'}}))
-          print('PASS: '+slot+' Master 177 staged with school-scoped deletion and subscription guards; no live updates or data writes.')
+          print('PASS: '+slot+' Master '+str(meta['releaseNumber'])+' staged with school-scoped deletion and subscription guards; no live updates or data writes.')
           PY
       - name: Install pinned emulator-only tools
         working-directory: pilot/.github/permanent-delete-pilot
