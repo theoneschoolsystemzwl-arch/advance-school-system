@@ -1,0 +1,130 @@
+name: Test Master update with permanent-deletion protections
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/toss-update-reconciliation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: toss-update-reconciliation
+  cancel-in-progress: false
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        school: [eight, nine, ten, eleven, twelve, thirteen, fourteen, fifteen, sixteen, seventeen]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 42571cecfd09f4c9b511b8da3030bd9cf1fea010
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
+          path: pilot
+          sparse-checkout: .github/permanent-delete-pilot
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 595b2b5880c481953e02d776bc768bedab8e06d3
+          path: master-release
+          sparse-checkout: .github/release
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Stage exact verified Master artifact with isolated school configuration and permanent-delete guards
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHOOL_WORD: ${{ matrix.school }}
+          MASTER_SHA: 595b2b5880c481953e02d776bc768bedab8e06d3
+          SCHOOL_GROUP: second
+        run: |
+          set -euo pipefail
+          gh run download 48247795130 -R "$GITHUB_REPOSITORY" -n advance-reviewed-master -D reviewed
+          python3 - <<'PY'
+          import os,re,json,runpy,subprocess,shutil,sys,urllib.request
+          from pathlib import Path
+          words='one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen'.split()
+          word=os.environ['SCHOOL_WORD']; assert word in words[7:]
+          project='toss-school-'+word; slot='S%02d'%(words.index(word)+1)
+          base=Path.cwd(); release=base/'reviewed'; scripts=base/'pilot/.github/permanent-delete-pilot'; builder=base/'.github/release'
+          c=runpy.run_path(str(builder/'bootstrap-school-owners.py'))
+          migration=runpy.run_path(str(base/'master-release/.github/release/advance-public-school-rules.py'))
+          guard=runpy.run_path(str(builder/'school-control-rules.py'))['apply']
+          def get(project,asset):
+              with urllib.request.urlopen('https://'+project+'.web.app/'+asset,timeout=30) as response:
+                  return response.read().decode()
+          meta=json.loads((release/'hosting-public/release-version.json').read_text())
+          assert meta==json.loads(get('advance-school-system-zwl-2026','release-version.json'))
+          assert meta['releaseNumber']==177 and meta['version']==os.environ['MASTER_SHA']
+          live=json.loads(get(project,'release-version.json')); assert live['schoolId']==slot
+          s=get(project,'bootstrap.js')
+          config=json.loads(re.search(r'const config=(\{[^\n]+\});',s).group(1))
+          uid=re.search(r"const OWNER_UID='([^']+)';",s).group(1)
+          assert config['projectId']==project
+          old=c['target'].__globals__['uid'];c['target'].__globals__['uid']=lambda p:uid if p==project else old(p)
+          school=c['target'](dict(id=slot,name='TOSS-SCHOOL-'+word.upper(),projectId=project,site=project,firebase=config),meta)
+          root=base/'candidate';root.mkdir();site=root/'site'
+          c['c'].prepare(release,school,site)
+          baseline=guard(migration['baseline']((root/'previous-customer.rules').read_text()))
+          desired=migration['add'](baseline)
+          (root/'baseline.rules').write_text(desired)
+          for f in ('stage-client-allocation.py','stage-cache-epoch.py','patch-execution-queue.py','cache-epoch-test.cjs'):
+              q=scripts/f;q.write_text(q.read_text().replace('toss-school-seventeen',project))
+          q=scripts/'patch-visitor-allocator.py';s=q.read_text()
+          old="if s.count(old)!=1:raise SystemExit('Unreviewed visitor counter rule')"
+          assert s.count(old)==1
+          s=s.replace(old,"if s.count(old)!=1:\n   guarded=old.replace('&& (counterValid()', '&& (schoolWritable() && (counterValid()').replace(');','));')\n   if s.count(guarded)!=1:raise SystemExit('Unreviewed visitor counter rule')\n   old=guarded")
+          old='s=s.replace(old,new)\n for old';assert s.count(old)==1
+          s=s.replace(old,'s=s.replace(old,new.replace("visitorPoolActor() && tossPermanentWriteGate() && visitorPoolConsume()", "visitorPoolActor() && tossPermanentWriteGate() && schoolWritable() && visitorPoolConsume()") if "function schoolWritable()" in s else new)\n for old')
+          q.write_text(s)
+          def run(n,*args):subprocess.run([sys.executable,str(scripts/n),*map(str,args)],check=True)
+          run('patch-preview-queue.py',root/'baseline.rules',root/'preview.rules',project)
+          run('patch-write-fence.py',root/'preview.rules',root/'atomic.rules','--atomic-stamp')
+          run('patch-client-allocator.py',root/'atomic.rules',root/'pool.rules')
+          run('patch-visitor-allocator.py',root/'pool.rules',root/'visitor.rules')
+          run('patch-execution-queue.py',root/'visitor.rules',root/'confirm.rules',project)
+          run('patch-family-allocator-access.py',root/'confirm.rules',root/'candidate.rules')
+          run('stage-ui.py',site,slot,'--preview-queue')
+          run('stage-backup-envelope.py',site/'developer-release.js')
+          run('stage-epoch-ui.py',site,project)
+          run('stage-client-allocation.py',site)
+          run('stage-visitor-allocation.py',site/'employee.js')
+          run('stage-cache-epoch.py',site)
+          for f in site.iterdir():
+              if f.suffix in ('.js','.mjs'):subprocess.run(['node','--check',str(f)],check=True)
+          for n in ('confirmation-ui-test.cjs','cache-epoch-test.cjs'):subprocess.run(['node',str(scripts/n),str(site)],check=True)
+          rules=(root/'candidate.rules').read_text()
+          assert 'schoolWritable() && visitorPoolConsume()' in rules
+          # Only synthetic owner/project bindings reach the emulator.
+          emu=base/'synthetic';emu.mkdir()
+          (emu/'firestore.rules').write_text(rules.replace(uid,'synthetic-toss-owner').replace(project,'toss-school-seventeen'))
+          (emu/'firebase.json').write_text(json.dumps({'emulators':{'firestore':{'host':'127.0.0.1','port':8988},'auth':{'host':'127.0.0.1','port':8999},'ui':{'enabled':False}},'firestore':{'rules':'firestore.rules'}}))
+          print('PASS: '+slot+' Master 177 staged with school-scoped deletion and subscription guards; no live updates or data writes.')
+          PY
+      - name: Install pinned emulator-only tools
+        working-directory: pilot/.github/permanent-delete-pilot
+        run: npm install --no-save --package-lock=false --no-audit --no-fund firebase-tools@15.38.1
+      - name: Synthetic rule and ID recycling regression
+        working-directory: synthetic
+        env:
+          TOSS_EMULATOR_PROJECT: toss-school-seventeen
+        run: |
+          set -euo pipefail
+          BASE="$GITHUB_WORKSPACE/pilot/.github/permanent-delete-pilot"
+          for case in atomic-epoch-emulator-test.mjs client-allocator-emulator-test.mjs visitor-allocator-emulator-test.mjs execution-queue-emulator-test.mjs family-allocator-access-emulator-test.mjs integrated-worker-emulator-test.mjs; do
+            "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/$case" > "$RUNNER_TEMP/$case.log" 2>&1 || { echo "Synthetic rule test blocked: $case"; grep -E '(^AssertionError|^Error:|^FAIL|Error compiling|Script exited)' "$RUNNER_TEMP/$case.log" | head -10 || true; exit 1; }
+            echo "PASS: $case"
+          done
+          echo 'PASS: staged candidate tests; no cloud credentials, rules publication or data mutation.'
