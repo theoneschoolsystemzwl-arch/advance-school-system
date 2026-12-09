@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Shared parent academic calendar and student portrait",
-  "notesUr": "مین کیلنڈر کے مطابق فیملی کا مشترکہ رنگین کیلنڈر، واضح تاریخیں، دن کی تفصیل، والدین کی کیلنڈر ٹیب اور منتخب بچے کی تصویر۔",
+  "title": "Self-registration visitor portal with job and multi-child admission",
+  "notesUr": "ایک مشترکہ Apply Now، خودکار نام پر مبنی ID، تصویر، جاب پوائنٹس/سیلری، متعدد بچوں کے داخلے، WhatsApp پاس ورڈ ریسیٹ اور چیٹ۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []

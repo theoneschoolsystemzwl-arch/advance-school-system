@@ -247,3 +247,13 @@ def reviewed_prior_rules(source):
         assert source[end:end+1]=='\n'
         current |= _applicant_prior(source[:start]+source[end+1:])
     return current
+
+_self_applicant_prior=reviewed_prior_rules
+def reviewed_prior_rules(source):
+    current=_self_applicant_prior(source)
+    if '// BEGIN TOSS SELF APPLICANT PORTAL' in source:
+        start=source.index('    // BEGIN TOSS SELF APPLICANT PORTAL\n')
+        end=source.index('    // END TOSS SELF APPLICANT PORTAL\n',start)+len('    // END TOSS SELF APPLICANT PORTAL\n')
+        assert source[end:end+1]=='\n'
+        current |= _self_applicant_prior(source[:start]+source[end+1:])
+    return current

@@ -189,6 +189,29 @@ await assertSucceeds(setDoc(message(owner,'2'),{sender:'school',text:'Reply',cre
 await assertSucceeds(getDoc(message(user,'2')));await assertFails(getDoc(message(other,'2')));
  console.log('PASS two-stage applicant intake, atomic ID issue, own-record only, final application and chat authorization');
  }
+
+ if(fs.readFileSync('firestore-owner.rules','utf8').includes('match /advanceVisitorProfiles/')){
+ const {collection,getDocs,writeBatch}=require('firebase/firestore'),id='iram-test',alias='visitor-'+id+'-'+'a'.repeat(16)+'@demo-advance-spark.firebaseapp.com',newAlias='visitor-'+id+'-'+'b'.repeat(16)+'@demo-advance-spark.firebaseapp.com';
+ const v=env.authenticatedContext('visitor-v2',{email:alias,firebase:{sign_in_provider:'password'}}).firestore(),reset=env.authenticatedContext('visitor-new',{email:newAlias,firebase:{sign_in_provider:'password'}}).firestore(),guest=env.unauthenticatedContext().firestore();
+ const profile=d=>doc(d,'advanceVisitorProfiles',id),route=d=>doc(d,'advanceVisitorLogins',id),link=(d,uid)=>doc(d,'advanceVisitorUids',uid);
+ const application=(d,kind='Teacher')=>doc(d,'advanceVisitorProfiles',id,'applications',kind),file=d=>doc(d,'advanceVisitorProfiles',id,'documents','cv1'),message=d=>doc(d,'advanceVisitorProfiles',id,'messages','m1');
+ const data={uid:'visitor-v2',alias,name:'Fictional Applicant',phone:'03000000000',photo:'data:image/jpeg;base64,AAAA',resetRequired:false,job:true,admission:false,createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
+ await assertFails(setDoc(profile(v),data));await assertFails(setDoc(route(guest),{alias}));
+ const create=writeBatch(v);create.set(profile(v),data);create.set(route(v),{alias});create.set(link(v,'visitor-v2'),{id});await assertSucceeds(create.commit());
+ await assertSucceeds(getDoc(route(guest)));await assertFails(getDocs(collection(guest,'advanceVisitorLogins')));await assertFails(getDoc(profile(guest)));await assertFails(getDoc(profile(t)));await assertSucceeds(getDoc(profile(v)));await assertSucceeds(getDoc(profile(owner)));await assertFails(getDocs(collection(v,'advanceVisitorProfiles')));
+ await assertSucceeds(getDoc(doc(v,'advanceSalaryPolicy','current')));await assertFails(updateDoc(doc(v,'advanceSalaryPolicy','current'),{pointRate:200}));
+ await assertFails(updateDoc(profile(v),{uid:'stolen',updatedAt:serverTimestamp()}));
+ await assertSucceeds(setDoc(file(v),{name:'cv.pdf',mime:'application/pdf',base64:'AAAA',size:3,createdAt:serverTimestamp()}));await assertFails(getDoc(file(t)));await assertSucceeds(getDoc(file(owner)));
+ const app={type:'Teacher',status:'Submitted',payload:'{"stages":[]}',documents:[],schoolNote:'',updatedAt:serverTimestamp()};
+ await assertSucceeds(setDoc(application(v),app));await assertFails(setDoc(application(v,'Admission'),{...app,type:'Admission'}));
+ await assertSucceeds(updateDoc(profile(v),{admission:true,updatedAt:serverTimestamp()}));await assertSucceeds(setDoc(application(v,'Admission'),{...app,type:'Admission',payload:'{"children":[{"name":"Test"}]}'}));
+ await assertFails(updateDoc(application(v),{status:'Accepted',updatedAt:serverTimestamp()}));await assertSucceeds(updateDoc(application(owner),{status:'More information required',schoolNote:'Upload new certificate',updatedAt:serverTimestamp()}));await assertSucceeds(updateDoc(application(v),{status:'Submitted',payload:'{"stages":[1]}',updatedAt:serverTimestamp()}));
+ await assertFails(setDoc(message(v),{sender:'school',text:'Spoof',createdAt:serverTimestamp()}));await assertSucceeds(setDoc(message(v),{sender:'applicant',text:'Hello',createdAt:serverTimestamp()}));await assertSucceeds(getDoc(message(owner)));await assertFails(getDoc(message(t)));
+ const takeover=writeBatch(owner);takeover.update(profile(owner),{uid:'visitor-new',alias:newAlias,resetRequired:true,updatedAt:serverTimestamp()});takeover.update(route(owner),{alias:newAlias});takeover.set(link(owner,'visitor-new'),{id});await assertSucceeds(takeover.commit());
+ await assertFails(getDoc(profile(v)));await assertFails(getDoc(application(v)));await assertFails(getDoc(message(v)));await assertFails(getDoc(doc(v,'advanceSalaryPolicy','current')));
+ await assertSucceeds(getDoc(profile(reset)));await assertFails(getDoc(application(reset)));await assertSucceeds(updateDoc(profile(reset),{resetRequired:false,updatedAt:serverTimestamp()}));await assertSucceeds(getDoc(application(reset)));await assertSucceeds(getDoc(file(reset)));await assertSucceeds(getDoc(message(reset)));
+ console.log('PASS self-registered visitor, common login, both applications, private files and chat, school point policy, OTP reset revokes old credential');
+ }
  console.log('PASS retired legacy Teacher workspace access, no private payroll access or Admin impersonation');
  }finally{await env.cleanup()}
 })().catch(e=>{console.error(e);process.exitCode=1});
