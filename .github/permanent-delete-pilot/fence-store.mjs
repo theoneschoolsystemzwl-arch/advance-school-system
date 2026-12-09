@@ -19,13 +19,14 @@ export function createFenceStore({db,projectId,ownerUid,atomicStamp=false}){
   const poolRef=prefix=>db.doc('advancePermanentDeleteSerials/'+prefix);
   function validateLock(lock,state,op){
     if(!lock||lock.projectId!==projectId||state?.projectId!==projectId||!state.locked||state.operationId!==lock.operationId||
-      state.fingerprint!==lock.fingerprint||state.epoch!==lock.epoch||op?.fingerprint!==lock.fingerprint||op.status!=='locked')
+      state.fingerprint!==lock.fingerprint||state.epoch!==lock.epoch||op?.fingerprint!==lock.fingerprint||op.status!=='locked'||(op.receiptId??null)!==(lock.receiptId??null))
       fail('Operation fence absent, stale or mismatched.');
   }
   async function acquireFence(request){
     if(request.projectId!==projectId||request.ownerUid!==ownerUid||!Array.isArray(request.ids)||!request.ids.length||
       !/^[a-f0-9]{64}$/.test(request.fingerprint||'')||!Number.isSafeInteger(request.revision)||request.revision<1)fail('Invalid fence request.');
-    const id=randomUUID();
+    const id=randomUUID(),receiptId=request.queueReceiptId??null;
+    if(receiptId!==null&&!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(receiptId))fail('Invalid receipt identifier.');
     return db.runTransaction(async tx=>{
       const [control,workspace,mirror]=await Promise.all([tx.get(stateRef),tx.get(workspaceRef),atomicStamp?tx.get(epochRef):null]);
       const state=control.data();
@@ -35,8 +36,8 @@ export function createFenceStore({db,projectId,ownerUid,atomicStamp=false}){
       verifyMirror(state,mirror?.data());
       if(workspace.data()?.revision!==request.revision)fail('Workspace revision changed.');
       const lock={projectId,operationId:id,fingerprint:request.fingerprint,epoch:state.epoch,enforced:true,
-        ids:[...new Set(request.ids)].sort(),revision:request.revision};
-      tx.create(opRef(id),{projectId,epoch:state.epoch,fingerprint:lock.fingerprint,status:'locked',ids:lock.ids,revision:lock.revision});
+        ids:[...new Set(request.ids)].sort(),revision:request.revision,...(receiptId?{receiptId}:{})};
+      tx.create(opRef(id),{projectId,epoch:state.epoch,fingerprint:lock.fingerprint,status:'locked',ids:lock.ids,revision:lock.revision,...(receiptId?{receiptId}:{})});
       tx.set(stateRef,{...state,locked:true,operationId:id,fingerprint:lock.fingerprint});
       if(atomicStamp)tx.set(epochRef,{projectId,locked:true,epoch:state.epoch});
       return lock;
@@ -67,6 +68,8 @@ export function createFenceStore({db,projectId,ownerUid,atomicStamp=false}){
       if(workspace.data()?.revision!==lock.revision+1)fail('Updated workspace revision not certified.');
       const prefixes=[...new Set(serials.map(id=>id.match(serialPattern)[1]))];
       const pools=await Promise.all(prefixes.map(prefix=>tx.get(poolRef(prefix))));
+      const receipt=lock.receiptId?db.doc('advancePermanentDeleteReceipts/'+lock.receiptId):null;
+      if(receipt&&(await tx.get(receipt)).exists)fail('Execution receipt already exists.');
       for(let i=0;i<prefixes.length;i++){
         const prefix=prefixes[i],p=pools[i].data();
         // Allocator state must be initialized and migrated before release.
@@ -80,6 +83,7 @@ export function createFenceStore({db,projectId,ownerUid,atomicStamp=false}){
       }
       // Keep only non-identifying operation result after verified purge.
       tx.set(opRef(lock.operationId),{projectId,epoch:state.epoch+1,status:'verified-deleted'});
+      if(receipt)tx.create(receipt,{projectId,ownerUid,status:'verified-deleted'});
       // Epoch advances in the SAME transaction as release; previously
       // authenticated clients cannot resume writes using an old token.
       tx.set(stateRef,{...state,locked:false,operationId:null,fingerprint:null,epoch:state.epoch+1});

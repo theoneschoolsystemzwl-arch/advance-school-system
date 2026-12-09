@@ -12,9 +12,18 @@ window.AdvancePermanentUserPanel=()=>{
  '<form data-permanent-user-form class="form"><label>User category<select name="role">'+roles.map(r=>'<option>'+r+'</option>').join('')+'</select></label>'+
  '<label>Exact ID<input name="id" required maxlength="16" placeholder="AC1, ST1, A1, T1, EMP2, E1, PV1, TV1" autocomplete="off"></label>'+
  '<label class="inline"><input name="cascade" type="checkbox"> For Parent only: explicitly include all linked children</label>'+
- '<button type="submit">Check deletion preview</button><p role="status" data-pilot-status>Preview only. The automatic server may take 15 minutes or longer. Permanent deletion is not enabled.</p>'+
+ '<button type="submit">Check deletion preview</button> <button type="button" data-pilot-receipt>Check last deletion status</button><p role="status" data-pilot-status>Preview only. The automatic server may take 15 minutes or longer. Permanent deletion is not enabled.</p>'+
  '<div data-pilot-preview></div></form></details>';
 };
+document.addEventListener('click',async event=>{
+ const button=event.target.closest?.('[data-pilot-receipt]');if(!button)return;
+ const form=button.closest('[data-permanent-user-form]'),status=form?.querySelector('[data-pilot-status]');if(!status)return;
+ event.preventDefault();event.stopImmediatePropagation();button.disabled=true;
+ try{
+  const r=await window.AdvancePermanentDeletePilotApi.checkReceipt();
+  status.textContent=r.status==='verified-deleted'?'Verified deletion completed. Reload before adding another user.':r.status==='queued'?'Queued; no serial released until verification.':r.status==='execution-unverified'?'Deletion not independently verified. Serial remains reserved.':'No pending receipt in this browser session.';
+ }catch(e){status.textContent=e.message||'Receipt unavailable.';}finally{button.disabled=false}
+},true);
 document.addEventListener('submit',async event=>{
  const form=event.target;
  if(!form.matches('[data-permanent-user-form]'))return;
@@ -47,7 +56,8 @@ document.addEventListener('submit',async event=>{
    remove.disabled=true;
    try{
     if(!owner()||ctx.authentication.currentUser?.uid!==ctx.ownerUid)throw Error('Owner session expired.');
-    const response=await api.execute({...request,fingerprint:result.fingerprint,confirmation:confirm.value},await ctx.authentication.currentUser.getIdToken());
+    const response=await api.execute({...request,fingerprint:result.fingerprint,previewId:result.previewId,confirmation:confirm.value},await ctx.authentication.currentUser.getIdToken());
+    if(response.status==='queued'&&response.projectId===PROJECT&&response.id===request.id){status.textContent='Deletion request queued for the school server. No serial released until independently verified.';panel.replaceChildren();return;}
     if(response.status!=='verified-deleted'||response.projectId!==PROJECT||response.id!==request.id)throw Error('Deletion not independently verified. Serial remains reserved.');
     status.textContent='Verified deletion completed. Reload before adding another user.';panel.replaceChildren();
    }catch{status.textContent='Deletion not verified. Serial remains reserved. Contact the Owner support.';}

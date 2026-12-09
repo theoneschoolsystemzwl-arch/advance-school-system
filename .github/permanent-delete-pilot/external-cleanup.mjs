@@ -33,6 +33,15 @@ export function classifyExternalRecord({path,data,updateTime},scope,containsRefe
       if(!is(data.id)&&!data.result.serials.some(is))return block('Ambiguous preview reference');
       return remove('Exact stale or target preview request metadata');
     }
+    if(root==='advancePermanentDeleteConfirmations'&&uuid.test(key)){
+      if(!hit)return result('keep','Unrelated confirmation');
+      if(data.projectId!==scope.projectId||data.ownerUid!==scope.ownerUid||data.previewId!==key||!is(data.id)||!['execute-requested','executing','execution-unverified'].includes(data.status)||data.confirmation!=='DELETE '+data.id)
+        return block('Unverified target confirmation metadata');
+      return remove('Erase exact old identity confirmation metadata');
+    }
+    if(root==='advancePermanentDeleteReceipts'&&uuid.test(key)){
+      return hit?block('Unexpected identifying data in receipt'):result('keep','Non-identifying operation receipt');
+    }
     if(root==='advancePermanentDeleteReservations'&&uuid.test(key)&&hit){
       if(data.projectId!==scope.projectId||!Number.isSafeInteger(data.epoch)||!Array.isArray(data.ids)||!data.ids.some(is))return block('Unverified allocator receipt');
       return remove('Invalidate exact old allocation receipt');

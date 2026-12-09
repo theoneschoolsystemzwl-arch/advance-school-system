@@ -63,7 +63,7 @@ export function createWorker(adapter,{executionEnabled=false}={}){
     const before=draft(input,request,boundProject);
     if(before.blockers.length||before.fingerprint!==request.fingerprint)fail('Preview changed or incomplete; no deletion.');
     const lock=await adapter.acquireFence({projectId:boundProject,ownerUid:user.uid,
-      target:input.target,ids:before.p.ids,revision:input.revision,fingerprint:before.fingerprint});
+      target:input.target,ids:before.p.ids,revision:input.revision,fingerprint:before.fingerprint,...(request.queueReceiptId?{queueReceiptId:request.queueReceiptId}:{})});
     if(!lock||lock.projectId!==boundProject||lock.fingerprint!==before.fingerprint||lock.enforced!==true)
       fail('Write fence not verified. No deletion.');
     try{
