@@ -92,8 +92,8 @@ jobs:
             number: "1008602959342"
             school: S04
             rules: 3213b48afc3cac6e652d023bbda6b99c5399f0e9329677c61a6875a51bc160cd
-            hosting: 4ffea5fe501934c1069e82cc113698ec475baee8ed762de530c0675f6d165ac2
-            writers: c7872cb337592d56fd1ede860e92fcdda232803807df16209d5c333de79fa679
+            hosting: f4b58c9b5f76dbf63dd69c3fa4f89b9f8ab17b2be3ba533013a53a97a9f96d19
+            writers: b0b24f4274fd1ff1ed700301f9144c92077ed652b0c6f50ee175ab326704aeec
           - project: toss-school-three
             number: "456392479999"
             school: S03
@@ -110,14 +110,14 @@ jobs:
             number: "652992255227"
             school: S10
             rules: 99d69a39d91b863c2df5cca880d3496d9296d71e16a616afd8538e30433b48e0
-            hosting: 39a2e4bc42c95d6489adf709ec94fb6243dabc1788a3c793e0d92c268dde7952
-            writers: 6249b919dadca509b0d1a27f1266f9448f408ad4af7d9e843c0f10976485370a
+            hosting: 3c90a715174021f262341715e7da5eff75133c997ecc869277aee219fe00b4e6
+            writers: 7d234a616d81e13822c3bb575223933e204a63409dad37c25954bea7858530fa
           - project: toss-school-eight
             number: "504562404267"
             school: S08
             rules: 6ce0134d91f2f040d95c2ea7661a2dd72452e23c39769d7eae03396f9f584df4
-            hosting: 2ef3475f0efe891436cdfbfadf5eb30fae302f832770d1522e7388ae64aa55ba
-            writers: 8adbcecdb3c61f1966976454c133cc2624954e5d9a8b45f717e6843974fd31e8
+            hosting: e19cbe344433da70bff34948dd490b520837e9518a3c8115e2eae6e4348e7cef
+            writers: d841930df1b46d15603eb08069259d02a3e1ebdb50e958d8891ee72a0ef0b84b
     steps:
 
       - name: Obtain scoped token for masked workspace existence check
