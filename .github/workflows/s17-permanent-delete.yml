@@ -674,6 +674,12 @@ jobs:
           if 'AdvancePermanentVisitorShortcut' in emp or 'AdvancePermanentVisitorShortcut' in p:raise RuntimeError('Shortcut already present; verify rather than duplicate')
           if "const PROJECT='"+project+"';" not in p:raise RuntimeError('Project-local panel mismatch')
           anchor=""" detail.append(state,block,B('Reset password',()=>avReset(detail,f,db,id,p)),avButton(type==='Teacher'?'Come for Interview':'Come to School',()=>avInvite(detail,f,db,id,type)));"""
+          if emp.count(anchor)!=1:
+              # Source-only diagnosis; do not print school records or tokens.
+              for line in emp.splitlines():
+                  if 'avReset(' in line or 'avInvite(' in line or 'const fresh=' in line or 'const ref=' in line:
+                      print('VISITOR_SOURCE_ANCHOR:',line[:700])
+              raise RuntimeError('S17 profile layout differs; no publication')
           emp=once(emp,anchor,anchor+"""
            const permanentShortcut=window.AdvancePermanentVisitorShortcut?.({id,context:f,ref,profile:fresh.data()});if(permanentShortcut)detail.append(...permanentShortcut);
           """)
