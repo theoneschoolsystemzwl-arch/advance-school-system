@@ -301,7 +301,7 @@ jobs:
           node live-schema-probe.mjs
 
   preview-worker:
-    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]'))
+    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]')) && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[simple-delete-ui]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -439,7 +439,7 @@ jobs:
           fi
 
   audit-live-writers:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]'))
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]')) && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[simple-delete-ui]'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1380,3 +1380,302 @@ jobs:
           assert after['fields']==expected_fields and active_state(owner)==state and h.current()==version and live_rules()==(current,source)
           print('PASS: S17 activation certificate recertified for V17.7; epoch, queue and school records unchanged.')
           PY
+
+  simple-delete-ui-rollout:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[simple-delete-ui]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: toss-permanent-delete-${{ matrix.project }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include:
+          - project: toss-school-seventeen
+            number: "635024874257"
+            school: S17
+            rules: a427dc7eccd0637c0cac75e062f602824ad565757553326f6e38540db4123d20
+            hosting: 2de136a0e1d8dc0c5ef9e11fbec1c60ade17e9100be6aa18427c305f7a6efffe
+            writers: 3552c6eb6b2acb9c25182e264119bbc9811d5978ac098dabd4c0cf04d232b10a
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
+          path: .reviewed-pilot
+          persist-credentials: false
+          sparse-checkout: .github/permanent-delete-pilot
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned runtime before credentials
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Bind reviewed runtime to exactly one approved school
+        env:
+          SCHOOL_PROJECT: ${{ matrix.project }}
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,re
+          p=os.environ['SCHOOL_PROJECT']
+          assert re.fullmatch(r'(advance-school-system-zwl-2026|toss-school-(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen))',p)
+          for f in ('preview-hosting-deploy.py','deployment-proof.py','activation-inventory.mjs','activation-lock.mjs','migration-commit.mjs','activation-runner.mjs','production-queue-runner.mjs','activation-preflight.mjs'):
+              path=Path(f);s=path.read_text()
+              assert 'toss-school-seventeen' in s
+              path.write_text(s.replace('toss-school-seventeen',p))
+
+          # Exact reviewed v177 OCR libraries and Owner draft-only onboarding asset.
+          # These hashes come from the independently retrieved v177 build. No
+          # extra unknown code, writer, or omitted required asset is accepted.
+          known={"advance-owner-onboarding.js":"6d1155faa58e154df96a79a74e1c99b6114eec0c5b2275667cb702637c13116b","ocr/core/tesseract-core-lstm.wasm.js":"8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa","ocr/core/tesseract-core-simd-lstm.wasm.js":"ce20eda9533cbed1e6c2b4276fbae1e0adc61b6754b5513084be601787b457cf","ocr/core/tesseract-core-simd.wasm.js":"63f232c4f7a97b04e52eb940202700b2c6239783a75d0ff0553274fac530cd5c","ocr/core/tesseract-core.wasm.js":"2b8c8c92b8788807061fb4bb16c5acdf000c149e100255f879f78d2c58ca9969","ocr/pdf.min.mjs":"44ec6f011027ee77791386b66c14876a5fc29e20bf0433c07c6726fff7212b72","ocr/pdf.worker.min.mjs":"bd88805178a26c729db8c0107a5b630cb900ec070f4d8c7529a3e45530afd41d","ocr/tesseract.min.js":"a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8","ocr/worker.min.js":"aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc"}
+          q=Path('deployment-proof.py');s=q.read_text()
+          old=" if wanted!=expected:raise RuntimeError('Public code asset set changed')"
+          assert s.count(old)==1
+          s=s.replace(old," expected_set=set(expected);wanted_set=set(wanted)\n extras=wanted_set-expected_set;missing=expected_set-wanted_set\n known="+repr(known)+"\n if extras-set(known) or missing-{'school-owner-inbox.js'}:raise RuntimeError('Public code asset set changed; extra='+str(sorted(extras))+' missing='+str(sorted(missing)))")
+          marker=" src={k:v.decode() for k,v in blobs.items()}"
+          assert s.count(marker)==1
+          s=s.replace(marker,marker+"\n for name in extras:\n  if digest(blobs[name])!=known[name]:raise RuntimeError('Reviewed auxiliary asset changed: '+name)\n if 'school-owner-inbox.js' in missing and any('school-owner-inbox.js' in src[a] for a in src):raise RuntimeError('Required inbox script missing')")
+          assert s.count("src['school-owner-inbox.js']")==1
+          s=s.replace("src['school-owner-inbox.js']","src.get('school-owner-inbox.js','')")
+          old_line=next(line for line in s.splitlines() if "raise RuntimeError('School project mismatch')" in line)
+          pat=r"""['"]?projectId['"]?\s*:\s*['"]([^'"]+)['"]"""
+          s=s.replace(old_line," configs=set(re.findall("+repr(pat)+",b))\n if configs!={PROJECT}:raise RuntimeError('School project mismatch')")
+          # The API can omit fileCount briefly after FINALIZED. Only for our newly
+          # published candidate, independently require exact full expected manifest.
+          line=" if meta.get('status')!='FINALIZED' or len(inv)!=int(meta['fileCount']):raise RuntimeError('Incomplete release inventory')"
+          assert s.count(line)==1
+          s=s.replace(line," if meta.get('status')!='FINALIZED':raise RuntimeError('Unfinalized release')\n if 'fileCount' in meta:\n  if len(inv)!=int(meta['fileCount']):raise RuntimeError('Incomplete release inventory')\n elif not os.environ.get('TOSS_EXACT_NEW_MANIFEST') or digest(canonical({'files':inv,'config':meta.get('config',{})}))!=os.environ['TOSS_EXACT_NEW_MANIFEST']:\n  raise RuntimeError('Incomplete release inventory; exact candidate proof required')")
+          q.write_text(s)
+          print('Reviewed proof runtime bound to exact school.')
+          PY
+      - name: Obtain established release identity
+        id: oldrelease
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: ${{ matrix.project == 'advance-school-system-zwl-2026' && 'advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com' || 'school-deploy@toss-school-one.iam.gserviceaccount.com' }}
+          token_format: access_token
+          access_token_lifetime: 600s
+          create_credentials_file: false
+      - name: Independently verify original deployment proof
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        env:
+          SCHOOL_PROJECT: ${{ matrix.project }}
+          GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
+          EXPECTED_RULES: ${{ matrix.rules }}
+          EXPECTED_HOSTING: ${{ matrix.hosting }}
+          EXPECTED_WRITERS: ${{ matrix.writers }}
+          HOSTING_TOKEN: ${{ steps.oldrelease.outputs.access_token }}
+          RULES_ACCESS_TOKEN: ${{ steps.oldrelease.outputs.access_token }}
+        run: |
+          python3 deployment-proof.py "$RUNNER_TEMP/visitor-old-proof.json" "$EXPECTED_RULES"
+      - name: Authenticate only as scoped school data worker
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/635024874257/locations/global/workloadIdentityPools/toss-school-17/providers/github
+          service_account: toss-permanent-delete@toss-school-seventeen.iam.gserviceaccount.com
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Verify old certificate or dormant state before publication
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        env:
+          SCHOOL_PROJECT: ${{ matrix.project }}
+          GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
+          EXPECTED_RULES: ${{ matrix.rules }}
+          EXPECTED_HOSTING: ${{ matrix.hosting }}
+          EXPECTED_WRITERS: ${{ matrix.writers }}
+          TOSS_VISITOR_PHASE: check
+        run: |
+          cat > visitor-proof-certification.mjs <<'JS'
+          import {readFile} from 'node:fs/promises';
+          import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
+          import {getFirestore} from 'firebase-admin/firestore';
+          import {getAuth} from 'firebase-admin/auth';
+          import {inspectManagedRetention} from './managed-retention.mjs';
+          const projectId=process.env.GOOGLE_CLOUD_PROJECT,phase=process.env.TOSS_VISITOR_PHASE;
+          const tmp=process.env.RUNNER_TEMP;
+          const old=JSON.parse(await readFile(tmp+'/visitor-old-proof.json','utf8'));
+          const keys=['rulesHash','hostingHash','writerAuditHash'];
+          const expected=[process.env.EXPECTED_RULES,process.env.EXPECTED_HOSTING,process.env.EXPECTED_WRITERS];
+          if(old.projectId!==projectId||keys.some((k,i)=>old[k]!==expected[i])||!old.ownerUid||Math.abs(Date.now()-old.checkedAt)>300000)throw Error('Old proof invalid');
+          const next=phase==='certify'?JSON.parse(await readFile(tmp+'/visitor-new-proof.json','utf8')):null;
+          if(next&&(next.projectId!==projectId||next.ownerUid!==old.ownerUid||next.rulesHash!==old.rulesHash||Math.abs(Date.now()-next.checkedAt)>300000||keys.some(k=>!(/^[a-f0-9]{64}$/.test(next[k])))))throw Error('New proof invalid');
+          const app=initializeApp({projectId,credential:applicationDefault()});
+          try{
+           const db=getFirestore(app),auth=getAuth(app),owner=await auth.getUser(old.ownerUid);
+           if(owner.disabled||owner.uid!==old.ownerUid)throw Error('School Owner invalid');
+           const r=await inspectManagedRetention({projectId,tokenProvider:()=>app.options.credential.getAccessToken()});
+           if(r.bucketCount||r.backupCount||r.scheduleCount||r.pitrEnabled!==false||!r.storageEmpty||!r.managedBackupsAbsent)throw Error('Retention inventory changed');
+           const control=db.doc('advancePermanentDeleteControl/state'),mirror=db.doc('advancePermanentDeleteEpoch/state'),queue=db.doc('advancePermanentDeleteQueue/state');
+           const match=(a,p)=>a?.projectId===projectId&&a.ownerUid===old.ownerUid&&keys.every(k=>a[k]===p[k])&&a.allWritesReviewed===true&&a.backupRestoreEpochReviewed===true&&a.serialAllocationReviewed===true;
+           function verify([c,m,q]){
+            if(!c.exists&&!m.exists){
+             if(q.exists&&(q.data().projectId!==projectId||q.data().ownerUid!==old.ownerUid||q.data().executionEnabled!==false))throw Error('Unverified dormant queue');
+             return 'dormant';
+            }
+            const s=c.data(),e=m.data(),cfg=q.data();
+            if(!c.exists||!m.exists||!q.exists||s.projectId!==projectId||s.locked!==false||s.migrationReady!==true||e.projectId!==projectId||e.locked!==false||e.epoch!==s.epoch||cfg.projectId!==projectId||cfg.ownerUid!==old.ownerUid||cfg.previewEnabled!==true||!match(s.activationCertificate,old))throw Error('Existing activation state not eligible for UI-only recertification');
+            return 'active';
+           }
+           if(phase==='check'){
+            const state=verify(await db.getAll(control,mirror,queue));console.log('PASS: prior scoped queue certificate/idle state verified, no writes.',state);
+           }else if(phase==='certify'){
+            const state=await db.runTransaction(async tx=>{
+             const rows=await Promise.all([control,mirror,queue].map(ref=>tx.get(ref)));const state=verify(rows);
+             if(state==='active'){const c=rows[0].data().activationCertificate;tx.update(control,{activationCertificate:{...c,...Object.fromEntries(keys.map(k=>[k,next[k]]))}})}
+             return state;
+            });
+            if(state==='active'){
+             const current=(await control.get()).data();
+             if(!match(current.activationCertificate,next))throw Error('New certificate not readable');
+            }
+            console.log('SIMPLE_DELETE_UI_CERTIFIED:',JSON.stringify({projectId,state,...Object.fromEntries(keys.map(k=>[k,next[k]]))}));
+           }else throw Error('Invalid phase');
+          }finally{await deleteApp(app)}
+          JS
+          node visitor-proof-certification.mjs
+      - name: Obtain established release identity
+        id: newrelease
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: ${{ matrix.project == 'advance-school-system-zwl-2026' && 'advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com' || 'school-deploy@toss-school-one.iam.gserviceaccount.com' }}
+          token_format: access_token
+          access_token_lifetime: 600s
+          create_credentials_file: false
+      - name: Publish only clear Owner Delete labels with exact readback
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        env:
+          SCHOOL_PROJECT: ${{ matrix.project }}
+          GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
+          EXPECTED_RULES: ${{ matrix.rules }}
+          EXPECTED_HOSTING: ${{ matrix.hosting }}
+          EXPECTED_WRITERS: ${{ matrix.writers }}
+          HOSTING_TOKEN: ${{ steps.newrelease.outputs.access_token }}
+          RULES_ACCESS_TOKEN: ${{ steps.newrelease.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          cat > visitor-profile-shortcut.py <<'PY'
+          from pathlib import Path
+          import re,sys
+          root=Path(sys.argv[1]);project=sys.argv[2]
+          p=root/'owner-permanent-delete-pilot.js';q=root/'owner-permanent-delete-queue.js';b=root/'bootstrap.js'
+          panel=p.read_text();queue=q.read_text();boot=b.read_text()
+          def once(s,old,new):
+              if s.count(old)!=1:raise RuntimeError('Unreviewed UI anchor; no publication')
+              return s.replace(old,new,1)
+          assert "const PROJECT='"+project+"';" in panel
+          panel=once(panel,"Permanent User Management — '+SCHOOL+' pilot","Permanent Delete — '+SCHOOL+'")
+          panel=once(panel,'Check deletion preview</button>','Review &amp; Delete</button>')
+          panel=once(panel,'Preview only. The automatic server may take 15 minutes or longer. Permanent deletion is not enabled.','Select the exact ID, choose Review &amp; Delete, then confirm. The server checks the record and may take 15 minutes or longer.')
+          panel=once(panel,"if(!result.executionEnabled||!api.execute)return;","if(!result.executionEnabled||!api.execute){status.textContent='Deletion is not authorized yet. Wait for the school server and retry. No data was deleted.';return;}")
+          queue=once(queue,'press Check deletion preview again','press Review & Delete again')
+          for asset in ('owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js'):
+              pat=r"(/"+re.escape(asset)+r"\?v=)[^'\"\s]+"
+              boot,n=re.subn(pat,lambda m:m.group(1)+'delete-ready-v2',boot)
+              if n!=1:raise RuntimeError('Startup cache anchor mismatch')
+          for path,data in ((p,panel),(q,queue),(b,boot)):path.write_text(data)
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('confirmation-ui-test.cjs');s=p.read_text()
+          s=s.replace('/Permanent User Management/','/Permanent Delete/').replace('/Check deletion preview/','/Review &amp; Delete/').replace('assert.match(html,/Permanent deletion is not enabled/);','assert(!html.includes("Permanent deletion is not enabled"));assert.match(html,/then confirm/);')
+          p.write_text(s)
+          PY
+          cat > visitor-profile-shortcut-test.cjs <<'JS'
+          const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+          const root=process.argv[2],panel=fs.readFileSync(path.join(root,'owner-permanent-delete-pilot.js'),'utf8'),queue=fs.readFileSync(path.join(root,'owner-permanent-delete-queue.js'),'utf8');
+          assert.match(panel,/Review &amp; Delete/);assert.match(panel,/confirm.value!==['"]DELETE /);assert.match(queue,/request.confirmation!==['"]DELETE /);
+          assert(!panel.includes('Permanent deletion is not enabled'));assert.match(panel,/fingerprint:result.fingerprint/);
+          console.log('PASS: clear Owner-only Review & Delete UI, immutable confirmation and fingerprint retained.');
+          JS
+          cat > visitor-profile-publish.py <<'PY'
+          import hashlib,json,os,re,sys,subprocess,tempfile,time,gzip,importlib.util
+          from pathlib import Path
+          from concurrent.futures import ThreadPoolExecutor
+          spec=importlib.util.spec_from_file_location('hosting',Path('preview-hosting-deploy.py'));h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
+          project=os.environ['SCHOOL_PROJECT'];expected={'rulesHash':os.environ['EXPECTED_RULES'],'hostingHash':os.environ['EXPECTED_HOSTING'],'writerAuditHash':os.environ['EXPECTED_WRITERS']}
+          assert h.SITE==project
+          tmp=Path(os.environ['RUNNER_TEMP']);oldproof=json.loads((tmp/'visitor-old-proof.json').read_text())
+          assert oldproof['projectId']==project and all(oldproof[k]==v for k,v in expected.items())
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          def canonical(d):return json.dumps(d,sort_keys=True,separators=(',',':')).encode()
+          old=h.current();meta=h.api(old);files=h.inventory(old)
+          assert meta['status']=='FINALIZED' and len(files)==int(meta['fileCount'])
+          assert sha(canonical({'files':files,'config':meta.get('config',{})}))==expected['hostingHash'],'Old manifest changed'
+          names=sorted(p.lstrip('/') for p in files if p.endswith(('.js','.mjs','.html')))
+          with ThreadPoolExecutor(max_workers=5) as pool:blobs=dict(zip(names,pool.map(h.fetch,names)))
+          assert sha(json.dumps([(p,sha(blobs[p])) for p in names]).encode())==expected['writerAuditHash'],'Old source changed'
+          changed=['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js']
+          with tempfile.TemporaryDirectory() as td:
+           work=Path(td)
+           for n in changed:(work/n).write_bytes(blobs[n])
+           subprocess.run(['python3','visitor-profile-shortcut.py',str(work),project],check=True)
+           for n in changed:subprocess.run(['node','--check',str(work/n)],check=True)
+           subprocess.run(['node','confirmation-ui-test.cjs',str(work)],check=True)
+           subprocess.run(['node','visitor-profile-shortcut-test.cjs',str(work),project],check=True)
+           after={n:(work/n).read_bytes() for n in changed};assert all(after[n]!=blobs[n] for n in changed)
+           wanted=dict(files);uploads={}
+           for n,data in after.items():
+            z=gzip.compress(data,compresslevel=9,mtime=0);d=sha(z);wanted['/'+n]=d;uploads[d]=z
+           assert {p for p in wanted if wanted[p]!=files.get(p)}=={'/'+n for n in changed}
+           assert h.current()==old,'Concurrent release; no publication'
+           new=h.api(h.SP+'/versions','POST',{'config':meta.get('config',{})})['name']
+           assert re.fullmatch(re.escape(h.SP)+r'/versions/[A-Za-z0-9_-]+',new) and new!=old
+           rows=list(wanted.items())
+           for i in range(0,len(rows),1000):
+            r=h.api(new+':populateFiles','POST',{'files':dict(rows[i:i+1000])})
+            for d in r.get('uploadRequiredHashes',[]):
+             assert d in uploads;h.upload(new,d,r['uploadUrl'],uploads[d])
+           final=h.api(new,'PATCH',{'status':'FINALIZED'},updateMask='status')
+           assert final['status']=='FINALIZED' and h.inventory(new)==wanted and final.get('config',{})==meta.get('config',{})
+           assert h.current()==old,'Concurrent release; no publication'
+           expected_new={'rulesHash':expected['rulesHash'],'hostingHash':sha(canonical({'files':wanted,'config':meta.get('config',{})})),'writerAuditHash':sha(json.dumps([(p,sha(after.get(p,blobs[p]))) for p in names]).encode())}
+           h.api(h.SP+'/releases','POST',{},versionName=new)
+           try:
+            for attempt in range(15):
+             try:
+              assert h.current()==new
+              for n,data in after.items():assert h.fetch(n)==data
+              break
+             except Exception:
+              if attempt==14:raise
+              time.sleep(3)
+            for attempt in range(30):
+             result=subprocess.run(['python3','deployment-proof.py',str(tmp/'visitor-new-proof.json'),expected['rulesHash']],capture_output=True,text=True,env=dict(os.environ,TOSS_EXACT_NEW_MANIFEST=expected_new['hostingHash']))
+             if result.returncode==0:
+              print(result.stdout,end='');break
+             if attempt==29:
+              print(result.stderr,end='');raise RuntimeError('Full new deployment proof did not converge')
+             time.sleep(3)
+            newproof=json.loads((tmp/'visitor-new-proof.json').read_text())
+            assert newproof['projectId']==project and newproof['ownerUid']==oldproof['ownerUid'] and all(newproof[k]==v for k,v in expected_new.items())
+            assert h.current()==new
+           except Exception:
+            if h.current()==new:h.api(h.SP+'/releases','POST',{},versionName=old)
+            print('Previous Hosting restored after readback/proof failure.')
+            raise
+           (tmp/'visitor-hosting.json').write_text(json.dumps({'projectId':project,'old':old,'new':new}))
+           print('SIMPLE_DELETE_UI_LIVE:',json.dumps({'projectId':project,**expected_new,'changedAssets':changed}))
+          PY
+          python3 visitor-profile-publish.py
+      - name: Authenticate only as scoped school data worker
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/635024874257/locations/global/workloadIdentityPools/toss-school-17/providers/github
+          service_account: toss-permanent-delete@toss-school-seventeen.iam.gserviceaccount.com
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Update only exact verified activation certificate; no user records or deletion
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        env:
+          SCHOOL_PROJECT: ${{ matrix.project }}
+          GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
+          EXPECTED_RULES: ${{ matrix.rules }}
+          EXPECTED_HOSTING: ${{ matrix.hosting }}
+          EXPECTED_WRITERS: ${{ matrix.writers }}
+          TOSS_VISITOR_PHASE: certify
+        run: node visitor-proof-certification.mjs
