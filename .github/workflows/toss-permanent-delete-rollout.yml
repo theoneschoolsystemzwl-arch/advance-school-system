@@ -2385,3 +2385,105 @@ jobs:
           assert after['fields']==expected_fields and active_state(owner)==state and h.current()==version and live_rules()==(current,source)
           print('PASS: S08 activation certificate recertified for V17.7; epoch, queue and school records unchanged.')
           PY
+
+
+  pristine-school-audit:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[empty-school-audit]')
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix:
+        include:
+          - project: toss-school-seven
+            number: "1000210090294"
+            school: S07
+          - project: toss-school-fourteen
+            number: "806615463273"
+            school: S14
+          - project: toss-school-five
+            number: "1045908019122"
+            school: S05
+          - project: toss-school-twelve
+            number: "873152124300"
+            school: S12
+          - project: toss-school-thirteen
+            number: "395497832548"
+            school: S13
+          - project: toss-school-sixteen
+            number: "233433053566"
+            school: S16
+          - project: toss-school-eleven
+            number: "1006539370515"
+            school: S11
+          - project: toss-school-six
+            number: "244532203384"
+            school: S06
+          - project: toss-school-fifteen
+            number: "600948047025"
+            school: S15
+          - project: toss-school-two
+            number: "377404364077"
+            school: S02
+          - project: toss-school-four
+            number: "1008602959342"
+            school: S04
+          - project: toss-school-three
+            number: "456392479999"
+            school: S03
+          - project: toss-school-nine
+            number: "442839454580"
+            school: S09
+          - project: toss-school-ten
+            number: "652992255227"
+            school: S10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
+          path: .empty-audit
+          sparse-checkout: .github/permanent-delete-pilot
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned SDK
+        working-directory: .empty-audit/.github/permanent-delete-pilot
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Obtain the established school-local identity
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
+          service_account: toss-permanent-delete-v2@${{ matrix.project }}.iam.gserviceaccount.com
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Audit only aggregate counts and known collection categories; no writes
+        working-directory: .empty-audit/.github/permanent-delete-pilot
+        env:
+          SCHOOL_PROJECT: ${{ matrix.project }}
+          SCHOOL_SLOT: ${{ matrix.school }}
+        run: |
+          node --input-type=module <<'JS'
+          import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
+          import {getFirestore} from 'firebase-admin/firestore';
+          import {getAuth} from 'firebase-admin/auth';
+          const projectId=process.env.SCHOOL_PROJECT,slot=process.env.SCHOOL_SLOT;
+          const b=await (await fetch('https://'+projectId+'.web.app/bootstrap.js',{cache:'no-store'})).text();
+          const owner=[...b.matchAll(/const OWNER_UID='([A-Za-z0-9_-]{10,128})';/g)];
+          const config=new Set([...b.matchAll(/['"]?projectId['"]?\s*:\s*['"]([^'"]+)['"]/g)].map(x=>x[1]));
+          if(config.size!==1||!config.has(projectId)||owner.length!==1)throw Error('Project scope');
+          const ownerUid=owner[0][1],app=initializeApp({projectId,credential:applicationDefault()});
+          try{
+           const db=getFirestore(app),auth=getAuth(app);
+           const u=await auth.getUser(ownerUid);if(u.disabled||u.uid!==ownerUid)throw Error('Owner unavailable');
+           const roots=await db.listCollections(),known=new Set('advanceOwnerWorkspace advancePublicSchool advanceLogoFile advancePublicCompress advancePublicHeight advanceThemePresets tossSubscription advanceStaffRegistry advancePermanentDeleteQueue advancePermanentDeleteControl advancePermanentDeleteEpoch advancePermanentDeleteSerials advancePermanentDeleteOperations advancePermanentDeleteWriteStamps advancePermanentDeleteRequests advancePermanentDeleteConfirmations advancePermanentDeleteReceipts advanceSparkAccounts advanceSparkRoutes advanceVisitorProfiles advanceVisitorLogins advanceVisitorUids advanceVisitorCounters advanceAdminBindings advanceApplicantIntake advanceApplicants activityLogs publicContent schools settings users'.split(' '));
+           let otherRoots=0;const counts={};
+           for(const col of roots){const refs=await col.listDocuments();if(known.has(col.id)){counts[col.id]={documents:refs.length,subcollections:0};if(refs.length<=100)for(const r of refs)counts[col.id].subcollections+=(await r.listCollections()).length;}else otherRoots++;}
+           const a=await auth.listUsers(1000),workspace=(await db.doc('advanceOwnerWorkspace/'+ownerUid).get()).exists;
+           console.log('EMPTY_SCHOOL_AUDIT:',JSON.stringify({slot,workspace,authCount:a.users.length,authMore:!!a.pageToken,ownerOnly:a.users.length===1&&a.users[0].uid===ownerUid,otherRoots,counts}));
+          }finally{await deleteApp(app)}
+          JS
