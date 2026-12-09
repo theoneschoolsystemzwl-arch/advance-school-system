@@ -8,11 +8,13 @@ import { assertProject } from './project-scope.mjs';
 import { canReleaseSerial, reserveSerial, releaseVerifiedSerial } from './core.mjs';
 const fail=msg=>{throw new Error(msg)};
 const serialPattern=/^(EMP|AC|ST|TV|PV|AV|[ATEV])([1-9]\d{0,8})$/;
-export function createFenceStore({db,projectId,ownerUid}){
+export function createFenceStore({db,projectId,ownerUid,atomicStamp=false}){
   assertProject(projectId);
   if(!db||!ownerUid||typeof ownerUid!=='string'||ownerUid.includes('/')||db.projectId&&db.projectId!==projectId)fail('Incorrect school-local server configuration.');
   const stateRef=db.doc('advancePermanentDeleteControl/state');
   const workspaceRef=db.doc('advanceOwnerWorkspace/'+ownerUid);
+  const epochRef=db.doc('advancePermanentDeleteEpoch/state');
+  const verifyMirror=(state,mirror)=>{if(atomicStamp&&(mirror?.projectId!==projectId||mirror?.epoch!==state.epoch||mirror?.locked!==state.locked))fail('Public epoch mirror not synchronized.');};
   const opRef=id=>db.doc('advancePermanentDeleteOperations/'+id);
   const poolRef=prefix=>db.doc('advancePermanentDeleteSerials/'+prefix);
   function validateLock(lock,state,op){
@@ -25,16 +27,18 @@ export function createFenceStore({db,projectId,ownerUid}){
       !/^[a-f0-9]{64}$/.test(request.fingerprint||'')||!Number.isSafeInteger(request.revision)||request.revision<1)fail('Invalid fence request.');
     const id=randomUUID();
     return db.runTransaction(async tx=>{
-      const [control,workspace]=await Promise.all([tx.get(stateRef),tx.get(workspaceRef)]);
+      const [control,workspace,mirror]=await Promise.all([tx.get(stateRef),tx.get(workspaceRef),atomicStamp?tx.get(epochRef):null]);
       const state=control.data();
       // Missing/uncertified migration state is never initialized implicitly.
       if(state?.projectId!==projectId||state?.locked!==false||state?.migrationReady!==true||!Number.isSafeInteger(state.epoch)||state.epoch<1)
         fail('Project write-gate migration has not been certified or another operation is locked.');
+      verifyMirror(state,mirror?.data());
       if(workspace.data()?.revision!==request.revision)fail('Workspace revision changed.');
       const lock={projectId,operationId:id,fingerprint:request.fingerprint,epoch:state.epoch,enforced:true,
         ids:[...new Set(request.ids)].sort(),revision:request.revision};
       tx.create(opRef(id),{projectId,epoch:state.epoch,fingerprint:lock.fingerprint,status:'locked',ids:lock.ids,revision:lock.revision});
       tx.set(stateRef,{...state,locked:true,operationId:id,fingerprint:lock.fingerprint});
+      if(atomicStamp)tx.set(epochRef,{projectId,locked:true,epoch:state.epoch});
       return lock;
     });
   }
@@ -56,9 +60,10 @@ export function createFenceStore({db,projectId,ownerUid}){
     // purged but not returned to allocators.
     if(serials.includes('EMP1'))fail('Owner serial protected.');
     return db.runTransaction(async tx=>{
-      const [control,operation,workspace]=await Promise.all([tx.get(stateRef),tx.get(opRef(lock.operationId)),tx.get(workspaceRef)]);
+      const [control,operation,workspace,mirror]=await Promise.all([tx.get(stateRef),tx.get(opRef(lock.operationId)),tx.get(workspaceRef),atomicStamp?tx.get(epochRef):null]);
       const state=control.data(),op=operation.data();
       validateLock(lock,state,op);
+      verifyMirror(state,mirror?.data());
       if(workspace.data()?.revision!==lock.revision+1)fail('Updated workspace revision not certified.');
       const prefixes=[...new Set(serials.map(id=>id.match(serialPattern)[1]))];
       const pools=await Promise.all(prefixes.map(prefix=>tx.get(poolRef(prefix))));
@@ -77,6 +82,7 @@ export function createFenceStore({db,projectId,ownerUid}){
       // Epoch advances in the SAME transaction as release; previously
       // authenticated clients cannot resume writes using an old token.
       tx.set(stateRef,{...state,locked:false,operationId:null,fingerprint:null,epoch:state.epoch+1});
+      if(atomicStamp)tx.set(epochRef,{projectId,locked:false,epoch:state.epoch+1});
       return {projectId,epoch:state.epoch+1,released:serials};
     });
   }

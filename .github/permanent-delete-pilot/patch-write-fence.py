@@ -4,8 +4,9 @@ No live IAM or rules deployment.
 """
 from pathlib import Path
 import re,sys
-if len(sys.argv)!=3: raise SystemExit('Usage: patch-write-fence.py original.rules candidate.rules')
-src,dst=map(Path,sys.argv[1:])
+if len(sys.argv) not in (3,4) or (len(sys.argv)==4 and sys.argv[3]!='--atomic-stamp'): raise SystemExit('Usage: patch-write-fence.py original.rules candidate.rules [--atomic-stamp]')
+atomic=len(sys.argv)==4
+src,dst=map(Path,sys.argv[1:3])
 if src.resolve()==dst.resolve(): raise SystemExit('Refuse in-place rule modification')
 s=src.read_text()
 if 'tossPermanentWriteGate' in s: raise SystemExit('Already patched')
@@ -35,7 +36,16 @@ for m in reversed(matches):
     # Existing unconditional false denials stay false.
     if expr=='false':continue
     indent=' '* (m.start()-s.rfind('\n',0,m.start())-1)
-    new=('allow '+', '.join(r)+': if '+expr+';\n'+indent if r else '')+'allow '+', '.join(w)+': if tossPermanentWriteGate() && ('+expr+');'
+    gate='tossPermanentWriteGate()'
+    # Only the exact legacy unauthenticated preliminary application is special.
+    # It cannot mutate existing records; the client must explicitly pin epoch
+    # in its create document. Unknown anonymous writers remain fail-closed.
+    if atomic and expr.startswith('request.auth == null && applicantKey(id) &&'):
+        if w!=['create'] or expr.count("hasOnly(['type','name','email','phone','details','status','createdAt'])")!=1:
+            raise SystemExit('Unreviewed public applicant rule')
+        expr=expr.replace("hasOnly(['type','name','email','phone','details','status','createdAt'])","hasOnly(['type','name','email','phone','details','status','createdAt','tossEpoch'])")
+        gate='tossPermanentPublicIntakeGate()'
+    new=('allow '+', '.join(r)+': if '+expr+';\n'+indent if r else '')+'allow '+', '.join(w)+': if '+gate+' && ('+expr+');'
     s=s[:m.start()]+new+s[m.end():]
     count+=1
 if count==0:raise SystemExit('No write rules found')
@@ -60,6 +70,54 @@ insert=r'''
     match /advancePermanentDeleteSerials/{doc=**} { allow read, write: if false; }
     match /advancePermanentDeleteOperations/{doc=**} { allow read, write: if false; }
 '''
+if atomic:
+    # A refreshed Firebase token is not evidence a pre-deletion browser reloaded.
+    # Require a fresh, same-commit write marker with the immutable boot epoch.
+    insert=r"""
+    function tossPermanentStatePath() {
+      return /databases/$(database)/documents/advancePermanentDeleteControl/state;
+    }
+    function tossPermanentPublicIntakeGate() {
+      return (!exists(tossPermanentStatePath()) && !('tossEpoch' in request.resource.data)) ||
+        (exists(tossPermanentStatePath()) && get(tossPermanentStatePath()).data.locked == false &&
+          request.resource.data.tossEpoch is int &&
+          request.resource.data.tossEpoch == get(tossPermanentStatePath()).data.epoch);
+    }
+    function tossPermanentMarkerPath() {
+      return /databases/$(database)/documents/advancePermanentDeleteWriteStamps/$(request.auth.uid);
+    }
+    function tossPermanentWriteGate() {
+      return request.path != tossPermanentStatePath() &&
+        (!exists(tossPermanentStatePath()) ||
+          (request.auth != null &&
+           get(tossPermanentStatePath()).data.locked == false &&
+           get(tossPermanentStatePath()).data.epoch is int &&
+           getAfter(tossPermanentMarkerPath()).data.epoch == get(tossPermanentStatePath()).data.epoch &&
+           getAfter(tossPermanentMarkerPath()).data.at == request.time &&
+           (!exists(tossPermanentMarkerPath()) ||
+            get(tossPermanentMarkerPath()).data.nonce != getAfter(tossPermanentMarkerPath()).data.nonce)));
+    }
+    match /advancePermanentDeleteControl/{doc=**} { allow read, write: if false; }
+    match /advancePermanentDeleteSerials/{doc=**} { allow read, write: if false; }
+    match /advancePermanentDeleteOperations/{doc=**} { allow read, write: if false; }
+    match /advancePermanentDeleteEpoch/state {
+      allow get: if true;
+      allow list, write: if false;
+    }
+    match /advancePermanentDeleteWriteStamps/{uid} {
+      allow read, delete: if false;
+      allow create, update: if request.auth != null && request.auth.uid == uid &&
+        exists(tossPermanentStatePath()) &&
+        get(tossPermanentStatePath()).data.locked == false &&
+        request.resource.data.keys().hasOnly(['epoch','nonce','at']) &&
+        request.resource.data.keys().hasAll(['epoch','nonce','at']) &&
+        request.resource.data.epoch == get(tossPermanentStatePath()).data.epoch &&
+        request.resource.data.nonce is string &&
+        request.resource.data.nonce.matches('[a-f0-9-]{36}') &&
+        request.resource.data.at == request.time &&
+        (resource == null || resource.data.nonce != request.resource.data.nonce);
+    }
+"""
 s=s.replace(anchor,anchor+insert,1)
 dst.write_text(s)
 print(f'Staged {count} client-write guards; existing reads retained; no deployment.')

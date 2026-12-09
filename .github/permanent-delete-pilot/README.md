@@ -64,3 +64,25 @@ Actual local Firebase Auth/Firestore emulator regression passed with the staged 
 Added `live-schema-probe.mjs`: reads the school-local workspace and whole content-addressed manifest with actual Admin SDK ADC, verifies configured Owner UID via Auth SDK, outputs fixed recognized structural schema names, unknown-field counts and aggregate counts only. It never emits record data, credentials, exact document paths, member IDs, or any mutation. The probe is intended to be invoked by the existing trusted WIF audit workflow, before any live queue state is enabled.
 
 The live read-only SDK smoke probe passed (run 48316974904), with the actual Owner UID Auth lookup and content-addressed workspace reconstruction; it reported 3 sessions, 20 parents, 120 students, 24 staff and 22 chunk positions. No queue state provisioned and no records modified. Live source review added exact transfer-leave maps, historical-only pupils and parent records, transfer journals and teacher punch receipt keys to the workspace plan; child/parent and conflicting historical ownership safeguards tested. 37 local tests pass.
+
+## School 17 live preview and atomic client epoch (development)
+School 17 only: live additive preview rules published in run 48318219133; private
+queue state initialized and worker verified idle in run 48318875112; Owner
+preview-only UI live in run 48319197243. 40 unchanged Hosting hashes preserved.
+No actual user deleted; historical backup/storage certification still pending.
+The queue is scheduled on main, and neither UI nor worker has an execution route.
+
+A stronger staged write fence uses a same-commit nonce/time/epoch stamp rather
+than trusting custom claims alone. Refreshing a token in an old runtime does not
+refresh the pinned data epoch. The candidate preserves ordinary authorization;
+only a single reviewed legacy anonymous applicant intake create uses an epoch
+field rather than an authenticated stamp. The server-owned public epoch mirror
+contains no account IDs, and the optional fence-store atomic mode updates it
+at lock and serial-release boundaries in the same transaction. The SDK facade
+pins the school epoch once before cloud data loading, wraps authenticated
+set/update/delete/add, batches and transactions, and binds to the correct
+Firebase app for secondary teacher/parent/visitor authentication. Cache reload,
+other direct SDK paths, all allocators, storage/backups and the actual School 17
+rules budget remain deployment gates. Local staging matched Master and all 17
+bootstrap shapes, without publishing them. Old clients with freshly refreshed
+Auth token cannot revive records using an old epoch, including synthetic A1.

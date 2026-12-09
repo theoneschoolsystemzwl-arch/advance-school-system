@@ -3,6 +3,15 @@
   "version": "0.4.5",
   "private": true,
   "type": "module",
-  "scripts": {"test":"node --test test.mjs firebase-inspector-test.mjs project-scope-test.mjs external-cleanup-test.mjs allocator-migration-test.mjs storage-inspector-test.mjs request-queue-test.mjs","test:emulator":"node emulator-test.mjs","test:fence-emulator":"node fence-emulator-test.mjs","test:queue-emulator":"node queue-emulator-test.mjs","start":"node preview-server.mjs"},
-  "dependencies":{"firebase-admin":"14.6.0"}
+  "scripts": {
+    "test": "node --test test.mjs firebase-inspector-test.mjs project-scope-test.mjs external-cleanup-test.mjs allocator-migration-test.mjs storage-inspector-test.mjs request-queue-test.mjs client-epoch-test.mjs",
+    "test:emulator": "node emulator-test.mjs",
+    "test:fence-emulator": "node fence-emulator-test.mjs",
+    "test:queue-emulator": "node queue-emulator-test.mjs",
+    "start": "node preview-server.mjs",
+    "test:atomic-epoch-emulator": "node atomic-epoch-emulator-test.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "14.6.0"
+  }
 }
