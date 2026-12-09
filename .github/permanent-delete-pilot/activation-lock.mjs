@@ -12,8 +12,9 @@ export function createInitialActivationLock({db,projectId,ownerUid,clock=()=>Dat
   const nonce=randomUUID();
   await db.runTransaction(async tx=>{
    const [s,m,q,r,p]=await Promise.all(refs.map(ref=>tx.get(ref)));
-   const c=q.data();if(s.exists||m.exists||r.exists||p.exists||c?.projectId!==projectId||c.ownerUid!==ownerUid||c.previewEnabled!==true||c.executionEnabled!==false)fail('School is not dormant or already migrated.');
-   tx.create(state,{projectId,ownerUid,activationNonce:nonce,activationStartedAt:clock(),locked:true,migrationReady:false,epoch:1});
+   const c=q.data();if(s.exists||m.exists||p.exists||c?.projectId!==projectId||c.ownerUid!==ownerUid||c.previewEnabled!==true||c.executionEnabled!==false)fail('School is not dormant or already migrated.');
+   const registryVersion=r.exists?String(r.updateTime.seconds)+':'+String(r.updateTime.nanoseconds):'missing';
+   tx.create(state,{projectId,ownerUid,activationNonce:nonce,activationStartedAt:clock(),registryVersion,locked:true,migrationReady:false,epoch:1});
    tx.create(mirror,{projectId,locked:true,epoch:1});
   });
   return {nonce,certificate};
@@ -22,7 +23,7 @@ export function createInitialActivationLock({db,projectId,ownerUid,clock=()=>Dat
   await db.runTransaction(async tx=>{
    const [s,m,q,r,p]=await Promise.all(refs.map(ref=>tx.get(ref)));
    const a=s.data(),b=m.data(),c=q.data();
-   if(!a||a.projectId!==projectId||a.ownerUid!==ownerUid||a.activationNonce!==activation?.nonce||a.locked!==true||a.migrationReady!==false||a.epoch!==1||b?.epoch!==1||b.locked!==true||r.exists||p.exists||c?.executionEnabled!==false)fail('Cannot rollback: migration state changed or already committed.');
+   if(!a||a.projectId!==projectId||a.ownerUid!==ownerUid||a.activationNonce!==activation?.nonce||a.locked!==true||a.migrationReady!==false||a.epoch!==1||b?.epoch!==1||b.locked!==true||(r.exists?String(r.updateTime.seconds)+':'+String(r.updateTime.nanoseconds):'missing')!==a.registryVersion||p.exists||c?.executionEnabled!==false)fail('Cannot rollback: migration state changed or already committed.');
    tx.delete(state);tx.delete(mirror);
   });
  }

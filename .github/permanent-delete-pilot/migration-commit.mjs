@@ -33,10 +33,17 @@ export async function stageInitialMigration({db,projectId,ownerUid,historicalIds
  if(activation&&(!commit||projectId!=='toss-school-seventeen'||typeof activation.nonce!=='string'||!activation.certificate||activation.certificate.projectId!==projectId||activation.certificate.ownerUid!==ownerUid||!['rulesHash','hostingHash','writerAuditHash'].every(k=>/^[a-f0-9]{64}$/.test(activation.certificate[k]||''))||!['allWritesReviewed','backupRestoreEpochReviewed','serialAllocationReviewed'].every(k=>activation.certificate[k]===true)))fail('Verified activation certificate required.');
  const prior=await loadWorkspace(db,ownerUid);
  if(prior.revision!==expectedRevision||prior.manifestHash!==expectedHash)fail('Workspace changed after inventory.');
- const legacy=planLegacyStaffMigration({projectId,workspace:prior.workspace,historicalIds,accountIds});
+ const initialRegistry=await db.doc('advanceStaffRegistry/identity').get(),alreadyMapped=initialRegistry.exists;
+ let legacy;
+ if(alreadyMapped){
+  const r=initialRegistry.data(),staff=Object.entries(prior.workspace.employeeDirectory?.records||{});
+  const validId=/^(?:O1|[ATE][1-9]\d{0,8})$/,validEmp=/^EMP[1-9]\d{0,8}$/;
+  if(r.ids?.O1!=='EMP1'||!Number.isSafeInteger(r.revision)||r.revision<1||!Number.isSafeInteger(r.nextEmp)||r.nextEmp<2||!r.nextRole||Object.entries(r.ids).some(([id,emp])=>!validId.test(id)||!validEmp.test(emp))||new Set(Object.values(r.ids)).size!==Object.keys(r.ids).length||staff.some(([id,p])=>!validId.test(id)||p?.employeeId!==r.ids[id]||!validEmp.test(p?.employeeId||'')))fail('Existing staff registry does not exactly match existing staff identities.');
+  legacy={workspace:prior.workspace,registry:r,newMappingCount:0};
+ }else legacy=planLegacyStaffMigration({projectId,workspace:prior.workspace,historicalIds,accountIds});
  const plan=stageAllocatorMigration({projectId,workspace:legacy.workspace,registry:legacy.registry,visitorCounters,accountIds,visitorIds,extraHistoricalIds:historicalIds});
- const candidate=encode(legacy.workspace);
- const result={projectId,mapped:legacy.newMappingCount,pools:Object.keys(plan.pools).length,oldRevision:expectedRevision,newRevision:expectedRevision+1,hash:digest(candidate.json),activated:false};
+ const candidate=alreadyMapped?{parts:[],json:JSON.stringify(prior.workspace)}:encode(legacy.workspace);
+ const result={projectId,mapped:legacy.newMappingCount,pools:Object.keys(plan.pools).length,oldRevision:expectedRevision,newRevision:expectedRevision+(alreadyMapped?0:1),hash:alreadyMapped?expectedHash:digest(candidate.json),activated:false};
  if(!commit)return {...result,status:'candidate'};
  const root=prior.ref,registry=db.doc('advanceStaffRegistry/identity'),control=db.doc('advancePermanentDeleteControl/state'),mirror=db.doc('advancePermanentDeleteEpoch/state'),receipt=db.doc('advancePermanentDeleteOperations/initial-migration');
  const pools=Object.entries(plan.pools).map(([prefix,pool])=>({ref:db.doc('advancePermanentDeleteSerials/'+prefix),pool}));
@@ -45,8 +52,8 @@ export async function stageInitialMigration({db,projectId,ownerUid,historicalIds
  await db.runTransaction(async tx=>{
   const [current,reg,gate,epoch,existingReceipt,...rest]=await Promise.all([root,registry,control,mirror,receipt,...pools.map(p=>p.ref),...active,...target.map(p=>p.ref)].map(r=>tx.get(r)));
   const locked=gate.data(),mirrored=epoch.data();
-  const validGate=activation?locked?.projectId===projectId&&locked.ownerUid===ownerUid&&locked.activationNonce===activation.nonce&&locked.locked===true&&locked.migrationReady===false&&locked.epoch===1&&mirrored?.projectId===projectId&&mirrored.locked===true&&mirrored.epoch===1:!gate.exists&&!epoch.exists;
-  if(!current.exists||current.data().revision!==expectedRevision||version(current)!==prior.updateTime||reg.exists||!validGate||existingReceipt.exists||rest.slice(0,pools.length).some(s=>s.exists))fail('Migration precondition changed; no writes.');
+  const validGate=activation?locked?.projectId===projectId&&locked.ownerUid===ownerUid&&locked.activationNonce===activation.nonce&&locked.locked===true&&locked.migrationReady===false&&locked.epoch===1&&locked.registryVersion===version(reg)&&mirrored?.projectId===projectId&&mirrored.locked===true&&mirrored.epoch===1:!gate.exists&&!epoch.exists;
+  if(!current.exists||current.data().revision!==expectedRevision||version(current)!==prior.updateTime||reg.exists!==alreadyMapped||version(reg)!==version(initialRegistry)||!validGate||existingReceipt.exists||rest.slice(0,pools.length).some(s=>s.exists))fail('Migration precondition changed; no writes.');
   if(activation){
    const q=await tx.get(db.doc('advancePermanentDeleteQueue/state'));
    const data=q.data();
@@ -62,13 +69,13 @@ export async function stageInitialMigration({db,projectId,ownerUid,historicalIds
    if(s.exists&&s.data().content!==t.content)fail('Content-addressed chunk collision.');
    if(!s.exists)tx.create(t.ref,{content:t.content,createdAt:timestamp()});
   }
-  tx.create(registry,legacy.registry);
+  if(!alreadyMapped)tx.create(registry,legacy.registry);
   for(const p of pools)tx.create(p.ref,p.pool);
   // Preserve pre-existing manifest metadata while removing obsolete format keys.
   const metadata={...current.data()};
   for(const k of ['snapshot','format','chunkIds','generation','chunkCount','revision','updatedAt'])delete metadata[k];
-  tx.set(root,{...metadata,...candidate.payload,revision:expectedRevision+1,updatedAt:timestamp()});
-  tx.create(receipt,{projectId,status:activation?'migration-verified':'prepared-inactive',revision:expectedRevision+1,hash:result.hash});
+  if(!alreadyMapped)tx.set(root,{...metadata,...candidate.payload,revision:expectedRevision+1,updatedAt:timestamp()});
+  tx.create(receipt,{projectId,status:activation?'migration-verified':'prepared-inactive',revision:result.newRevision,hash:result.hash});
   if(activation){
    tx.set(control,{projectId,locked:false,migrationReady:true,epoch:1,activationCertificate:activation.certificate});
    tx.set(mirror,{projectId,locked:false,epoch:1});

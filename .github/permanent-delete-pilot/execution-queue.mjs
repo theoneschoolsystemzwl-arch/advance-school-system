@@ -33,7 +33,7 @@ export function createExecutionQueue({db,auth,adapter,projectId,ownerUid,timesta
  const previews=db.collection('advancePermanentDeleteRequests');
  const confirms=db.collection('advancePermanentDeleteConfirmations');
  const receipt=id=>db.doc('advancePermanentDeleteReceipts/'+id);
- const enabled=c=>c?.projectId===projectId&&c?.ownerUid===ownerUid&&c?.previewEnabled===true&&c?.executionEnabled===true;
+ const enabled=c=>c?.projectId===projectId&&c?.ownerUid===ownerUid&&c?.previewEnabled===true&&c?.executionEnabled===true&&(c.executionNotBefore===undefined||Number.isSafeInteger(c.executionNotBefore)&&Date.now()>=c.executionNotBefore);
  // The private symbol cannot be serialized or supplied by a browser. The
  // worker's only authority is a validated exact Owner queue record and an
  // active actual Firebase Owner. The production adapter still checks readiness.

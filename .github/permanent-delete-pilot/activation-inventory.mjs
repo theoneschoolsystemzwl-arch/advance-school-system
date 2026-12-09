@@ -49,16 +49,7 @@ export async function scanActivationInventory({db,auth,projectId,ownerUid}){
  }catch{authInventory='unavailable'}
  const historical=new Set(),chunks=await loaded.ref.collection('chunks').listDocuments();
  if(chunks.length>4000)throw Error('Historical chunk inventory exceeds cap');
- for(let i=0;i<chunks.length;i+=12){
-  const batch=await db.getAll(...chunks.slice(i,i+12),{fieldMask:['content']});
-  for(const s of batch){
-   if(!s.exists||typeof s.data().content!=='string')continue;
-   const text=s.data().content;
-   for(const m of text.matchAll(/(?:^|[^A-Z0-9])((?:EMP|AC|ST|TV|PV|AV|[ATEV])[1-9]\d{0,8})(?=$|[^0-9A-Z])/g))historical.add(m[1]);
-  }
- }
-
- if(authInventory!=='complete'||unmapped||malformed||!int(family.nextAccount)||!int(family.nextAdmission)||registrySnap.exists||empIds.length!==new Set(empIds).size)throw Error('Incomplete initial allocation inventory.');
+ if(authInventory!=='complete'||unmapped||malformed||!int(family.nextAccount)||!int(family.nextAdmission)||empIds.length!==new Set(empIds).size)throw Error('Incomplete initial allocation inventory.');
  // Every school root is scanned for historical serial tokens. Missing or
  // malformed chunks are not silently ignored. No data leaves the process.
  let scanned=0;
