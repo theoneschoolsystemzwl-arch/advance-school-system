@@ -509,6 +509,8 @@ def main():
     runpy.run_path(str(HERE/'advance-version-display.py'))['apply'](root,data)
     runpy.run_path(str(HERE/'advance-member-dashboard-layout.py'))['apply'](root)
     runpy.run_path(str(HERE/'advance-applicant-build.py'))['apply'](root)
+    runpy.run_path(str(HERE/'advance-permanent-record-build.py'))['apply'](root)
+    subprocess.run(['node',str(HERE/'test-permanent-record-preview.cjs'),str(root)],check=True)
     subprocess.run(['node',str(HERE/'test-simple-visitor-login.cjs'),str(root)],check=True)
     for name in ('employee.js','academic.js','app.js'):
         subprocess.run(['node','--check',str(root/name)],check=True)

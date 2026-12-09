@@ -1,0 +1,47 @@
+# Permanent record deletion — review branch (not production)
+The owner settings integration and exact-ID read-only preview are deliberately separated
+from permanent execution. The preview is available only with verified full Owner authority;
+it reads the confirmed current workspace revision, includes archived sessions, discovers
+family descendants, maps employee and role numbers, and checks current account/route docs.
+It does not write, change passwords, or release IDs. Never deploy as a completed feature.
+
+## Required implementation and release gates
+- Current production architecture uses Spark client SDK, Firestore rules explicitly denying
+  delete for advanceSparkAccounts, advanceSparkRoutes, payroll, staff registry, visitor
+  routes and other private records. Existing account delete changes a status only.
+  Provision a trusted school-local Admin SDK runtime with Firebase Authentication deletion
+  privileges, verified Owner UID / active Admin grant bound to the caller's UID, and no
+  client-supplied project or owner identifier. Confirm deployment availability separately
+  for all seventeen projects. Do not broaden client rules to permit destructive deletion.
+- An immutable operation ID and expiring preview token bind school, caller, confirmed
+  revision, target, related immutable UIDs, categories and exact paths. Require recent
+  reauthentication and typed target ID confirmation. Protect O1/EMP1 and caller self.
+- Add a server-enforced maintenance fence covering all writes that could reintroduce
+  deleted identities (including old APKs, cached clients and backup restoration).
+  Preflight every collection and abort if unsupported schema, ambiguous identity,
+  concurrent changed revision, or incomplete scope. Persist only non-personal status.
+- Enumerate all live/archived academic sessions, registry records, class results, exam and
+  Friday tests, attendance, parent/student enrollments, fees, receipts, transfers, pictures,
+  family projections/messages and edits, and shared workspace references. For a single ST,
+  preserve siblings and the shared family login; reconcile pooled receipts without
+  attributing another child's payment to the deleted student.
+- Enumerate staff directory and role records, private agreement files, salary/payroll,
+  attendance, annual incentives, permissions, role bindings, diaries, visitor files,
+  requests, applications, messages and UID bindings across all sessions. Do not delete
+  unrelated students' grades merely because a deleted staff member recorded them.
+- Remove only verified target Authentication users (all prior aliases, including retired
+  aliases where ownership is demonstrable) and associated Storage files; never infer UID
+  from a display number. Verify Auth deletion and absent document references.
+- The current workspace stores old immutable chunks indefinitely; merely writing a new
+  manifest does NOT permanently erase records. After fencing writes, rewrite a sanitized
+  manifest and garbage-collect old generations safely. Account for exported backups;
+  already-downloaded local copies cannot be erased remotely. Review retention obligations.
+- Release numbers only on complete verification. AC/ST allocation already searches gaps
+  but staff registry and visitor counters are monotone and require a transactional free-ID
+  pool and revised rules. A reused number gets a fresh immutable identity, new login
+  credential, and no previous access grant or record. Interrupted operations remain
+  reserved and retryable; never release on partial success.
+- Run emulator tests for all categories, multiple years, sibling isolation, exact ID
+  collisions A1/A10, project isolation, stale sessions, partial failures, concurrency,
+  old APK compatibility, backup restore, full-owner Admin revocation and new admissions,
+  and stage on school 17 with synthetic records before production rollout.
