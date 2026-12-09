@@ -103,9 +103,9 @@ jobs:
           - project: toss-school-nine
             number: "442839454580"
             school: S09
-            rules: 4b891f39530d76d4ae241de2d42f02fd7f6dc62a0f75c8dcd571196826df5656
-            hosting: 162c0ab44a48e5527765adecc4eafbbde720c1bf5b2ecf6ad28eeefab1d4cdf4
-            writers: d0ddc0a6c6d9d7ab80af5c51b65f0728bd8d3a68205b2e557775a692f69c4e14
+            rules: 64238c10aa44054f9396435eda95e0df2e935bb9162bdb6fb14884dea7a009aa
+            hosting: 4ed38d00cafe7ae794abf7d3642620dd0a27e926582e46d1da055bb4ef16dfb6
+            writers: 47983d980c4f59738e952bf6f19598cad5fb70ec95be5946b0f9d665565e958b
           - project: toss-school-ten
             number: "652992255227"
             school: S10
