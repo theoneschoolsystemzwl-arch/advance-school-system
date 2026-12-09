@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Simple visitor registration and unified school login",
-  "notesUr": "Job اور Admission کا انتخاب پہلے، مختصر چار خانوں والا فارم، خودکار TV/AV نمبر اور مرکزی سکول لاگ ان۔ OTP/CAPTCHA ختم؛ تصویر ڈیش بورڈ پر۔",
+  "title": "Separate Teacher and Parent Visitors with access controls and alerts",
+  "notesUr": "TV/PV مستقل الگ IDs اور فولڈرز، نئے وزیٹر کے الرٹس، بلاک/ان بلاک، انٹرویو اور سکول وزٹ دعوت، آسان ڈیش بورڈ، متعدد دستاویزات۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []

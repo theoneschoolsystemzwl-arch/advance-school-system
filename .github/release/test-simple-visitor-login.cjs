@@ -5,11 +5,12 @@ assert.doesNotMatch(register,/Recaptcha|signInWithPhoneNumber|SMS verification|t
 assert.match(register,/if\(!avTypes\[type\]\).*return/);
 assert.match(register,/createUserWithEmailAndPassword/);
 assert.match(register,/avLogin\(kind,avDisplay\(id\)\)/);
-assert.match(register,/kind==='Teacher'\?'tv':'av'/);
-assert.match(employee,/window\.AdvanceEmployee=\{visitorLoginWithCredentials:avLoginWithCredentials,/);
+assert.match(register,/kind==='Teacher'\?'tv':'pv'/);
+assert.match(employee,/window\.AdvanceEmployee=\{visitorAlertsMount,visitorLoginWithCredentials:avLoginWithCredentials,/);
 assert.match(roles,/await window\.AdvanceEmployee\.visitorLoginWithCredentials\(enteredValue,secret,box\)/);
 const parse=roles.slice(roles.indexOf('function parseLogin('),roles.indexOf('\n',roles.indexOf('function parseLogin(')));
 const context={familyId:s=>/^AC[1-9]\d*$/.test(s)};vm.createContext(context);vm.runInContext(parse,context);
-for(const id of ['TV1','AV1','TV999','AV999'])assert.throws(()=>context.parseLogin(id),/Invalid login ID/);
+for(const id of ['TV1','PV1','AV1','TV999','PV999'])assert.throws(()=>context.parseLogin(id),/Invalid login ID/);
 for(const id of ['T1','A1','AC1','ST2'])assert.equal(context.parseLogin(id).id,id);
+assert.match(employee,/Block ID/);assert.match(employee,/Come for Interview/);assert.match(employee,/function avDrawAlerts/);
 console.log('PASS category-first minimal visitor registration; common school login dispatch preserves existing account roles');

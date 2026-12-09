@@ -32,7 +32,9 @@ def apply(root):
     replace("radio.disabled=!!r||!unifiedStaffCanEdit(kind)", "radio.disabled=!!r||!!source?.avVisitor||!unifiedStaffCanEdit(kind)")
     replace("if(source?.requestId)d.accepted[source.requestId]={type:role,id};try{await persist()}catch(e){", "if(source?.requestId)d.accepted[source.requestId]={type:role,id};try{await persist()}catch(e){if(source?.avVisitor)delete d.accepted[source.requestId];")
     replace("await f.advanceDraft?.clear();preview.textContent=unifiedStaffLabel(entry);", "if(source?.avVisitor){try{await avFinishTransfer(source.avVisitor,'Teacher',[entry.employeeId,entry.id].join(' · '))}catch(e){toast('Agreement saved. Return to visitor and retry status: '+e.message)}}await f.advanceDraft?.clear();preview.textContent=unifiedStaffLabel(entry);")
-    replace('window.AdvanceEmployee={','window.AdvanceEmployee={visitorLoginWithCredentials:avLoginWithCredentials,')
+    replace('window.AdvanceEmployee={','window.AdvanceEmployee={visitorAlertsMount,visitorLoginWithCredentials:avLoginWithCredentials,')
+    replace("function mountDirectory(){const host=document.querySelector('#employee-directory-page');if(!host)return;guard();","function mountDirectory(){const host=document.querySelector('#employee-directory-page');if(!host)return;if(tab===20)avManagerGuard();else guard();")
+    replace("function directory(role){guard();","function directory(role){if(role==='Visitor')avManagerGuard();else guard();")
     p.write_text(s)
     roles=root/'role-accounts.js'
     if roles.exists():
@@ -65,9 +67,13 @@ def apply(root):
         if text[start-len(old_button):start]==old_button:start-=len(old_button)
         close=text.index('</article></div>',text.index('id=\"admissions\"',start))+len('</article></div>')
         text=text[:start]+"<div class=\"section\"><article id=\"jobs\" class=\"panel apply av-public-card\"><span id=\"admissions\"></span><h2>Apply for Job or Admission</h2><p><strong>Job Application</strong> · '+esc(advancePublicDisplayConfig().jobs||S.jobs)+'</p><p><strong>Student Admission</strong> · '+esc(advancePublicDisplayConfig().admission||S.admission)+'</p><div class=\"actions\">'+button('visitor-entry','Apply Now','primary')+'</div></article></div>"+text[close:]
+        anchor="bindBottomNav();if(auth&&(tab>=16"
+        assert text.count(anchor)==1
+        text=text.replace(anchor,"bindBottomNav();window.AdvanceEmployee?.visitorAlertsMount();if(auth&&(tab>=16",1)
         app.write_text(text)
     css=root/'compact.css'
     with css.open('a') as f:
+        f.write('\n.av-visitor-alert{display:block;width:100%;padding:10px;margin:6px 0;border:1px solid currentColor;border-radius:12px;font-weight:700}.av-alert-badge{display:inline-flex;align-items:center;justify-content:center;background:#a51f39;color:#fff;border-radius:99px;min-width:20px;padding:2px 5px;margin-inline-start:4px;font-size:12px}.av-dashboard-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.av-dashboard-tabs button{min-height:42px}.av-profile h2{margin:0}\n')
         f.write('\n.applicant-nav{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}.applicant-nav button{flex:1 1 125px;min-height:40px;white-space:normal}.applicant-nav+section{min-width:0;overflow-wrap:anywhere}\n.av-profile{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.av-avatar{width:64px;height:64px;object-fit:cover;border-radius:50%;background:#ddd;display:inline-flex;align-items:center;justify-content:center}.av-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.av-grid>*{min-width:0}.av-grid input,.av-grid select{width:100%;max-width:100%}.av-grid input[type=checkbox]{width:auto}.av-skill-stage,.av-points{grid-column:1/-1}.av-points{font-weight:700}.av-skill-stage summary{cursor:pointer;padding:8px}.av-public-card{margin:0 auto;width:100%}@media(max-width:430px){.av-grid{grid-template-columns:minmax(0,1fr)}}\n')
 
 def apply_rules(source):

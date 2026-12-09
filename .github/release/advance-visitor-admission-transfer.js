@@ -7,7 +7,7 @@ window.AdvanceVisitorAdmissionTransfer=async function(source,finish){
  admissionEdit=null;admissionCounter=1;group=1;tab=6;academicContentOpen=true;render();
  const form=document.querySelector('form[data-ad-form="save"]:not([data-edit-account])');if(!form)throw Error('Admission form unavailable.');
  const set=(key,value)=>{const field=form.elements.namedItem(key);if(field&&value!=null&&value!=='')field.value=String(value)};
- const d=source.payload;set('guardian',d.name);set('city',d.city);set('visitorName',d.name);set('visitorPhone',d.phone);set('father_name',d.fatherName);set('father_phone',d.phone);set('father_residence',d.address);set('mother_name',d.motherName);
+ const d=source.payload;set('guardian',d.name);set('city',d.city);set('visitorName',d.name);set('visitorPhone',d.phone);set('father_name',d.fatherName);set('father_cnic',d.fatherCnic);set('father_phone',d.phone);set('father_residence',d.address);set('mother_name',d.motherName);
  const asFile=(key,file)=>{if(!file)return;const field=form.elements.namedItem(key);if(!field)return;const dt=new DataTransfer();dt.items.add(file);field.files=dt.files;field.dispatchEvent(new Event('change',{bubbles:true}))};
  for(const [n,c] of d.children.entries()){
   const i=n+1;if(n){const row=form.querySelector('#ad-children');row.insertAdjacentHTML('beforeend',childBlock(x,i));admissionCounter=i}

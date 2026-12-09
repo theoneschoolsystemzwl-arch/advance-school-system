@@ -8,12 +8,12 @@
       return avPasswordAuth() && exists(avP(id)) && get(avP(id)).data.uid == request.auth.uid &&
         get(avP(id)).data.alias == request.auth.token.email;
     }
-    function avActive(id) { return avAccount(id) && get(avP(id)).data.resetRequired == false; }
+    function avActive(id) { return avAccount(id) && get(avP(id)).data.resetRequired == false && !get(avP(id)).data.get('blocked',false); }
     function avLinked() { return avPasswordAuth() && exists(avU(request.auth.uid)) && avActive(get(avU(request.auth.uid)).data.id); }
-    function avAliasValid(alias,id) { return alias is string && (alias.matches('visitor-'+id+'-[a-f0-9]{16}@[a-z0-9-]+[.]firebaseapp[.]com') || (id.matches('(tv|av)[1-9][0-9]*') && alias.matches('visitor-account-[a-f0-9]{16}@[a-z0-9-]+[.]firebaseapp[.]com'))); }
+    function avAliasValid(alias,id) { return alias is string && (alias.matches('visitor-'+id+'-[a-f0-9]{16}@[a-z0-9-]+[.]firebaseapp[.]com') || (id.matches('(tv|av|pv)[1-9][0-9]*') && alias.matches('visitor-account-[a-f0-9]{16}@[a-z0-9-]+[.]firebaseapp[.]com'))); }
     function avProfileValid(d,id) {
       return avKey(id) && d.keys().hasAll(['uid','name','phone','photo','alias','resetRequired','job','admission','createdAt','updatedAt']) &&
-        d.keys().hasOnly(['uid','name','phone','photo','alias','resetRequired','job','admission','createdAt','updatedAt']) &&
+        d.keys().hasOnly(['uid','name','phone','photo','alias','resetRequired','job','admission','createdAt','updatedAt','blocked','reviewed']) && d.get('blocked',false) is bool && d.get('reviewed',false) is bool &&
         applicantText(d.uid,128) && applicantText(d.name,100) && d.phone is string && d.phone.matches('03[0-9]{9}') &&
         d.photo is string && d.photo.size() <= 125000 && (d.photo == '' || d.photo.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+')) &&
         avAliasValid(d.alias,id) && d.job is bool && d.admission is bool && (d.job || d.admission) &&
@@ -24,7 +24,7 @@
     }
     function avC(kind) { return /databases/$(database)/documents/advanceVisitorCounters/$(kind); }
     function avNumberValid(d,id) {
-      let kind=d.job ? 'Teacher' : 'Admission';
+      let kind=d.job ? 'Teacher' : 'Parent';
       let path=avC(kind);
       return d.job != d.admission &&
         getAfter(path).data.issuedId == id &&
@@ -34,12 +34,12 @@
       function counterValid() {
         let d=request.resource.data;
         let id=d.issuedId;
-        return avPasswordAuth() && kind in ['Teacher','Admission'] && d.keys().hasOnly(['next','issuedId']) &&
-          d.next is int && d.next > 0 && id == (kind == 'Teacher' ? 'tv' : 'av') + string(d.next) &&
+        return avPasswordAuth() && kind in ['Teacher','Parent'] && d.keys().hasOnly(['next','issuedId']) &&
+          d.next is int && d.next > 0 && id == (kind == 'Teacher' ? 'tv' : 'pv') + string(d.next) &&
           !exists(avP(id)) && getAfter(avP(id)).data.uid == request.auth.uid &&
           getAfter(avP(id)).data.alias == request.auth.token.email;
       }
-      allow get: if avPasswordAuth() && kind in ['Teacher','Admission'];
+      allow get: if avPasswordAuth() && kind in ['Teacher','Parent','Admission'];
       allow list, delete: if false;
       allow create: if counterValid() && request.resource.data.next == 1;
       allow update: if counterValid() && request.resource.data.next == resource.data.next + 1;
@@ -65,8 +65,8 @@
     match /advanceVisitorProfiles/{id} {
       function selfUpdate() {
         let d=request.resource.data;
-        return avAccount(id) && d.diff(resource.data).affectedKeys().hasOnly(['job','admission','photo','resetRequired','updatedAt']) && (d.photo != '' || resource.data.photo == '') &&
-          d.uid == resource.data.uid && (!resource.data.job || d.job) && (!resource.data.admission || d.admission) &&
+        return avAccount(id) && !resource.data.get('blocked',false) && d.diff(resource.data).affectedKeys().hasOnly(['photo','resetRequired','updatedAt']) && (d.photo != '' || resource.data.photo == '') &&
+          d.uid == resource.data.uid && d.job == resource.data.job && d.admission == resource.data.admission &&
           d.resetRequired == false;
       }
       function managerReset() {
@@ -74,12 +74,15 @@
         return applicantManager() && d.diff(resource.data).affectedKeys().hasOnly(['uid','alias','resetRequired','updatedAt']) &&
           d.uid != resource.data.uid && d.alias != resource.data.alias && d.resetRequired == true && avLinks(d,id);
       }
+      function managerFlags() {
+        return applicantManager() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['blocked','reviewed','updatedAt']);
+      }
       allow get: if applicantManager() || avAccount(id);
       allow list: if applicantManager();
       allow create: if avPasswordAuth() && avProfileValid(request.resource.data,id) &&
         request.resource.data.uid == request.auth.uid && request.resource.data.alias == request.auth.token.email &&
-        request.resource.data.resetRequired == false && request.resource.data.createdAt == request.time && avLinks(request.resource.data,id) && avNumberValid(request.resource.data,id);
-      allow update: if avProfileValid(request.resource.data,id) && (selfUpdate() || managerReset());
+        request.resource.data.resetRequired == false && request.resource.data.get('blocked',false) == false && request.resource.data.get('reviewed',false) == false && request.resource.data.createdAt == request.time && avLinks(request.resource.data,id) && avNumberValid(request.resource.data,id);
+      allow update: if avProfileValid(request.resource.data,id) && (selfUpdate() || managerReset() || managerFlags());
       allow delete: if false;
       match /applications/{kind} {
         function validApplication() {
@@ -90,7 +93,11 @@
             applicantText(d.payload,180000) && d.documents is list && d.documents.size() <= 80 &&
             d.schoolNote is string && d.schoolNote.size() <= 2000 && d.updatedAt == request.time;
         }
-        function applicationKindEnabled() { return kind == 'Teacher' && get(avP(id)).data.job || kind == 'Admission' && get(avP(id)).data.admission; }
+        function applicationKindEnabled() {
+          let p=get(avP(id)).data;
+          return id.matches('tv[1-9][0-9]*') ? kind == 'Teacher' :
+            (id.matches('(pv|av)[1-9][0-9]*') ? kind == 'Admission' : (p.job ? kind == 'Teacher' : kind == 'Admission'));
+        }
         allow get, list: if applicantManager() || avActive(id);
         allow create: if avActive(id) && get(avP(id)).data.photo != '' && applicationKindEnabled() && validApplication() &&
           request.resource.data.status == 'Submitted' && request.resource.data.schoolNote == '';
