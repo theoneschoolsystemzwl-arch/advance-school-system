@@ -1,4 +1,4 @@
-name: TOSS permanent deletion - existing workspace migration diagnostics
+name: TOSS permanent deletion - exact legacy migration diagnostics
 on:
   push:
     branches: [main]
@@ -70,6 +70,21 @@ jobs:
           pat=r"""['"]?projectId['"]?\s*:\s*['"]([^'"]+)['"]"""
           s=s.replace(old_line," configs=set(re.findall("+repr(pat)+",b))\n if configs!={PROJECT}:raise RuntimeError('School project mismatch')")
           q.write_text(s)
+          # Expose only aggregate failure categories in the complete live
+          # inventory, never Auth identities, paths, names, or private records.
+          q=Path('activation-inventory.mjs');src=q.read_text()
+          old="if(authInventory!=='complete'||unmapped||malformed||!int(family.nextAccount)||!int(family.nextAdmission)||empIds.length!==new Set(empIds).size)throw Error('Incomplete initial allocation inventory.');"
+          assert src.count(old)==1
+          src=src.replace(old,"if(authInventory!=='complete'||unmapped||malformed||!int(family.nextAccount)||!int(family.nextAdmission)||empIds.length!==new Set(empIds).size){console.log('INVENTORY_DIAGNOSTICS:',JSON.stringify({authInventory,authCount,unmapped,malformed,accountCounterValid:int(family.nextAccount),admissionCounterValid:int(family.nextAdmission),duplicateEmployeeIds:empIds.length-new Set(empIds).size}));throw Error('Incomplete initial allocation inventory.');}")
+          q.write_text(src)
+          if p=='toss-school-one':
+              q=Path('legacy-staff-migration.mjs');src=q.read_text()
+              old=" if(existingRegistry!==null||!workspace?.employeeDirectory?.records||!Array.isArray(historicalIds)||!Array.isArray(accountIds))fail('Initial legacy registry inventory required.');"
+              assert src.count(old)==1
+              new=" if(existingRegistry===null&&workspace&&workspace.employeeDirectory?.records==null&&Array.isArray(historicalIds)&&Array.isArray(accountIds)){\n  const haveLegacy=['staff','teachers','admins','employees'].some(k=>workspace[k]&&Object.keys(workspace[k]).length);\n  const haveStaffId=[...historicalIds,...accountIds].some(x=>typeof x==='string'&&/^(?:EMP|[ATE])[1-9]\\d*$/.test(x));\n  if(haveLegacy||haveStaffId)fail('Legacy staff identity needs explicit review.');\n  workspace=structuredClone(workspace);\n  const d=workspace.employeeDirectory??={};d.records??={};d.next??={};d.accepted??={};d.admissionRequests??={};\n }\n"+old
+              src=src.replace(old,new)
+              q.write_text(src)
+
           print('Bound reviewed runtime to one project; no deployment or cloud mutation.')
           PY
       - name: Authenticate only for rules and Hosting metadata
@@ -160,7 +175,7 @@ jobs:
               console.log('ACTIVATION_READY:',JSON.stringify({projectId,rulesHash:p.rulesHash,hostingHash:p.hostingHash,writerAuditHash:p.writerAuditHash}));
             }
           }catch(e){
-            const known=new Set(['Initial legacy registry inventory required.','Unreviewed legacy staff identity shape.','Protected Owner employee identity mismatch.','Conflicting or unknown legacy EMP mapping.','Migration exceeds atomic write budget.','Complete reviewed migration inventory required.','Unrecognized historical ID; migration blocked.','Unverified visitor counter.','Verified school-local migration input required.','Workspace changed after inventory.','Existing staff registry does not exactly match existing staff identities.','Incomplete initial allocation inventory.','No verified Owner workspace revision.']);
+            const known=new Set(['Initial legacy registry inventory required.','Unreviewed legacy staff identity shape.','Protected Owner employee identity mismatch.','Conflicting or unknown legacy EMP mapping.','Migration exceeds atomic write budget.','Complete reviewed migration inventory required.','Unrecognized historical ID; migration blocked.','Unverified visitor counter.','Verified school-local migration input required.','Workspace changed after inventory.','Existing staff registry does not exactly match existing staff identities.','Incomplete initial allocation inventory.','No verified Owner workspace revision.','Legacy staff identity needs explicit review.']);
             console.error('Activation preflight blocked at '+phase+'; no writes; reason:',known.has(e.message)?e.message:'unclassified; do not bypass.');
             process.exitCode=1;
           }finally{await deleteApp(app)}
