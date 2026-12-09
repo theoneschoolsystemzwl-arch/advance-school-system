@@ -581,6 +581,20 @@ jobs:
           headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
           url=base+'/advanceOwnerWorkspace/'+owner[0]+'?mask.fieldPaths=revision'
           req=urllib.request.Request(url,headers=headers)
+          def read_quota_visibility():
+              url='https://cloudresourcemanager.googleapis.com/v1/projects/'+p+':testIamPermissions'
+              permissions=['monitoring.timeSeries.list','serviceusage.quotas.get']
+              body=json.dumps({'permissions':permissions}).encode('utf-8')
+              req=urllib.request.Request(url,data=body,headers=headers)
+              try:
+                  with urllib.request.urlopen(req,timeout=15) as response:
+                      granted=json.load(response).get('permissions',[])
+                  print('MASTER_QUOTA_VISIBILITY:',json.dumps({'http':200,'monitoring':permissions[0] in granted,'quota':permissions[1] in granted}))
+              except urllib.error.HTTPError as error:
+                  print('MASTER_QUOTA_VISIBILITY:',json.dumps({'http':error.code}))
+              except (OSError,ValueError):
+                  print('MASTER_QUOTA_VISIBILITY:',json.dumps({'status':'unavailable'}))
+
           probe_only=os.environ.get('MASTER_QUOTA_PROBE_ONLY')=='true'
           backoff=(20,55) if os.environ['GITHUB_EVENT_NAME']=='workflow_dispatch' and not probe_only else ()
           for attempt in range(len(backoff)+1):
@@ -610,6 +624,8 @@ jobs:
                   retry_after=int(header) if re.fullmatch(r'[0-9]{1,8}',header) else None
                   summary={'http':429,'category':category,'retryAfterSeconds':retry_after}
                   if attempt>=len(backoff) or category=='daily-quota' or (retry_after is not None and retry_after>90):
+                      if probe_only:
+                          read_quota_visibility()
                       raise SystemExit('MASTER_FIRESTORE_PROBE: '+json.dumps(summary)) from None
                   delay=max(backoff[attempt]+random.randint(0,5),retry_after or 0)
                   print('MASTER_FIRESTORE_RETRY:',json.dumps({**summary,'waitSeconds':delay}),flush=True)
