@@ -18,7 +18,7 @@
 #advance-member-page .teacher-bottom-nav .member-main-tabs{border-bottom:1px solid var(--appearance-edge,#b4cce1);padding-bottom:4px}
 
 /* Compact parent-only shell, one family fee account and a folder row without horizontal scrolling. */
-#advance-member-page .family-compact-card{padding:7px!important;margin:4px 0!important;gap:4px!important}
+#advance-member-page .family-compact-card{padding:6px!important;margin:4px 0!important;gap:4px!important}
 #advance-member-page .family-compact-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;margin:0 0 4px}
 #advance-member-page .family-compact-heading h2{margin:0!important;font-size:clamp(14px,4vw,19px)!important;line-height:1.15!important}
 #advance-member-page .family-compact-heading small{font-size:11px!important;line-height:1.2!important}
@@ -34,7 +34,7 @@
 #advance-member-page .family-compact-card .family-contact{padding:3px!important;min-height:22px!important;font-size:9px!important;white-space:normal!important;line-height:1.1!important}
 #advance-member-page .family-compact-card .member-family-portraits{grid-template-columns:repeat(auto-fit,minmax(min(100%,68px),1fr));gap:4px!important}
 #advance-member-page .family-compact-card .member-family-child-tile{padding:3px!important;gap:2px!important;min-height:0!important;border-radius:8px;line-height:1.05!important}
-#advance-member-page .family-compact-card .family-compact-toolbar{display:flex!important;flex-wrap:wrap!important;gap:3px!important;margin:5px 0!important}
+#advance-member-page .family-compact-card .family-compact-toolbar{display:flex!important;flex-wrap:wrap!important;gap:3px!important;margin:2px 0!important}
 #advance-member-page .family-compact-card .family-compact-toolbar button{flex:1 1 auto;min-height:29px!important;font-size:10px!important;line-height:1.1!important;padding:4px!important;white-space:normal!important}
 #advance-member-page .family-fee-summary{border:1px solid var(--appearance-edge,currentColor);border-radius:9px;padding:6px!important;margin:4px 0!important;text-align:center}
 #advance-member-page .family-fee-mini-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
@@ -75,6 +75,8 @@
 html body #advance-member-page#advance-member-page#advance-member-page#advance-member-page#advance-member-page .family-cal-legend span,html body #advance-member-page#advance-member-page#advance-member-page#advance-member-page#advance-member-page .family-cal-term-pills span{background:var(--legend-fill)!important;color:var(--legend-ink)!important;border-radius:5px;padding:3px 5px;font:600 10px/1.25 system-ui,sans-serif!important}
 #advance-member-page .family-cal-months .family-cal-month{padding:5px!important;margin:7px 0!important;border-radius:9px;min-width:0}
 #advance-member-page .family-cal-month header h3{margin:2px 0!important}
+html body #advance-member-page#advance-member-page#advance-member-page#advance-member-page#advance-member-page .family-cal-months .family-cal-month{background:var(--appearance-surface,#fff)!important;color:var(--appearance-ink,#122b36)!important}
+html body #advance-member-page#advance-member-page#advance-member-page#advance-member-page#advance-member-page .family-cal-weekday{color:var(--appearance-ink,#122b36)!important}
 html body #advance-member-page#advance-member-page#advance-member-page#advance-member-page#advance-member-page .family-cal-grid{display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:3px!important;direction:ltr!important;min-width:0!important;width:100%!important}
 html body #advance-member-page#advance-member-page#advance-member-page#advance-member-page#advance-member-page .family-cal-grid .family-cal-weekday{text-align:center;font:700 10px/1.3 system-ui,sans-serif!important;padding:3px 0!important;white-space:nowrap}
 html body #advance-member-page#advance-member-page#advance-member-page#advance-member-page#advance-member-page .family-cal-grid button.family-cal-day,html body #advance-member-page#advance-member-page#advance-member-page#advance-member-page#advance-member-page .family-cal-grid .family-cal-blank{box-sizing:border-box!important;width:100%!important;min-width:0!important;height:66px!important;min-height:66px!important;max-height:66px!important;overflow:hidden!important}
