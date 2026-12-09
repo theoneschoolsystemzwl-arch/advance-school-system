@@ -4,14 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test.mjs firebase-inspector-test.mjs project-scope-test.mjs external-cleanup-test.mjs allocator-migration-test.mjs storage-inspector-test.mjs request-queue-test.mjs client-epoch-test.mjs managed-retention-test.mjs legacy-staff-migration-test.mjs migration-commit-test.mjs",
+    "test": "node --test test.mjs firebase-inspector-test.mjs project-scope-test.mjs external-cleanup-test.mjs allocator-migration-test.mjs storage-inspector-test.mjs request-queue-test.mjs client-epoch-test.mjs managed-retention-test.mjs legacy-staff-migration-test.mjs migration-commit-test.mjs client-allocator-test.mjs",
     "test:emulator": "node emulator-test.mjs",
     "test:fence-emulator": "node fence-emulator-test.mjs",
     "test:queue-emulator": "node queue-emulator-test.mjs",
     "start": "node preview-server.mjs",
     "test:atomic-epoch-emulator": "node atomic-epoch-emulator-test.mjs",
     "test:integrated-worker-emulator": "node integrated-worker-emulator-test.mjs",
-    "test:migration-commit-emulator": "node migration-commit-emulator-test.mjs"
+    "test:migration-commit-emulator": "node migration-commit-emulator-test.mjs",
+    "test:client-allocator-emulator": "node client-allocator-emulator-test.mjs"
   },
   "dependencies": {
     "firebase-admin": "14.6.0"
