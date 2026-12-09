@@ -21,6 +21,10 @@ on:
         description: Check school Delete queue flags with a masked Firestore read
         type: boolean
         default: false
+      master_parent_delete_card:
+        description: Publish the Owner Delete button on the Master parent card
+        type: boolean
+        default: false
   schedule:
     - cron: '1-59/5 * * * *'
     # Verified per-school release proofs remain pinned for each scheduled worker.
@@ -32,7 +36,7 @@ jobs:
     concurrency:
       group: toss-permanent-delete-${{ matrix.project }}
       cancel-in-progress: false
-    if: inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && inputs.master_process_preview_only != true && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
+    if: inputs.master_parent_delete_card != true && inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && inputs.master_process_preview_only != true && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -475,7 +479,7 @@ jobs:
           fi
 
   remaining-iam-audit:
-    if: inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && inputs.master_process_preview_only != true && github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    if: inputs.master_parent_delete_card != true && inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && inputs.master_process_preview_only != true && github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -538,7 +542,7 @@ jobs:
     concurrency:
       group: toss-permanent-delete-${{ matrix.project }}
       cancel-in-progress: false
-    if: inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
+    if: inputs.master_parent_delete_card != true && inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -3396,7 +3400,7 @@ jobs:
           JS
 
   simple-delete-ui-rollout:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[simple-delete-ui]')
+    if: github.ref == 'refs/heads/main' && (inputs.master_parent_delete_card == true || (github.event_name == 'push' && contains(github.event.head_commit.message, '[simple-delete-ui]')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
@@ -3509,20 +3513,26 @@ jobs:
             rules: d3975c55d0f260502f978e9640d08facc71f90febbce3a768fabd66a90e03269
             hosting: ad4ca528132c5ad674dc3a1137fd9eb7d03b03277b1d78c8669b650fb7702472
             writers: bfc24e62735bc4f941f00bf03989e19857b5a2a47fa90887ba3f8b5a42ad30a3
+            cardHosting: 6d6d657a0a5df18a519c992b8a7a44608f033a1e1220b67df8c4c12d81c6b5a4
+            cardWriters: a1d7d1d206607b7ccff58a056c204feb25b9db980b141071b4cb93d7163ada54
     steps:
       - uses: actions/checkout@v4
+        if: inputs.master_parent_delete_card != true || matrix.school == 'MASTER'
         with:
           ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
           path: .reviewed-pilot
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
       - uses: actions/setup-node@v4
+        if: inputs.master_parent_delete_card != true || matrix.school == 'MASTER'
         with:
           node-version: '22'
       - name: Install pinned runtime before credentials
+        if: inputs.master_parent_delete_card != true || matrix.school == 'MASTER'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Bind reviewed runtime to exactly one approved school
+        if: inputs.master_parent_delete_card != true || matrix.school == 'MASTER'
         env:
           SCHOOL_PROJECT: ${{ matrix.project }}
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
@@ -3562,6 +3572,7 @@ jobs:
           print('Reviewed proof runtime bound to exact school.')
           PY
       - name: Obtain established release identity
+        if: inputs.master_parent_delete_card != true || matrix.school == 'MASTER'
         id: oldrelease
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
@@ -3571,18 +3582,20 @@ jobs:
           access_token_lifetime: 600s
           create_credentials_file: false
       - name: Independently verify original deployment proof
+        if: inputs.master_parent_delete_card != true || matrix.school == 'MASTER'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           SCHOOL_PROJECT: ${{ matrix.project }}
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
           EXPECTED_RULES: ${{ matrix.rules }}
-          EXPECTED_HOSTING: ${{ matrix.hosting }}
-          EXPECTED_WRITERS: ${{ matrix.writers }}
+          EXPECTED_HOSTING: ${{ inputs.master_parent_delete_card == true && matrix.cardHosting || matrix.hosting }}
+          EXPECTED_WRITERS: ${{ inputs.master_parent_delete_card == true && matrix.cardWriters || matrix.writers }}
           HOSTING_TOKEN: ${{ steps.oldrelease.outputs.access_token }}
           RULES_ACCESS_TOKEN: ${{ steps.oldrelease.outputs.access_token }}
         run: |
           python3 deployment-proof.py "$RUNNER_TEMP/visitor-old-proof.json" "$EXPECTED_RULES"
       - name: Authenticate only as scoped school data worker
+        if: inputs.master_parent_delete_card != true || matrix.school == 'MASTER'
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
           workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
@@ -3590,13 +3603,14 @@ jobs:
           create_credentials_file: true
           export_environment_variables: true
       - name: Verify old certificate or dormant state before publication
+        if: inputs.master_parent_delete_card != true || matrix.school == 'MASTER'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           SCHOOL_PROJECT: ${{ matrix.project }}
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
           EXPECTED_RULES: ${{ matrix.rules }}
-          EXPECTED_HOSTING: ${{ matrix.hosting }}
-          EXPECTED_WRITERS: ${{ matrix.writers }}
+          EXPECTED_HOSTING: ${{ inputs.master_parent_delete_card == true && matrix.cardHosting || matrix.hosting }}
+          EXPECTED_WRITERS: ${{ inputs.master_parent_delete_card == true && matrix.cardWriters || matrix.writers }}
           TOSS_VISITOR_PHASE: check
         run: |
           cat > visitor-proof-certification.mjs <<'JS'
@@ -3648,6 +3662,7 @@ jobs:
           JS
           node visitor-proof-certification.mjs
       - name: Obtain established release identity
+        if: inputs.master_parent_delete_card != true || matrix.school == 'MASTER'
         id: newrelease
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
@@ -3657,21 +3672,40 @@ jobs:
           access_token_lifetime: 600s
           create_credentials_file: false
       - name: Publish per-form Owner password Delete controls with exact readback
+        if: inputs.master_parent_delete_card != true || matrix.school == 'MASTER'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           SCHOOL_PROJECT: ${{ matrix.project }}
+          TOSS_PARENT_CARD_ONLY: ${{ inputs.master_parent_delete_card }}
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
           EXPECTED_RULES: ${{ matrix.rules }}
-          EXPECTED_HOSTING: ${{ matrix.hosting }}
-          EXPECTED_WRITERS: ${{ matrix.writers }}
+          EXPECTED_HOSTING: ${{ inputs.master_parent_delete_card == true && matrix.cardHosting || matrix.hosting }}
+          EXPECTED_WRITERS: ${{ inputs.master_parent_delete_card == true && matrix.cardWriters || matrix.writers }}
           HOSTING_TOKEN: ${{ steps.newrelease.outputs.access_token }}
           RULES_ACCESS_TOKEN: ${{ steps.newrelease.outputs.access_token }}
         run: |
           set -euo pipefail
           cat > visitor-profile-shortcut.py <<'PY'
           from pathlib import Path
-          import re,sys
+          import os,re,sys
           root=Path(sys.argv[1]);project=sys.argv[2]
+          if os.environ.get('TOSS_PARENT_CARD_ONLY')=='true':
+           assert project=='advance-school-system-zwl-2026'
+           academic=root/'academic.js'
+           source=academic.read_text()
+           start=source.index('function parentList(')
+           end=source.index('function admissionFamilyDetail(',start)
+           parent_list=source[start:end]
+           anchor="(m.status==='ACTIVE'?familyPasswordButton(p.number):'')"
+           button="(window.AdvancePermanentDeleteButtonHtml?.('Parent',p.number)||'')+"
+           assert parent_list.count(anchor)==1 and button not in parent_list
+           academic.write_text(source[:start]+parent_list.replace(anchor,button+anchor)+source[end:])
+           for file,asset in (('bootstrap.js','academic.js'),('index.html','bootstrap.js')):
+            path=root/file
+            updated,count=re.subn(r"(/"+re.escape(asset)+r"\?v=)[^'\"\s]+",lambda m:m.group(1)+'delete-parent-card-v2',path.read_text())
+            assert count==1
+            path.write_text(updated)
+           raise SystemExit(0)
           paths={n:root/n for n in ['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js','employee.js','academic.js']}
           panel,queue,boot,staff,academic=(paths[n].read_text() for n in paths)
           def once(s,a,b):
@@ -3757,7 +3791,13 @@ jobs:
           assert.match(source,/confirm.type='password'/);assert.match(source,/reauthenticateWithCredential/);assert(source.indexOf('reauthenticateWithCredential')<source.indexOf('const response=await api.execute'));
           assert.match(source,/checkGeneration\(ctx,form._tossStartEpoch\)/);assert.match(source,/fingerprint:result.fingerprint/);assert.match(source,/confirmation:'DELETE '\+request.id/);
           assert.match(q,/request.confirmation!==['"]DELETE /);assert.match(read('employee.js'),/AdvancePermanentDeleteButton/);assert.match(read('academic.js'),/AdvancePermanentDeleteButtonHtml/);
-          assert.match(read('bootstrap.js'),/delete-form-password-v1/);assert(!source.includes('Type DELETE '));
+          if(process.env.TOSS_PARENT_CARD_ONLY==='true'){
+           const academic=read('academic.js'),direct=academic.slice(academic.indexOf('function parentList('),academic.indexOf('function admissionFamilyDetail('));
+           assert(direct.includes("AdvancePermanentDeleteButtonHtml?.('Parent',p.number)"));
+           assert.match(read('index.html'),/bootstrap\.js\?v=delete-parent-card-v2/);
+           assert.match(read('bootstrap.js'),/academic\.js\?v=delete-parent-card-v2/);
+          }else assert.match(read('bootstrap.js'),/delete-form-password-v1/);
+          assert(!source.includes('Type DELETE '));
           console.log('PASS: protected Owner, per-role buttons, password reauthentication, immutable receipt and epoch controls.');
           JS
           cat > visitor-profile-publish.py <<'PY'
@@ -3777,12 +3817,15 @@ jobs:
           names=sorted(p.lstrip('/') for p in files if p.endswith(('.js','.mjs','.html')))
           with ThreadPoolExecutor(max_workers=5) as pool:blobs=dict(zip(names,pool.map(h.fetch,names)))
           assert sha(json.dumps([(p,sha(blobs[p])) for p in names]).encode())==expected['writerAuditHash'],'Old source changed'
-          changed=['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js','employee.js','academic.js']
+          card_only=os.environ.get('TOSS_PARENT_CARD_ONLY')=='true'
+          changed=['academic.js','bootstrap.js','index.html'] if card_only else ['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js','employee.js','academic.js']
+          test_assets=['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','employee.js'] if card_only else []
           with tempfile.TemporaryDirectory() as td:
            work=Path(td)
-           for n in changed:(work/n).write_bytes(blobs[n])
+           for n in changed+test_assets:(work/n).write_bytes(blobs[n])
            subprocess.run(['python3','visitor-profile-shortcut.py',str(work),project],check=True)
-           for n in changed:subprocess.run(['node','--check',str(work/n)],check=True)
+           for n in changed:
+            if n.endswith('.js'):subprocess.run(['node','--check',str(work/n)],check=True)
            subprocess.run(['node','visitor-profile-shortcut-test.cjs',str(work),project],check=True)
            after={n:(work/n).read_bytes() for n in changed};assert all(after[n]!=blobs[n] for n in changed)
            wanted=dict(files);uploads={}
@@ -3830,6 +3873,7 @@ jobs:
           PY
           python3 visitor-profile-publish.py
       - name: Authenticate only as scoped school data worker
+        if: inputs.master_parent_delete_card != true || matrix.school == 'MASTER'
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
           workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
@@ -3837,13 +3881,14 @@ jobs:
           create_credentials_file: true
           export_environment_variables: true
       - name: Update only exact verified activation certificate; no user records or deletion
+        if: inputs.master_parent_delete_card != true || matrix.school == 'MASTER'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           SCHOOL_PROJECT: ${{ matrix.project }}
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
           EXPECTED_RULES: ${{ matrix.rules }}
-          EXPECTED_HOSTING: ${{ matrix.hosting }}
-          EXPECTED_WRITERS: ${{ matrix.writers }}
+          EXPECTED_HOSTING: ${{ inputs.master_parent_delete_card == true && matrix.cardHosting || matrix.hosting }}
+          EXPECTED_WRITERS: ${{ inputs.master_parent_delete_card == true && matrix.cardWriters || matrix.writers }}
           TOSS_VISITOR_PHASE: certify
         run: node visitor-proof-certification.mjs
 
