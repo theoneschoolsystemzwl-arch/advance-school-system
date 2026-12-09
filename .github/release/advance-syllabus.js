@@ -66,6 +66,19 @@ function syllabusCompactDateRangeLabel(startValue, endValue, fallback = '') {
   const sameMonth = start.year === end.year && start.monthIndex === end.monthIndex;
   return sameMonth ? `${start.day} to ${end.day} ${end.month}` : `${start.day} ${start.month} to ${end.day} ${end.month}`;
 }
+// Fit dense text without changing the fixed row geometry.
+function fitSyllabusCells(root) {
+  root.querySelectorAll('.syllabus-v4-cell-print, .syllabus-print-cell').forEach(cell => {
+    cell.style.removeProperty('font-size');
+    const start = parseFloat(cell.ownerDocument.defaultView.getComputedStyle(cell).fontSize);
+    if (!cell.clientHeight || !Number.isFinite(start)) return;
+    let size = start;
+    while (cell.scrollHeight > cell.clientHeight + 1 && size > 5) {
+      size = Math.max(5, size - .5);
+      cell.style.setProperty('font-size', size + 'px', 'important');
+    }
+  });
+}
 function SyllabusManager({ session }) {
   const syllabusStore = useRecords('documents', [], session);
   const studentsStore = useRecords('students', [], session);
@@ -1300,7 +1313,7 @@ function SyllabusManager({ session }) {
     );
     const printMaxCellChars = Math.max(0, ...printCellLengths);
     const printSubjectCount = Math.max(1, subjects.length);
-    const printRowMm = Math.max(9.5, Math.min(26, Math.round((184 / printSubjectCount) * 100) / 100));
+    const printRowMm = Math.max(3, Math.min(26, Math.round((184 / printSubjectCount) * 100) / 100));
     const printFontPt = printMaxCellChars > 360 ? 6.2 : printMaxCellChars > 280 ? 6.6 : printMaxCellChars > 210 ? 7.0 : printMaxCellChars > 150 ? 7.4 : printMaxCellChars > 95 ? 7.8 : 8.4;
     const printLongestSubject = Math.max(0, ...subjects.map((subject) => String(subject || '').length));
     const printSubjectPt = printLongestSubject > 28 ? 7.2 : printLongestSubject > 20 ? 7.7 : 8.3;
@@ -1315,7 +1328,7 @@ function SyllabusManager({ session }) {
         const cells = page.slots
           .map((slot, slotIndex) => {
             const status = boxStatusAt(page, slotIndex);
-            return `<td class="box-${syllabusPrintEscape(status.type)}">${slot.enabled ? printableEntryHtml(displayEntryAt(page, subject, slotIndex)) : '<span class="other">OTHER TERM</span>'}</td>`;
+            return `<td class="box-${syllabusPrintEscape(status.type)}">${slot.enabled ? `<div class="syllabus-print-cell" tabindex="0" title="${syllabusPrintEscape(formatEntry(displayEntryAt(page, subject, slotIndex)))}">${printableEntryHtml(displayEntryAt(page, subject, slotIndex))}</div>` : '<div class="syllabus-print-cell">OTHER TERM</div>'}</td>`;
           })
           .join('');
         return `<tr><th class="subject"><span class="subject-wrap">${syllabusPrintEscape(subject)}</span></th>${cells}</tr>`;
@@ -1354,7 +1367,52 @@ function SyllabusManager({ session }) {
     const studentJson = JSON.stringify(classStudentsForPrint).replace(/</g, '\\u003c');
     const printTrackingKey = `toss:syllabus-printed:${academicSession.id || academicSession.name}:${selectedClass}`;
     const studentScript = `<script>const syllabusStudents=${studentJson};const printedKey=${JSON.stringify(printTrackingKey).replace(/</g, '\\u003c')};let activeStudentId=${JSON.stringify(defaultPrintStudent.id).replace(/</g, '\\u003c')};function printedIds(){try{return new Set(JSON.parse(localStorage.getItem(printedKey)||'[]'))}catch(e){return new Set()}}function refreshRollTabs(){const done=printedIds();document.querySelectorAll('.student-roll-tab').forEach(b=>{b.classList.toggle('printed',done.has(b.dataset.studentId));b.classList.toggle('selected',b.dataset.studentId===activeStudentId)})}function setText(sel,value){const el=document.querySelector(sel);if(el)el.textContent=value||'—'}function selectSyllabusStudent(id){const s=syllabusStudents.find(x=>String(x.id)===String(id));if(!s)return;activeStudentId=s.id;setText('[data-student-name]',s.name);setText('[data-student-roll]',s.roll);setText('[data-student-class]',s.className);setText('[data-student-admission]',s.admission);setText('[data-student-dob]',s.dob);setText('[data-student-gender]',s.gender);setText('[data-student-father-name]',s.fatherName);setText('[data-student-father-phone]',s.fatherPhone);setText('[data-student-father-cnic]',s.fatherCnic);setText('[data-student-address]',s.address);const img=document.querySelector('[data-student-photo]');const fallback=document.querySelector('[data-student-photo-fallback]');if(img){img.src=s.photo||'';img.style.display=s.photo?'block':'none'}if(fallback)fallback.style.display=s.photo?'none':'grid';refreshRollTabs();document.getElementById('syllabus-student-profile')?.scrollIntoView({behavior:'smooth'})}function printActiveStudent(){if(activeStudentId&&activeStudentId!=='class-copy'){const done=printedIds();done.add(activeStudentId);localStorage.setItem(printedKey,JSON.stringify([...done]));refreshRollTabs()}window.print()}refreshRollTabs();<\/script>`;
-    popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${syllabusPrintEscape(selectedClass)} Monthly Syllabus Preview</title><style>@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#dce2e8;color:#10233d;font-family:Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.toolbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:12px 16px;background:linear-gradient(90deg,#061523,#102c46);color:#fff;border-bottom:3px solid #f2c43d;box-shadow:0 6px 18px #0005}.toolbar strong{white-space:nowrap}.tabs{display:flex;gap:9px;overflow-x:auto;flex:1;padding:4px 2px;scrollbar-width:thin}.tabs a{white-space:nowrap;color:#e7f2fa;text-decoration:none;border:1px solid #50708b;border-radius:11px;padding:11px 15px;min-height:44px;display:inline-flex;align-items:center;font-size:13px;font-weight:900;letter-spacing:.01em;background:#0d2235;box-shadow:inset 0 1px #ffffff1c}.tabs a.front-tab{background:linear-gradient(135deg,#5b3df5,#2f7ce0);border-color:#8db9ff;color:#fff}.tabs a.sixth-tab{background:linear-gradient(135deg,#ea5574,#f39a36);border-color:#ffc08b}.tabs a.term-tab{background:#14314b}.tabs a.active,.tabs a:hover{border-color:#44e49a;color:#fff;transform:translateY(-1px);box-shadow:0 5px 14px #0005}.toolbar button{border:0;border-radius:8px;background:#f2c43d;color:#15120a;padding:9px 14px;font-weight:900;cursor:pointer}.student-tabs{position:sticky;top:57px;z-index:19;display:flex;gap:7px;overflow-x:auto;padding:8px 14px;background:#10243a;border-bottom:1px solid #38516a}.student-roll-tab{white-space:nowrap;border:1px solid #6b7f91;border-radius:8px;background:#fff;color:#18304a;padding:7px 11px;font-weight:900;cursor:pointer}.student-roll-tab.selected{outline:3px solid #f2c43d}.student-roll-tab.printed{background:#18a957;color:#fff;border-color:#18a957}.no-students{color:#fff;padding:6px}.sheet{position:relative;width:210mm;min-height:297mm;margin:22px auto;background:#fff;padding:10mm;display:flex;flex-direction:column;border:2.2mm double #12345b;border-radius:3mm;box-shadow:0 18px 48px rgba(0,0,0,.28);page-break-after:always;break-after:page}.sheet:after{content:"";position:absolute;inset:3.5mm;border:1px solid #b5c4d5;border-radius:1.5mm;pointer-events:none}.sheet>*{position:relative;z-index:1}.sheet h2{font-size:19pt;color:#102d52}.sheet h3{margin:7mm 0 3mm;padding:3mm 4mm;border-radius:3mm;background:linear-gradient(90deg,#102d52,#2f6b9c);color:#fff;font-size:13pt;letter-spacing:.02em}.dashboard-page-body{display:grid;gap:4mm;align-content:start;flex:1;padding-top:3mm}.dashboard-page-body h3{margin:3mm 0 0}.dashboard-page-body table{box-shadow:0 3mm 8mm #12345b14}.exam-dashboard-page .dashboard-page-body>div{font-size:10pt;line-height:1.6}.sheet:last-child{page-break-after:auto;break-after:auto}.sheet header{display:grid;grid-template-columns:22mm 1fr 34mm;align-items:center;gap:4mm;border:1.5px solid #102d52;border-bottom:0;border-radius:4mm 4mm 0 0;padding:4mm;background:linear-gradient(135deg,#eaf3ff,#fff8df 55%,#e8fff4);box-shadow:0 3mm 7mm #12345b18}.sheet header img{width:19mm;height:19mm;object-fit:contain;padding:1mm;background:#fff;border-radius:3mm;box-shadow:0 2mm 5mm #12345b25}.sheet header div{text-align:center}.sheet h1{margin:0;font-size:18pt;color:#102d52;letter-spacing:.015em}.sheet header b{display:block;margin-top:1.5mm;font-size:10pt;color:#31557c;letter-spacing:.08em}.sheet header em{font-style:normal;text-align:center;border:1.5px solid #c39824;border-radius:4mm;padding:3mm 1.5mm;font-size:9pt;font-weight:900;background:#fff;box-shadow:0 2mm 4mm #0001}.meta{display:grid;grid-template-columns:repeat(2,1fr);border:1.5px solid #102d52;border-bottom:0}.meta span{padding:2.7mm 3mm;border-right:1px solid #102d52;border-bottom:1px solid #102d52;font-size:8.5pt;line-height:1.35}.meta span:nth-child(2n){border-right:0}.meta span:nth-last-child(-n+2){border-bottom:0}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.8pt;background:#fff}th,td{border:1.2px solid #102d52;padding:2mm;vertical-align:top;overflow-wrap:anywhere;line-height:1.35}thead th{background:linear-gradient(135deg,#102d52,#2d6798);color:#fff;text-align:center;height:11mm;font-size:8pt;letter-spacing:.03em}thead th small{display:block;margin-top:.7mm;font-size:5.5pt;letter-spacing:.08em}.subject{width:29mm;font-weight:900;text-align:left;vertical-align:middle;background:#f1f5f9;color:#102d52}tbody tr{height:18mm}td span,td strong{display:block;line-height:1.25;margin-bottom:.6mm}td strong{font-size:7pt}.sheet.monthly-fit{height:297mm;min-height:297mm;max-height:297mm;overflow:hidden}.sheet.monthly-fit table{font-size:var(--syllabus-print-font,7pt);flex:0 0 auto;min-height:0;color:#111827!important;background:#fff!important}.sheet.monthly-fit,.sheet.monthly-fit *{opacity:1!important;filter:none!important;text-shadow:none!important}.sheet.monthly-fit td,.sheet.monthly-fit .subject{color:#111827!important}.sheet.monthly-fit thead th{color:#fff!important;background:#102d52!important}.sheet.monthly-fit tbody tr{height:var(--syllabus-print-row,18mm);max-height:var(--syllabus-print-row,18mm)}.sheet.monthly-fit th,.sheet.monthly-fit td{padding:1.2mm;line-height:1.12;overflow:hidden}.sheet.monthly-fit td{font-size:var(--syllabus-print-font,7pt)}.sheet.monthly-fit td span,.sheet.monthly-fit td strong{line-height:1.12;margin-bottom:.35mm}.sheet.monthly-fit .subject{font-size:var(--syllabus-print-subject-font,7pt);line-height:1.1;overflow:hidden}.sheet.monthly-fit .subject-wrap{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere;line-height:1.1}.outside,.box-outside{background:#f2f2f2;color:#9a9a9a}.box-holiday{background:#e0f2fe;color:#075985}.box-exam{background:#fee2e2;color:#991b1b}.box-revision{background:#fef3c7;color:#854d0e}.box-study{background:#fff}.other,.empty{display:grid;place-items:center;height:100%;color:#9aa3ab}footer{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:5mm;padding:4mm 2mm 1mm;border-top:1.5px solid #8fa6bd;font-size:7.5pt;font-weight:800;color:#183a5c}@media(max-width:900px){.toolbar{align-items:stretch;flex-wrap:wrap}.tabs a{font-size:11px;padding:9px 12px;min-height:40px}.tabs{order:3;width:100%}.sheet{width:calc(100% - 18px);min-height:auto;aspect-ratio:210/297;margin:9px auto;padding:4vw}.sheet h1{font-size:3vw}table{font-size:1.5vw}}@media print{body{background:#fff}.toolbar,.student-tabs{display:none}.sheet{margin:0;box-shadow:none;width:210mm;min-height:297mm;padding:10mm;border:2.2mm double #12345b;border-radius:0}.sheet.monthly-fit{height:297mm!important;min-height:297mm!important;max-height:297mm!important;overflow:hidden!important}}</style></head><body><div class="toolbar"><strong>A4 Portrait Preview</strong><nav class="tabs">${tabs}</nav><button onclick="printActiveStudent()">Print Selected Child / Save PDF</button></div><div class="student-tabs"><strong style="color:#fff;padding:7px 2px">Students:</strong>${studentTabs}</div>${pages}${studentScript}</body></html>`);
+    const previewStyle = `
+      .sheet.monthly-fit tbody td,.sheet.monthly-fit tbody th{padding:1mm!important;box-sizing:border-box;overflow:hidden}
+      .sheet.monthly-fit .syllabus-print-cell,.sheet.monthly-fit .subject-wrap{height:calc(var(--syllabus-print-row) - 2.6mm);max-height:calc(var(--syllabus-print-row) - 2.6mm);min-height:0;overflow:hidden;overflow-wrap:anywhere;white-space:normal}
+      .sheet.monthly-fit .syllabus-print-cell{font-size:var(--syllabus-print-font);line-height:1.1}
+      .sheet.monthly-fit .syllabus-print-cell :is(span,strong){font-size:inherit!important;line-height:1.1;margin-bottom:0}
+      .sheet.monthly-fit .subject-wrap{display:block;max-height:min(2.2em,calc(var(--syllabus-print-row) - 2.6mm))}
+      .sheet.monthly-fit .other,.sheet.monthly-fit .empty{height:auto}
+      @media screen{
+        html,body{height:100%;overflow:hidden}
+        body{display:flex;flex-direction:column}
+        .toolbar{position:relative;flex:0 0 auto;gap:6px;padding:6px 8px}
+        .toolbar strong{flex:1;white-space:normal}
+        .toolbar button{padding:8px;white-space:normal;flex:none}
+        .toolbar .close-preview{background:#b91c1c;color:white}
+        .student-tabs{position:relative;top:auto;flex:none;padding:4px 8px}
+        .tabs{min-width:0}
+        #syllabus-preview-pages{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px;scroll-behavior:auto}
+        #syllabus-preview-pages .sheet{width:210mm;min-width:210mm;max-width:210mm;min-height:297mm;aspect-ratio:auto;padding:10mm;margin:0 auto 10px;zoom:var(--preview-scale,1)}
+        #syllabus-preview-pages .sheet h1{font-size:18pt}
+        #syllabus-preview-pages table{font-size:7.8pt}
+        #syllabus-preview-pages .sheet.monthly-fit table{font-size:var(--syllabus-print-font)}
+        .sheet.monthly-fit .syllabus-print-cell{overflow:auto;scrollbar-width:thin}
+      }
+      @media print{#syllabus-preview-pages{display:block;overflow:visible;padding:0}.sheet{zoom:1!important}}
+    `;
+    const previewScript = `<script>
+      ${fitSyllabusCells.toString()}
+      const previewPages=document.getElementById('syllabus-preview-pages');
+      function fitPreviewPages(){
+        for(const paper of previewPages.querySelectorAll('.sheet')){
+          const scale=Math.min(1,Math.max(1,previewPages.clientWidth-14)/paper.offsetWidth,Math.max(1,previewPages.clientHeight-14)/paper.offsetHeight);
+          paper.style.setProperty('--preview-scale',String(scale));
+          fitSyllabusCells(paper);
+        }
+      }
+      function closeSyllabusPreview(){window.close()}
+      window.addEventListener('keydown',e=>{if(e.key==='Escape')closeSyllabusPreview()});
+      window.addEventListener('resize',fitPreviewPages);
+      window.addEventListener('load',fitPreviewPages);
+      if(window.ResizeObserver)new ResizeObserver(fitPreviewPages).observe(previewPages);
+      if(document.fonts)document.fonts.ready.then(fitPreviewPages);
+      window.addEventListener('beforeprint',()=>fitSyllabusCells(previewPages));
+      window.addEventListener('afterprint',fitPreviewPages);
+      fitPreviewPages();
+    <\/script>`;
+    popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${syllabusPrintEscape(selectedClass)} Monthly Syllabus Preview</title><style>@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#dce2e8;color:#10233d;font-family:Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.toolbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:12px 16px;background:linear-gradient(90deg,#061523,#102c46);color:#fff;border-bottom:3px solid #f2c43d;box-shadow:0 6px 18px #0005}.toolbar strong{white-space:nowrap}.tabs{display:flex;gap:9px;overflow-x:auto;flex:1;padding:4px 2px;scrollbar-width:thin}.tabs a{white-space:nowrap;color:#e7f2fa;text-decoration:none;border:1px solid #50708b;border-radius:11px;padding:11px 15px;min-height:44px;display:inline-flex;align-items:center;font-size:13px;font-weight:900;letter-spacing:.01em;background:#0d2235;box-shadow:inset 0 1px #ffffff1c}.tabs a.front-tab{background:linear-gradient(135deg,#5b3df5,#2f7ce0);border-color:#8db9ff;color:#fff}.tabs a.sixth-tab{background:linear-gradient(135deg,#ea5574,#f39a36);border-color:#ffc08b}.tabs a.term-tab{background:#14314b}.tabs a.active,.tabs a:hover{border-color:#44e49a;color:#fff;transform:translateY(-1px);box-shadow:0 5px 14px #0005}.toolbar button{border:0;border-radius:8px;background:#f2c43d;color:#15120a;padding:9px 14px;font-weight:900;cursor:pointer}.student-tabs{position:sticky;top:57px;z-index:19;display:flex;gap:7px;overflow-x:auto;padding:8px 14px;background:#10243a;border-bottom:1px solid #38516a}.student-roll-tab{white-space:nowrap;border:1px solid #6b7f91;border-radius:8px;background:#fff;color:#18304a;padding:7px 11px;font-weight:900;cursor:pointer}.student-roll-tab.selected{outline:3px solid #f2c43d}.student-roll-tab.printed{background:#18a957;color:#fff;border-color:#18a957}.no-students{color:#fff;padding:6px}.sheet{position:relative;width:210mm;min-height:297mm;margin:22px auto;background:#fff;padding:10mm;display:flex;flex-direction:column;border:2.2mm double #12345b;border-radius:3mm;box-shadow:0 18px 48px rgba(0,0,0,.28);page-break-after:always;break-after:page}.sheet:after{content:"";position:absolute;inset:3.5mm;border:1px solid #b5c4d5;border-radius:1.5mm;pointer-events:none}.sheet>*{position:relative;z-index:1}.sheet h2{font-size:19pt;color:#102d52}.sheet h3{margin:7mm 0 3mm;padding:3mm 4mm;border-radius:3mm;background:linear-gradient(90deg,#102d52,#2f6b9c);color:#fff;font-size:13pt;letter-spacing:.02em}.dashboard-page-body{display:grid;gap:4mm;align-content:start;flex:1;padding-top:3mm}.dashboard-page-body h3{margin:3mm 0 0}.dashboard-page-body table{box-shadow:0 3mm 8mm #12345b14}.exam-dashboard-page .dashboard-page-body>div{font-size:10pt;line-height:1.6}.sheet:last-child{page-break-after:auto;break-after:auto}.sheet header{display:grid;grid-template-columns:22mm 1fr 34mm;align-items:center;gap:4mm;border:1.5px solid #102d52;border-bottom:0;border-radius:4mm 4mm 0 0;padding:4mm;background:linear-gradient(135deg,#eaf3ff,#fff8df 55%,#e8fff4);box-shadow:0 3mm 7mm #12345b18}.sheet header img{width:19mm;height:19mm;object-fit:contain;padding:1mm;background:#fff;border-radius:3mm;box-shadow:0 2mm 5mm #12345b25}.sheet header div{text-align:center}.sheet h1{margin:0;font-size:18pt;color:#102d52;letter-spacing:.015em}.sheet header b{display:block;margin-top:1.5mm;font-size:10pt;color:#31557c;letter-spacing:.08em}.sheet header em{font-style:normal;text-align:center;border:1.5px solid #c39824;border-radius:4mm;padding:3mm 1.5mm;font-size:9pt;font-weight:900;background:#fff;box-shadow:0 2mm 4mm #0001}.meta{display:grid;grid-template-columns:repeat(2,1fr);border:1.5px solid #102d52;border-bottom:0}.meta span{padding:2.7mm 3mm;border-right:1px solid #102d52;border-bottom:1px solid #102d52;font-size:8.5pt;line-height:1.35}.meta span:nth-child(2n){border-right:0}.meta span:nth-last-child(-n+2){border-bottom:0}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.8pt;background:#fff}th,td{border:1.2px solid #102d52;padding:2mm;vertical-align:top;overflow-wrap:anywhere;line-height:1.35}thead th{background:linear-gradient(135deg,#102d52,#2d6798);color:#fff;text-align:center;height:11mm;font-size:8pt;letter-spacing:.03em}thead th small{display:block;margin-top:.7mm;font-size:5.5pt;letter-spacing:.08em}.subject{width:29mm;font-weight:900;text-align:left;vertical-align:middle;background:#f1f5f9;color:#102d52}tbody tr{height:18mm}td span,td strong{display:block;line-height:1.25;margin-bottom:.6mm}td strong{font-size:7pt}.sheet.monthly-fit{height:297mm;min-height:297mm;max-height:297mm;overflow:hidden}.sheet.monthly-fit table{font-size:var(--syllabus-print-font,7pt);flex:0 0 auto;min-height:0;color:#111827!important;background:#fff!important}.sheet.monthly-fit,.sheet.monthly-fit *{opacity:1!important;filter:none!important;text-shadow:none!important}.sheet.monthly-fit td,.sheet.monthly-fit .subject{color:#111827!important}.sheet.monthly-fit thead th{color:#fff!important;background:#102d52!important}.sheet.monthly-fit tbody tr{height:var(--syllabus-print-row,18mm);max-height:var(--syllabus-print-row,18mm)}.sheet.monthly-fit th,.sheet.monthly-fit td{padding:1.2mm;line-height:1.12;overflow:hidden}.sheet.monthly-fit td{font-size:var(--syllabus-print-font,7pt)}.sheet.monthly-fit td span,.sheet.monthly-fit td strong{line-height:1.12;margin-bottom:.35mm}.sheet.monthly-fit .subject{font-size:var(--syllabus-print-subject-font,7pt);line-height:1.1;overflow:hidden}.sheet.monthly-fit .subject-wrap{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere;line-height:1.1}.outside,.box-outside{background:#f2f2f2;color:#9a9a9a}.box-holiday{background:#e0f2fe;color:#075985}.box-exam{background:#fee2e2;color:#991b1b}.box-revision{background:#fef3c7;color:#854d0e}.box-study{background:#fff}.other,.empty{display:grid;place-items:center;height:100%;color:#9aa3ab}footer{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:5mm;padding:4mm 2mm 1mm;border-top:1.5px solid #8fa6bd;font-size:7.5pt;font-weight:800;color:#183a5c}@media(max-width:900px){.toolbar{align-items:stretch;flex-wrap:wrap}.tabs a{font-size:11px;padding:9px 12px;min-height:40px}.tabs{order:3;width:100%}.sheet{width:calc(100% - 18px);min-height:auto;aspect-ratio:210/297;margin:9px auto;padding:4vw}.sheet h1{font-size:3vw}table{font-size:1.5vw}}@media print{body{background:#fff}.toolbar,.student-tabs{display:none}.sheet{margin:0;box-shadow:none;width:210mm;min-height:297mm;padding:10mm;border:2.2mm double #12345b;border-radius:0}.sheet.monthly-fit{height:297mm!important;min-height:297mm!important;max-height:297mm!important;overflow:hidden!important}}${previewStyle}</style></head><body><div class="toolbar"><strong>A4 Portrait Preview</strong><nav class="tabs">${tabs}</nav><button onclick="printActiveStudent()">Print Selected Child / Save PDF</button><button type="button" class="close-preview" onclick="closeSyllabusPreview()" aria-label="Close preview">✕ Close</button></div><div class="student-tabs"><strong style="color:#fff;padding:7px 2px">Students:</strong>${studentTabs}</div><main id="syllabus-preview-pages">${pages}</main>${studentScript}${previewScript}</body></html>`);
     popup.document.close();
     window.setTimeout(() => popup.document.getElementById(`syllabus-page-${activePage.key}`)?.scrollIntoView(), 120);
   };
@@ -1362,6 +1420,22 @@ function SyllabusManager({ session }) {
   // Fixed-paper documents use the shared toss-document-* contract: exact paper size, opaque high-contrast ink, no flex-stretched tables, and hard overflow containment.
   // TOSS_V786_SYLLABUS_MONTH_FIT_DATE_SHEET_FIT
   // One selected month is rendered live at the bottom. Syllabus and Date Sheet writing auto-fit their fixed paper sizes.
+  useEffect(() => {
+    const wrap = host.querySelector?.('.syllabus-month-fit-paper-wrap');
+    if (!wrap) return;
+    const paper = wrap.querySelector('.syllabus-v4-a4-page');
+    if (!paper) return;
+    const fit = () => {
+      const scale = Math.min(1, Math.max(1, wrap.clientWidth - 22) / paper.offsetWidth, Math.max(180, window.innerHeight - 160) / paper.offsetHeight);
+      paper.style.setProperty('--syllabus-preview-scale', String(scale));
+      fitSyllabusCells(paper);
+    };
+    fit();
+    const observer = window.ResizeObserver ? new window.ResizeObserver(fit) : null;
+    observer?.observe(wrap);
+    window.addEventListener('resize', fit);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', fit); };
+  });
   const renderMonthlyPage = (page, printMode = false) => {
     const pageSubjectCount = Math.max(1, subjects.length);
     const pageCellTextLengths = subjects.flatMap((subject) =>
@@ -1370,7 +1444,7 @@ function SyllabusManager({ session }) {
     const maxCellChars = Math.max(0, ...pageCellTextLengths);
     // A4 month rows are content-aware, not stretched to fill the paper.
     // This keeps blank months compact while allowing dense chapter text to shrink inside one physical page.
-    const fitRowHeight = Math.max(34, Math.min(105, Math.floor(730 / pageSubjectCount)));
+    const fitRowHeight = Math.max(10, Math.min(105, Math.floor(730 / pageSubjectCount)));
     const fitFontSize = maxCellChars > 360 ? 7.4 : maxCellChars > 280 ? 7.9 : maxCellChars > 210 ? 8.5 : maxCellChars > 150 ? 9.1 : maxCellChars > 95 ? 9.8 : 10.6;
     const longestSubject = Math.max(0, ...subjects.map((subject) => String(subject || '').length));
     const fitSubjectFont = longestSubject > 28 ? 9.8 : longestSubject > 20 ? 10.6 : 11.4;
@@ -1394,7 +1468,7 @@ function SyllabusManager({ session }) {
     const bodyRows = subjects.map((subject) => {
       const cells = page.slots.map((slot, index) => {
         const status = boxStatusAt(page, index);
-        return h('td', { key: `${subject}-${slot.id}`, className: `box-${status.type}` }, slot.enabled ? h('div', { className: 'syllabus-v4-cell-print' }, formatEntry(displayEntryAt(page, subject, index))) : h('div', { className: 'syllabus-v5-outside-print' }, 'OTHER TERM'));
+        return h('td', { key: `${subject}-${slot.id}`, className: `box-${status.type}` }, slot.enabled ? h('div', { className: 'syllabus-v4-cell-print', tabIndex: 0, title: formatEntry(displayEntryAt(page, subject, index)) }, formatEntry(displayEntryAt(page, subject, index))) : h('div', { className: 'syllabus-v5-outside-print' }, 'OTHER TERM'));
       });
       return h('tr', { key: subject }, h('th', { className: 'subject-cell' }, h('span', { className: 'syllabus-subject-two-line' }, subject)), ...cells);
     });

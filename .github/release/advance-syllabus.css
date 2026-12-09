@@ -1437,3 +1437,34 @@ html[data-theme] .app-shell .toss-document-date-sheet table tbody td,
 .toss-hard-ink-v3 .subject-cell,.toss-hard-ink-v3 .subject-cell *,.toss-hard-ink-v3 td.subject,.toss-hard-ink-v3 td.subject *{color:#07182b!important;-webkit-text-fill-color:#07182b!important;font-weight:900!important}
 /* Isolated original syllabus UI */
 :host .syllabus-v11-flow-panel{color:#fff;} :host .syllabus-v11-flow-panel h2,:host .syllabus-v11-flow-panel h3{color:inherit;}
+
+/* Fit the entire A4 live preview, keeping the original paper and cell dimensions. */
+.syllabus-month-fit-live-view{min-width:0;grid-template-columns:minmax(0,1fr)}
+.syllabus-month-fit-paper-wrap{width:100%;min-width:0;max-width:100%;overflow:hidden!important}
+.syllabus-month-fit-paper-wrap .syllabus-v4-a4-page{
+  width:210mm!important;min-width:210mm!important;max-width:210mm!important;
+  height:297mm!important;min-height:297mm!important;max-height:297mm!important;
+  padding:20px!important;zoom:var(--syllabus-preview-scale,1);
+}
+.syllabus-month-fit-paper-wrap .syllabus-v4-a4-head{grid-template-columns:68px minmax(0,1fr) 120px;padding:8px 12px}
+.syllabus-month-fit-paper-wrap .syllabus-v4-a4-head img{width:58px;height:58px}
+.syllabus-month-fit-paper-wrap .syllabus-v4-a4-table thead th{height:38px;font-size:11px}
+.syllabus-month-fit-paper-wrap .syllabus-v4-a4-table :is(.subject-head,.subject-cell){width:118px}
+.syllabus-month-fit-paper-wrap .syllabus-v4-a4-footer{font-size:9px}
+.toss-document-syllabus .syllabus-v4-a4-table tbody :is(td,th){padding:3px!important;box-sizing:border-box;overflow:hidden!important}
+.toss-document-syllabus .syllabus-v4-cell-print,
+.toss-document-syllabus .syllabus-v5-outside-print{
+  height:calc(var(--syllabus-fit-row-height,68px) - 8px)!important;
+  max-height:calc(var(--syllabus-fit-row-height,68px) - 8px)!important;
+  min-height:0!important;overflow:hidden;overflow-wrap:anywhere;
+}
+.toss-document-syllabus .syllabus-subject-two-line{
+  height:auto!important;max-height:min(2.2em,calc(var(--syllabus-fit-row-height,68px) - 8px))!important;
+}
+@media screen{
+  .syllabus-month-fit-paper-wrap .syllabus-v4-cell-print{overflow:auto!important;scrollbar-width:thin}
+}
+@media print{
+  .syllabus-month-fit-paper-wrap .syllabus-v4-a4-page{zoom:1!important}
+  .toss-document-syllabus .syllabus-v4-cell-print{overflow:hidden!important}
+}

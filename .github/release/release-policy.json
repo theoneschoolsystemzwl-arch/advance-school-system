@@ -1,7 +1,7 @@
 {
-  "kind": "development",
-  "title": "Applicant visitor login, job and admission workflow",
-  "notesUr": "جاب اور داخلہ درخواست، اونر/ایڈمن کی جانب سے آئی ڈی، واٹس ایپ، درخواست کا اسٹیٹس اور محفوظ چیٹ۔",
+  "kind": "bugfix",
+  "title": "Fit syllabus previews to screen and keep monthly cells fixed",
+  "notesUr": "سلیبس کا مکمل A4 پریویو موبائل اور کمپیوٹر کی سکرین میں فٹ؛ زیادہ متن پر باکس کا سائز برقرار اور پریویو ونڈو میں کلوز بٹن۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []
