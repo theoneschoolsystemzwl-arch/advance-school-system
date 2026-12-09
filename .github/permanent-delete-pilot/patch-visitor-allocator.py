@@ -63,10 +63,26 @@ new="""    function avSerialPath(prefix) {
       allow update: if visitorPoolActor() && tossPermanentWriteGate() && visitorPoolConsume();
       allow list, create, delete: if false;
     }"""
-if s.count(old)!=1 or 'function safeConsume()' not in s:raise SystemExit('Exact separated visitor + pool rules required')
-s=s.replace(old,new)
-for old in ['allow create: if tossPermanentWriteGate() && (counterValid() && request.resource.data.next == 1);','allow update: if tossPermanentWriteGate() && (counterValid() && request.resource.data.next == resource.data.next + 1);']:
- if s.count(old)!=1:raise SystemExit('Unreviewed visitor counter rule')
- s=s.replace(old,old.replace('if tossPermanentWriteGate()', 'if !exists(tossPermanentStatePath()) && tossPermanentWriteGate()'))
+if 'function safeConsume()' not in s:raise SystemExit('Exact pool rules required')
+if s.count(old)==1:
+ s=s.replace(old,new)
+ for old in ['allow create: if tossPermanentWriteGate() && (counterValid() && request.resource.data.next == 1);','allow update: if tossPermanentWriteGate() && (counterValid() && request.resource.data.next == resource.data.next + 1);']:
+  if s.count(old)!=1:raise SystemExit('Unreviewed visitor counter rule')
+  s=s.replace(old,old.replace('if tossPermanentWriteGate()', 'if !exists(tossPermanentStatePath()) && tossPermanentWriteGate()'))
+else:
+ # Older School 17 uses name-based visitor IDs and no serial counters.
+ # Only add the numeric admission condition when active; old account logins
+ # and profile validation stay unchanged.
+ if 'function avNumberValid(' in s or 'match /advanceVisitorCounters/' in s:raise SystemExit('Unreviewed visitor rule variant')
+ alias="function avAliasValid(alias,id) { return alias is string && alias.matches('visitor-'+id+'-[a-f0-9]{16}@[a-z0-9-]+[.]firebaseapp[.]com'); }"
+ if s.count(alias)!=1:raise SystemExit('Unreviewed legacy alias rule')
+ s=s.replace(alias, "function avAliasValid(alias,id) { return alias is string && (alias.matches('visitor-'+id+'-[a-f0-9]{16}@[a-z0-9-]+[.]firebaseapp[.]com') || (id.matches('(tv|pv)[1-9][0-9]*') && alias.matches('visitor-account-[a-f0-9]{16}@[a-z0-9-]+[.]firebaseapp[.]com'))); }")
+ head="    match /advanceVisitorLogins/{id} {"
+ if s.count(head)!=1:raise SystemExit('Unreviewed visitor root')
+ legacy_number="    function avSerialPath(prefix) {\n      return /databases/$(database)/documents/advancePermanentDeleteSerials/$(prefix);\n    }\n    function avNumberValid(d,id) {\n      let prefix=d.job ? 'TV' : 'PV';\n      let pool=avSerialPath(prefix);\n      return !exists(tossPermanentStatePath()) ||\n        (d.job != d.admission && getAfter(pool).data.lastIssuedAt == request.time &&\n          getAfter(pool).data.epoch == get(tossPermanentStatePath()).data.epoch &&\n          id == (d.job ? 'tv' : 'pv') + string(getAfter(pool).data.lastIssued));\n    }\n"
+ s=s.replace(head,legacy_number+new[new.index("    match /advancePermanentDeleteSerials/{prefix} {"):]+ "\n"+head)
+ create="request.resource.data.resetRequired == false && request.resource.data.createdAt == request.time && avLinks(request.resource.data,id));"
+ if s.count(create)!=1:raise SystemExit('Unreviewed legacy visitor creation rule')
+ s=s.replace(create,create.replace('avLinks(request.resource.data,id))','avLinks(request.resource.data,id) && avNumberValid(request.resource.data,id))'))
 q.write_text(s)
 print('Staged TV/PV reuse tied to same-commit new UID/profile/login. Legacy counter writes blocked only after activation.')

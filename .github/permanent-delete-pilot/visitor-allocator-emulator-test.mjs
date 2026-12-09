@@ -22,7 +22,7 @@ try{
   const id=p.toLowerCase()+n;
   return [update('advancePermanentDeleteSerials/'+p,{projectId:str(projectId),next:num(next),released:{arrayValue:{values:released.map(num)}},epoch:num(epoch),lastIssued:num(n)},['lastIssuedAt']),
    update('advanceVisitorLogins/'+id,{alias:str(actor.alias)}),
-   update('advanceVisitorProfiles/'+id,{uid:str(actor.uid),name:str('Synthetic'),phone:str('03001234567'),photo:str(''),alias:str(actor.alias),resetRequired:bool(false),blocked:bool(false),reviewed:bool(false),job:bool(p==='TV'),admission:bool(p==='PV')},['createdAt','updatedAt']),
+   update('advanceVisitorProfiles/'+id,{uid:str(actor.uid),name:str('Synthetic'),phone:str('03001234567'),photo:str('data:image/png;base64,AAAA'),alias:str(actor.alias),resetRequired:bool(false),job:bool(p==='TV'),admission:bool(p==='PV')},['createdAt','updatedAt']),
    update('advanceVisitorUids/'+actor.uid,{id:str(id)}),stamp(actor.uid,epoch)];
  }
  async function commit(actor,writes){const r=await fetch(base+':commit',{method:'POST',headers:{Authorization:'Bearer '+actor.token,'Content-Type':'application/json'},body:JSON.stringify({writes})});if(![200,403].includes(r.status))throw Error('Unexpected '+r.status);if(r.status===403&&process.env.DEBUG_TEST)console.log((await r.text()).slice(0,500));return r.status;}
