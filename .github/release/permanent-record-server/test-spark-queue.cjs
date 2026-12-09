@@ -11,7 +11,7 @@ const auth={getUser:async uid=>({uid,email:'synthetic@example.invalid',disabled:
 let scanned=0;
 const worker=createSparkQueueWorker({db,auth,projectId,ownerUid,now:()=>time,serverTimestamp:()=>stamp,plan:async(s,id)=>{assert.equal(s,projectId);scanned++;return {projectId,ownerUid,id,linkedIds:[id,'ST1'],uids:['other-test'],counts:{cloudDocuments:2,sessions:3},complete:false}}});
 (async()=>{
- assert.equal((await worker(ref(path))).status,'previewed');assert.deepEqual(values.get(path).counts,{workspaceLocations:0,cloudDocuments:2,authAccounts:0,sessions:3});
+ assert.equal((await worker(ref(path))).status,'previewed');assert.deepEqual(values.get(path).counts,{workspaceLocations:0,cloudDocuments:2,authAccounts:0,historicalAuthAccounts:0,historicalAuthMissing:0,sessions:3});
  assert.equal(scanned,1);assert.equal((await worker(ref(path))).status,'skipped');assert.equal(scanned,1);
  values.set(path,{...base,authTime:base.authTime-600});assert.equal((await worker(ref(path))).status,'skipped');assert.equal(values.get(path).status,'rejected');
  values.set(path,{...base,requesterUid:'unknown-admin'});assert.equal((await worker(ref(path))).status,'rejected');assert.equal(scanned,1);

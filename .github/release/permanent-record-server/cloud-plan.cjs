@@ -27,6 +27,31 @@ function planCloudDocuments(documents,workspacePlan,ownerUid){
  }
  for(const d of documents)collectIdentity(d);
  const uids=new Set(byUid.keys());
+ // Password resets in older releases create a new Auth UID and retain older UID
+ // bindings. Count them separately; a historical binding is not by itself
+ // sufficient proof that an account is safe to delete.
+ const historical=new Map();
+ for(const doc of documents){
+  const [collection,uid]=doc.path.split('/'),d=doc.data||{};
+  if(doc.path.split('/').length!==2||!bindings.has(collection)||!targetAuth(d.id))continue;
+  if(!validUid(uid)||uid===ownerUid){blocks.push('Protected or invalid historical UID binding: '+doc.path);continue}
+  if(!uids.has(uid)){
+   const sources=historical.get(uid)||[];
+   sources.push(doc.path);
+   historical.set(uid,sources);
+  }
+ }
+ for(const doc of documents){
+  const [collection,uid]=doc.path.split('/'),d=doc.data||{};
+  if(doc.path.split('/').length!==2||!bindings.has(collection)||!historical.has(uid))continue;
+  if(!targetAuth(d.id))blocks.push('Conflicting historical UID binding: '+doc.path);
+ }
+ for(const doc of documents){
+  const [collection,id]=doc.path.split('/');
+  const uid=doc.data?.uid;
+  if(doc.path.split('/').length===2&&['advanceSparkAccounts','advanceVisitorProfiles'].includes(collection)&&(historical.has(uid)||uids.has(uid))&&!targetAuth(id))
+   blocks.push('Authentication UID assigned to another account: '+doc.path);
+ }
  function mentions(node){
   if(typeof node==='string'){
    if(has(node)||uids.has(node)||byAlias.has(node))return true;
@@ -66,7 +91,7 @@ function planCloudDocuments(documents,workspacePlan,ownerUid){
    blocks.push('Unresolved cloud reference: '+doc.path);
   }
  }
- return {paths:[...paths].sort(),identities:[...byAlias.values()].sort((a,b)=>a.source.localeCompare(b.source)),blockers:[...new Set(blocks)].sort()};
+ return {paths:[...paths].sort(),historical: [...historical].map(([uid,sources])=>({uid,sources:sources.sort()})).sort((a,b)=>a.uid.localeCompare(b.uid)),identities:[...byAlias.values()].sort((a,b)=>a.source.localeCompare(b.source)),blockers:[...new Set(blocks)].sort()};
 }
 // Resolve each current alias against Auth; refuse mismatches or cross-account identities.
 // Missing users are safe only for a documented pending/previously-deleted login.
@@ -87,16 +112,36 @@ async function resolveAuthIdentities(auth,identities,ownerUid){
  }
  return proved;
 }
+async function inspectHistoricalAuth(auth,candidates,ownerUid){
+ let active=0,missing=0;
+ for(const c of candidates){
+  if(!validUid(c.uid)||c.uid===ownerUid)throw Error('Protected historical Authentication UID');
+  try{const user=await auth.getUser(c.uid);if(user.uid!==c.uid)throw Error('Historical UID mismatch');active++}
+  catch(e){if(e.code!=='auth/user-not-found')throw e;missing++}
+ }
+ return {active,missing};
+}
 async function revokeAndDeleteAuth(auth,proved,protectedUids){
+ // Validate the entire confirmed list before the first destructive mutation.
+ // A later protected or mismatched UID must never produce a partial delete
+ // simply because it occurred after an ordinary account in the list.
+ const seen=new Set();
+ for(const entry of proved){
+  if(!validUid(entry.uid)||protectedUids.has(entry.uid)||seen.has(entry.uid)||typeof entry.alias!=='string'||!entry.alias.includes('@'))throw Error('Protected or invalid Authentication account');
+  seen.add(entry.uid);
+  let current;
+  try{current=await auth.getUser(entry.uid)}catch(e){if(e.code==='auth/user-not-found')continue;throw e}
+  if(current.uid!==entry.uid||current.email!==entry.alias)throw Error('Authentication account changed after confirmation');
+ }
  for(const entry of proved){
   if(!validUid(entry.uid)||protectedUids.has(entry.uid))throw Error('Protected Authentication account');
   let current;
   try{current=await auth.getUser(entry.uid)}catch(e){if(e.code==='auth/user-not-found')continue;throw e}
-  if(current.email!==entry.alias)throw Error('Authentication account changed after confirmation');
+  if(current.uid!==entry.uid||current.email!==entry.alias)throw Error('Authentication account changed after confirmation');
   await auth.updateUser(entry.uid,{disabled:true});
   await auth.revokeRefreshTokens(entry.uid);
   await auth.deleteUser(entry.uid);
   try{await auth.getUser(entry.uid);throw Error('Authentication removal not verified')}catch(e){if(e.code!=='auth/user-not-found')throw e}
  }
 }
-module.exports={planCloudDocuments,resolveAuthIdentities,revokeAndDeleteAuth};
+module.exports={planCloudDocuments,resolveAuthIdentities,inspectHistoricalAuth,revokeAndDeleteAuth};

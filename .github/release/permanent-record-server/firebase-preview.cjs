@@ -1,7 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const {prepareWorkspaceRemoval}=require('./workspace.cjs');
-const {planCloudDocuments,resolveAuthIdentities}=require('./cloud-plan.cjs');
+const {planCloudDocuments,resolveAuthIdentities,inspectHistoricalAuth}=require('./cloud-plan.cjs');
 const hash=s=>createHash('sha256').update(s,'utf8').digest('hex');
 const snapData=s=>s?.exists?s.data():null;
 async function readWorkspace(db,ownerUid){
@@ -52,13 +52,15 @@ function createFirebasePreview({db,auth,projectId,ownerUid,limit=25000}){
   const staff=documents.find(x=>x.path==='advanceStaffRegistry/identity')?.data?.ids||{};
   const workspace=prepareWorkspaceRemoval(before.data,id,staff),cloud=planCloudDocuments(documents,workspace,ownerUid);
   const proved=await resolveAuthIdentities(auth,cloud.identities,ownerUid);
+  const historical=await inspectHistoricalAuth(auth,cloud.historical,ownerUid);
   const after=await before.ref.get();
   if(!after.exists||after.data().revision!==before.revision)throw Error('School workspace changed during scan. Retry.');
   const blockers=[...workspace.blockers,...cloud.blockers,
+   ...(historical.active?['Historical Authentication accounts still exist and require ownership verification before deletion.']:[]),
    'Historical alias inventory, storage ownership, old chunks, write fence, and safe ID allocation have not yet been certified for this deployment.'];
   // Production must remain fail-closed until complete-path coverage and fence certification.
   // Return no PII, raw data, aliases, or client-selectable deletion paths.
-  return {id:workspace.id,ownerUid,projectId,revision:before.revision,linkedIds:workspace.linkedIds,uids:proved.map(x=>x.uid).sort(),exists:workspace.changed||cloud.paths.length>0,counts:{workspaceLocations:workspace.changes.length,cloudDocuments:cloud.paths.length,authAccounts:proved.length,sessions:workspace.affected.length},blockers,complete:false};
+  return {id:workspace.id,ownerUid,projectId,revision:before.revision,linkedIds:workspace.linkedIds,uids:proved.map(x=>x.uid).sort(),exists:workspace.changed||cloud.paths.length>0,counts:{workspaceLocations:workspace.changes.length,cloudDocuments:cloud.paths.length,authAccounts:proved.length,historicalAuthAccounts:historical.active,historicalAuthMissing:historical.missing,sessions:workspace.affected.length},blockers,complete:false};
  };
 }
 module.exports={readWorkspace,scanSchoolDocuments,createFirebasePreview};

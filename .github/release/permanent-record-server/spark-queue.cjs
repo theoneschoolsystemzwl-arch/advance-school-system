@@ -59,7 +59,7 @@ function createSparkQueueWorker({db,auth,projectId,ownerUid,plan,now=()=>Date.no
    if(p.linkedIds.includes('EMP1')||p.linkedIds.includes('O1')||p.linkedIds.includes(actor.id)||p.uids.includes(ownerUid)||p.uids.includes(actor.uid))throw Error('Protected identity');
    // Recheck privileges after scan. Do not store personal paths, names or aliases.
    await actorForRequest({db,auth,ownerUid},accepted.requesterUid);
-   const counts=Object.fromEntries(['workspaceLocations','cloudDocuments','authAccounts','sessions'].map(k=>[k,Number.isSafeInteger(p.counts?.[k])&&p.counts[k]>=0?p.counts[k]:0]));
+   const counts=Object.fromEntries(['workspaceLocations','cloudDocuments','authAccounts','historicalAuthAccounts','historicalAuthMissing','sessions'].map(k=>[k,Number.isSafeInteger(p.counts?.[k])&&p.counts[k]>=0?p.counts[k]:0]));
    await finish({status:'previewed',result:'Read-only preview. Permanent deletion not enabled.',counts});
    return {status:'previewed'};
   }catch{

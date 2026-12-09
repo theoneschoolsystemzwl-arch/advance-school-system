@@ -101,3 +101,21 @@ once and checks the current authority. The queue stores only summary counts.
 Tests use mocks; no queue rules or worker have been deployed. The execution
 adapter, old chunk cleanup and write-generation fences remain mandatory before
 any permanent-delete or free-ID allocator is enabled.
+
+## Approved direction: preserve Firebase Authentication (9 December 2026)
+The alternative separate login database prototype is withdrawn from this active review
+branch; its previous commit remains in history. Retain the existing Firebase login
+architecture and the Spark plan. Use the school's trusted maintenance identity, not
+a credential in the web or APK client. Current and retired Firebase UID bindings
+must be inventoried before removal: historical bindings are candidates, not proof
+of ownership. A conflicting account or protected UID blocks the operation.
+The preview now counts existing historical Auth accounts without returning names,
+emails or UIDs to the queue. The Auth deletion helper validates the full confirmed
+UID list before any destructive change; its tests use synthetic accounts only.
+
+Pilot: toss-school-seventeen. First grant a dedicated service account the previously
+requested read-only roles (Cloud Datastore Viewer and Firebase Authentication Viewer).
+Verify scope, request path, deployed identity ownership, and test preview. Do not
+enable write access, delete any production data, change billing, or release numbers
+until the adapter, storage and fence gates above are complete. Reuse the visible
+number only after verified removal and provision a fresh Firebase UID.
