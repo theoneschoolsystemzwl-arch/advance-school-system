@@ -161,6 +161,34 @@ const p=Object.fromEntries(keys.map(k=>[k,'write']));
    await assertSucceeds(setDoc(msg(owner,'m2'),{sender:'school',text:'Reply',createdAt:serverTimestamp()}));
    await assertSucceeds(getDoc(msg(visitor,'m2')));await assertFails(getDoc(msg(outsider,'m2')));
  }
+ if(fs.readFileSync('firestore-owner.rules','utf8').includes('match /advanceApplicantIntake/')){
+ const {collection,getDocs,writeBatch}=require('firebase/firestore');
+ const rid='V'+'A'.repeat(20),id='V'+'B'.repeat(20);
+ const guest=env.unauthenticatedContext().firestore(),user=env.authenticatedContext('applicant',{firebase:{sign_in_provider:'password'}}).firestore(),other=env.authenticatedContext('outsider',{firebase:{sign_in_provider:'password'}}).firestore();
+const intake=(d,i=rid)=>doc(d,'advanceApplicantIntake',i),app=d=>doc(d,'advanceApplicants',id),message=(d,i)=>doc(d,'advanceApplicants',id,'messages',i);
+const data={type:'Teacher',name:'Fictional Applicant',email:'test@example.com',phone:'+923000000000',details:'Test qualification',status:'Requested',createdAt:serverTimestamp()};
+await assertFails(setDoc(intake(guest,'V'+'C'.repeat(20)),{...data,attachment:'not allowed'}));
+await assertSucceeds(setDoc(intake(guest),data));await assertFails(getDoc(intake(guest)));await assertFails(getDocs(collection(guest,'advanceApplicantIntake')));await assertFails(setDoc(intake(guest),data));await assertFails(getDoc(intake(user)));await assertSucceeds(getDoc(intake(owner)));
+const record={requestId:rid,uid:'applicant',type:data.type,name:data.name,email:data.email,phone:data.phone,details:data.details,status:'ID issued',attachment:'',attachmentMime:'',schoolNote:'',updatedAt:serverTimestamp()};
+await assertFails(setDoc(app(user),record));await assertFails(setDoc(app(owner),record));
+const batch=writeBatch(owner);batch.set(app(owner),record);batch.update(intake(owner),{status:'ID issued',applicantId:id});await assertSucceeds(batch.commit());
+await assertSucceeds(getDoc(app(user)));await assertFails(getDoc(app(other)));await assertFails(getDocs(collection(user,'advanceApplicants')));
+await assertFails(updateDoc(app(user),{status:'Accepted',updatedAt:serverTimestamp()}));
+await assertSucceeds(updateDoc(app(user),{status:'Draft',updatedAt:serverTimestamp()}));
+await assertFails(updateDoc(app(user),{status:'Submitted',details:'No CV',updatedAt:serverTimestamp()}));
+await assertFails(updateDoc(app(user),{status:'Submitted',details:'Test',uid:'stranger',attachment:'AAAA',attachmentMime:'application/pdf',updatedAt:serverTimestamp()}));
+await assertSucceeds(updateDoc(app(user),{status:'Submitted',details:'Test final',attachment:'AAAA',attachmentMime:'application/pdf',updatedAt:serverTimestamp()}));
+await assertFails(updateDoc(app(user),{details:'Unapproved edit',updatedAt:serverTimestamp()}));
+await assertSucceeds(updateDoc(app(owner),{status:'More information required',schoolNote:'Add qualifications',updatedAt:serverTimestamp()}));
+await assertSucceeds(updateDoc(app(user),{status:'Submitted',details:'Updated',attachment:'AAAA',attachmentMime:'application/pdf',updatedAt:serverTimestamp()}));
+await assertFails(updateDoc(app(other),{status:'Accepted',updatedAt:serverTimestamp()}));
+await assertSucceeds(updateDoc(app(owner),{status:'Accepted',schoolNote:'Test acceptance',updatedAt:serverTimestamp()}));
+await assertSucceeds(setDoc(message(user,'1'),{sender:'applicant',text:'Hello',createdAt:serverTimestamp()}));
+await assertFails(setDoc(message(user,'2'),{sender:'school',text:'Impersonation',createdAt:serverTimestamp()}));
+await assertSucceeds(setDoc(message(owner,'2'),{sender:'school',text:'Reply',createdAt:serverTimestamp()}));
+await assertSucceeds(getDoc(message(user,'2')));await assertFails(getDoc(message(other,'2')));
+ console.log('PASS two-stage applicant intake, atomic ID issue, own-record only, final application and chat authorization');
+ }
  console.log('PASS retired legacy Teacher workspace access, no private payroll access or Admin impersonation');
  }finally{await env.cleanup()}
 })().catch(e=>{console.error(e);process.exitCode=1});

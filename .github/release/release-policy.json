@@ -1,7 +1,7 @@
 {
   "kind": "development",
-  "title": "Family portrait dashboard and scoped teacher tabs",
-  "notesUr": "والدین اور بچوں کے تصویری کارڈ، ہر بچے کی الگ ٹیب، اور ٹیچر کی ذاتی حاضری، تنخواہ اور کلاس ڈیش بورڈ۔",
+  "title": "Applicant visitor login, job and admission workflow",
+  "notesUr": "جاب اور داخلہ درخواست، اونر/ایڈمن کی جانب سے آئی ڈی، واٹس ایپ، درخواست کا اسٹیٹس اور محفوظ چیٹ۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []

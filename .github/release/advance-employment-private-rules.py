@@ -78,3 +78,8 @@ runpy.run_path(str(Path(__file__).with_name('advance-family-dashboard-rules.py')
 Path('/tmp/pre-owner-pay-family.rules').write_text(p.read_text())
 parity=runpy.run_path(str(Path(__file__).with_name('advance-owner-pay-family-parity.py')))
 p.write_text(parity['apply_rules'](p.read_text()))
+
+# Two-stage Applicant account and private message access.
+Path('/tmp/pre-applicant-portal.rules').write_text(p.read_text())
+applicant=runpy.run_path(str(Path(__file__).with_name('advance-applicant-build.py')))
+p.write_text(applicant['apply_rules'](p.read_text()))

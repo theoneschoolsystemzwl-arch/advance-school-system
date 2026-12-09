@@ -41,6 +41,7 @@ else:
     profile_end=desired.index('    match /advanceRolePanels/{id} {',profile_start)
     candidates+=(desired[:profile_start]+desired[profile_end:],)
     candidates+=(Path('/tmp/pre-owner-pay-family.rules').read_text().strip(),)
+    candidates+=(Path('/tmp/pre-applicant-portal.rules').read_text().strip(),)
     assert live[0]['content'].strip() in candidates,'Live rules differ from exact reviewed baseline; no update'
     # The rules API compiles before the release can be changed.
     new=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})

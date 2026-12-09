@@ -1,0 +1,81 @@
+    // BEGIN TOSS APPLICANT PORTAL
+    function applicantManager() {
+      return owner() || (request.auth != null && exists(adminBinding()) && (delegatedAdmin() || fullOwnerAuthority()));
+    }
+    function applicantKey(id) { return id.matches('V[A-F0-9]{20}'); }
+    function applicantIntake(id) { return /databases/$(database)/documents/advanceApplicantIntake/$(id); }
+    function applicantRecord(id) { return /databases/$(database)/documents/advanceApplicants/$(id); }
+    function applicantText(s, max) { return s is string && s.size() > 0 && s.size() <= max; }
+    function applicantOwn(id) {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password' &&
+        exists(applicantRecord(id)) && get(applicantRecord(id)).data.uid == request.auth.uid;
+    }
+    match /advanceApplicantIntake/{id} {
+      // One small, write-only preliminary request; no attachments or credentials.
+      allow create: if request.auth == null && applicantKey(id) &&
+        request.resource.data.keys().hasAll(['type','name','email','phone','details','status','createdAt']) &&
+        request.resource.data.keys().hasOnly(['type','name','email','phone','details','status','createdAt']) &&
+        request.resource.data.type in ['Teacher','Admission'] &&
+        applicantText(request.resource.data.name,250) && applicantText(request.resource.data.email,250) &&
+        request.resource.data.phone is string && request.resource.data.phone.matches('[+][1-9][0-9]{7,14}') &&
+        applicantText(request.resource.data.details,1000) && request.resource.data.status == 'Requested' &&
+        request.resource.data.createdAt == request.time;
+      allow get, list: if applicantManager();
+      allow update: if applicantManager() && resource.data.status == 'Requested' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','applicantId']) &&
+        request.resource.data.status == 'ID issued' && applicantKey(request.resource.data.applicantId) &&
+        getAfter(applicantRecord(request.resource.data.applicantId)).data.requestId == id;
+      allow delete: if false;
+    }
+    match /advanceApplicants/{id} {
+      function validIssue() {
+        let d = request.resource.data;
+        let source = get(applicantIntake(d.requestId)).data;
+        let next = getAfter(applicantIntake(d.requestId)).data;
+        return applicantKey(id) && applicantKey(d.requestId) &&
+          d.keys().hasOnly(['requestId','uid','type','name','email','phone','details','status','attachment','attachmentMime','schoolNote','updatedAt']) &&
+          applicantText(d.uid,128) && source.status == 'Requested' &&
+          next.status == 'ID issued' && next.applicantId == id &&
+          d.type == source.type && d.name == source.name && d.email == source.email &&
+          d.phone == source.phone && d.details == source.details &&
+          d.status == 'ID issued' && d.attachment == '' && d.attachmentMime == '' && d.schoolNote == '' &&
+          d.updatedAt == request.time;
+      }
+      function validAttachment(d) {
+        return d.attachment is string && d.attachment.size() <= 466668 &&
+          ((d.attachment == '' && d.attachmentMime == '' && d.type == 'Admission') ||
+          (d.attachment.size() > 0 && d.attachmentMime in ['application/pdf','image/jpeg','image/png','image/webp']));
+      }
+      function applicantUpdate() {
+        let d = request.resource.data;
+        let changed = d.diff(resource.data).affectedKeys();
+        return applicantOwn(id) && d.updatedAt == request.time &&
+          ((resource.data.status == 'ID issued' && d.status == 'Draft' && changed.hasOnly(['status','updatedAt'])) ||
+           (resource.data.status in ['Draft','More information required'] && d.status == 'Submitted' &&
+           changed.hasOnly(['details','attachment','attachmentMime','status','updatedAt']) &&
+           applicantText(d.details,3000) && validAttachment(d)));
+      }
+      function reviewUpdate() {
+        let d = request.resource.data;
+        return applicantManager() && !(resource.data.status in ['ID issued','Draft']) &&
+          d.diff(resource.data).affectedKeys().hasOnly(['status','schoolNote','updatedAt']) &&
+          d.status in ['Submitted','Under review','Interview / appointment','Accepted','Rejected','More information required'] &&
+          d.schoolNote is string && d.schoolNote.size() <= 2000 && d.updatedAt == request.time;
+      }
+      allow get: if applicantManager() || applicantOwn(id);
+      allow list: if applicantManager();
+      allow create: if applicantManager() && validIssue();
+      allow update: if applicantUpdate() || reviewUpdate();
+      allow delete: if false;
+      match /messages/{messageId} {
+        allow get, list: if applicantManager() || applicantOwn(id);
+        allow create: if exists(applicantRecord(id)) &&
+          request.resource.data.keys().hasAll(['sender','text','createdAt']) &&
+          request.resource.data.keys().hasOnly(['sender','text','createdAt']) &&
+          applicantText(request.resource.data.text,2000) && request.resource.data.createdAt == request.time &&
+          ((applicantManager() && request.resource.data.sender == 'school') ||
+           (applicantOwn(id) && request.resource.data.sender == 'applicant'));
+        allow update, delete: if false;
+      }
+    }
+    // END TOSS APPLICANT PORTAL

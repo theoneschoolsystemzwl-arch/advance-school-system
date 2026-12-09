@@ -236,3 +236,14 @@ def reviewed_prior_rules(source):
     if FULL_OWNER_MARK not in source:return _original_public_reviewed_prior(source)
     old=prior_full_owner_authority(source)
     return _original_public_reviewed_prior(old)|{source.strip(),old.strip()}
+
+# Accept exact reviewed school predecessor only (remove this entire new module).
+_applicant_prior=reviewed_prior_rules
+def reviewed_prior_rules(source):
+    current=_applicant_prior(source)
+    if '// BEGIN TOSS APPLICANT PORTAL' in source:
+        start=source.index('    // BEGIN TOSS APPLICANT PORTAL\n')
+        end=source.index('    // END TOSS APPLICANT PORTAL\n',start)+len('    // END TOSS APPLICANT PORTAL\n')
+        assert source[end:end+1]=='\n'
+        current |= _applicant_prior(source[:start]+source[end+1:])
+    return current
