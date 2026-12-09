@@ -4,6 +4,7 @@
  * No Firebase credentials, record payloads, or client-supplied paths are accepted.
  */
 import { createHash } from 'node:crypto';
+import { assertScopedProject } from './project-scope.mjs';
 export const PILOT_PROJECT = 'toss-school-seventeen';
 const own = (o,k) => !!o && Object.hasOwn(o,k);
 const entries = o => Object.entries(o || {});
@@ -18,8 +19,8 @@ const rolePatterns = Object.freeze({
 });
 export const roles = Object.freeze(Object.keys(rolePatterns));
 function fail(msg) { throw new Error(msg); }
-export function validateTarget({projectId,role,id}) {
-  if(projectId!==PILOT_PROJECT) fail('School 17 pilot only; cross-project request rejected.');
+export function validateTarget({projectId,role,id},boundProject=PILOT_PROJECT) {
+  assertScopedProject(projectId,boundProject);
   if(typeof id!=='string'||!own(rolePatterns,role)||!rolePatterns[role].test(id)||id==='EMP1')
     fail('Invalid target or protected Owner identity.');
 }
@@ -53,8 +54,8 @@ const nestedAttendance = ['tossAttendance','advanceAttendance'];
  * This is a non-mutating plan: applying the clone to Firestore is a later,
  * revision-checked server action.
  */
-export function planWorkspace(state,request) {
-  validateTarget(request);
+export function planWorkspace(state,request,boundProject=PILOT_PROJECT) {
+  validateTarget(request,boundProject);
   if(!state||typeof state!=='object'||!state.academic||!state.academic.familyRegistry)fail('Unknown workspace format.');
   const input=copy(state),a=input.academic,r=a.familyRegistry,staff=input.employeeDirectory?.records||{};
   const {role,id}=request,ids=new Set([id]),studentIds=new Set(),staffIds=new Set();
@@ -131,11 +132,13 @@ export function reserveSerial({prefix,next,released=[],occupied=[]}){
  */
 const proofKeys=['workspaceClean','oldChunksClean','firestoreClean','authClean','storageClean',
   'noActiveReferences','oldSessionsRevoked','currentRevisionVerified','schoolIsolated'];
-export function canReleaseSerial(proof){
-  return !!proof&&proof.projectId===PILOT_PROJECT&&proofKeys.every(k=>proof[k]===true);
+export function canReleaseSerial(proof,boundProject=PILOT_PROJECT){
+  if(!proof)return false;
+  try{assertScopedProject(proof.projectId,boundProject)}catch{return false}
+  return proofKeys.every(k=>proof[k]===true);
 }
-export function releaseVerifiedSerial({prefix,serial,pool,proof}){
-  if(!canReleaseSerial(proof))fail('Purge verification incomplete; serial remains reserved.');
+export function releaseVerifiedSerial({prefix,serial,pool,proof},boundProject=PILOT_PROJECT){
+  if(!canReleaseSerial(proof,boundProject))fail('Purge verification incomplete; serial remains reserved.');
   if(!/^(?:A|T|E|EMP|AC|ST|TV|PV|AV|V)$/.test(prefix)||!Number.isSafeInteger(serial)||serial<1||serial>999999999||
     prefix==='EMP'&&serial===1||proof.targetId!==prefix+serial)fail('Invalid or mismatched release proof.');
   return [...new Set([...pool,serial])].sort((a,b)=>a-b);

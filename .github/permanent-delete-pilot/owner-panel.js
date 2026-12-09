@@ -1,12 +1,13 @@
-/* School 17 Owner-only panel. A server API must be explicitly configured.
+/* Project-scoped Owner-only panel. A server API must be explicitly configured.
  * Without it the panel stays disabled, with zero network calls. */
 (()=>{
 'use strict';
-const PROJECT='toss-school-seventeen';
+const PROJECT='__TOSS_BOUND_PROJECT__';
+const SCHOOL='__TOSS_BOUND_SCHOOL__';
 const roles=['Admin','Teacher','Employee','Worker','Parent','Student','Visitor','Visitor Parent','Visitor Teacher'];
 window.AdvancePermanentUserPanel=()=>{
  if(!owner()||WORKSPACE!=='owner'||!BOOT.cloud)return '';
- return '<details class="panel" id="owner-permanent-user-pilot"><summary style="font-weight:800;color:#a52030">Permanent User Management — School 17 pilot</summary>'+
+ return '<details class="panel" id="owner-permanent-user-pilot"><summary style="font-weight:800;color:#a52030">Permanent User Management — '+SCHOOL+' pilot</summary>'+
  '<p>All academic years. A serial is released only after the cloud backend verifies that the previous identity and its data are gone.</p>'+
  '<form data-permanent-user-form class="form"><label>User category<select name="role">'+roles.map(r=>'<option>'+r+'</option>').join('')+'</select></label>'+
  '<label>Exact ID<input name="id" required maxlength="16" placeholder="AC1, ST1, A1, T1, EMP2, E1, PV1, TV1" autocomplete="off"></label>'+
@@ -23,7 +24,7 @@ document.addEventListener('submit',async event=>{
  try{
   if(!owner()||WORKSPACE!=='owner'||!BOOT.cloud)throw Error('Actual Owner login required.');
   const ctx=await window.AdvanceFirebase.employeeContext();
-  if(ctx.config.projectId!==PROJECT||ctx.authentication.currentUser?.uid!==ctx.ownerUid)throw Error('School 17 Owner only.');
+  if(ctx.config.projectId!==PROJECT||ctx.authentication.currentUser?.uid!==ctx.ownerUid)throw Error('Actual project Owner only.');
   const api=window.AdvancePermanentDeletePilotApi;
   if(!api?.inspect)throw Error('School-local backend not connected. No data changed.');
   const fd=new FormData(form),request={projectId:PROJECT,role:String(fd.get('role')),id:String(fd.get('id')).trim().toUpperCase(),cascadeChildren:fd.has('cascade')};

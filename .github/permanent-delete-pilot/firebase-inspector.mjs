@@ -5,7 +5,8 @@
  * browser tokens or private records are persisted or logged.
  */
 import { createHash } from 'node:crypto';
-import { PILOT_PROJECT, validateTarget, planWorkspace } from './core.mjs';
+import { validateTarget, planWorkspace } from './core.mjs';
+import { assertProject } from './project-scope.mjs';
 const fail=msg=>{throw new Error(msg)};
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const data=s=>s?.exists?s.data():null;
@@ -73,18 +74,20 @@ export async function loadWorkspace(db,ownerUid){
   return {workspace,revision:manifest.revision,activeChunks,ref,manifestHash:hash(contents),updateTime:metaKey(snap)};
 }
 export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDocs=4000}){
-  if(projectId!==PILOT_PROJECT||!db||!auth||typeof ownerUid!=='string'||!ownerUid||ownerUid.includes('/'))fail('Isolated School 17 Firebase configuration required.');
+  assertProject(projectId);
+  if(!db||!auth||typeof ownerUid!=='string'||!ownerUid||ownerUid.includes('/'))fail('Isolated TOSS Firebase configuration required.');
+  if(db.projectId&&db.projectId!==projectId||auth.app?.options?.projectId&&auth.app.options.projectId!==projectId)fail('Firebase SDK project mismatch.');
   if(!Number.isSafeInteger(maxDocs)||maxDocs<1||maxDocs>10000)fail('Invalid bounded inventory limit.');
   async function verifyOwner(token){
     if(typeof token!=='string'||token.length>10000)return null;
     try{
       const decoded=await auth.verifyIdToken(token,true);
-      return {projectId:decoded.aud,uid:decoded.uid,isActualOwner:decoded.aud===PILOT_PROJECT&&decoded.uid===ownerUid&&decoded.iss==='https://securetoken.google.com/'+PILOT_PROJECT};
+      return {projectId:decoded.aud,uid:decoded.uid,isActualOwner:decoded.aud===projectId&&decoded.uid===ownerUid&&decoded.iss==='https://securetoken.google.com/'+projectId};
     }catch{return null}
   }
   async function inspect(request){
-    validateTarget(request);
-    const loaded=await loadWorkspace(db,ownerUid),p=planWorkspace(loaded.workspace,request),ids=new Set(p.ids);
+    validateTarget(request,projectId);
+    const loaded=await loadWorkspace(db,ownerUid),p=planWorkspace(loaded.workspace,request,projectId),ids=new Set(p.ids);
     const evidence=[],uids=new Set(),aliases=new Set();let ambiguous=0,foundVisitor=false,externalHits=0,historicalHits=0;
     const addAccount=(account,path)=>{
       if(!account)return;
@@ -115,7 +118,7 @@ export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDoc
     // even considering release. User-not-found is evidence, other errors block.
     const authEvidence=[];
     for(const alias of aliases){
-      if(!alias.endsWith('@'+PILOT_PROJECT+'.firebaseapp.com')){ambiguous++;continue;}
+      if(!alias.endsWith('@'+projectId+'.firebaseapp.com')){ambiguous++;continue;}
       try{
         const u=await auth.getUserByEmail(alias);
         if(u.uid===ownerUid)fail('Protected Owner identity in alias history.');

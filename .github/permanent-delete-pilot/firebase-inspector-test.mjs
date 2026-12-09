@@ -10,7 +10,7 @@ test('nested and serialized references are exact, not prefixes',()=>{
  assert.equal(containsReference('prefix school-a@siteXtest suffix',new Set(['school-a@site.test'])),false);
 });
 test('adapter rejects cross-project or malformed server configuration',()=>{
- assert.throws(()=>createFirebaseReadOnlyAdapter({db:{},auth:{},projectId:'toss-school-eight',ownerUid:'owner'}));
+ assert.throws(()=>createFirebaseReadOnlyAdapter({db:{},auth:{},projectId:'not-a-toss-project',ownerUid:'owner'}));
  assert.throws(()=>createFirebaseReadOnlyAdapter({db:{},auth:{},projectId:PILOT_PROJECT,ownerUid:'a/b'}));
 });
 test('read-only adapter cannot acquire a write fence or expose a deletion method',()=>{
