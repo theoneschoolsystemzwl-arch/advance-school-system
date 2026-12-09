@@ -1,4 +1,4 @@
-name: Spark permanent deletion permission preflight
+name: TOSS remaining schools deletion permission and rollout preflight
 on:
   push:
     branches: [main]
@@ -39,13 +39,15 @@ jobs:
           words='one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen'.split()
           targets=['advance-school-system-zwl-2026'] if os.environ['TARGET_GROUP']=='master' else ['toss-school-'+w for w in words]
           required={'datastore.entities.get','datastore.entities.list','datastore.entities.create','datastore.entities.update','datastore.entities.delete','firebaseauth.users.get','firebaseauth.users.update','firebaseauth.users.delete'}
-          storage={'storage.objects.get','storage.objects.list','storage.objects.delete'}
+          storage={'storage.objects.get','storage.objects.list','storage.objects.delete','storage.buckets.list'}
+          iam={'resourcemanager.projects.getIamPolicy','resourcemanager.projects.setIamPolicy','iam.serviceAccounts.create','iam.serviceAccounts.getIamPolicy','iam.serviceAccounts.setIamPolicy','iam.roles.create','iam.roles.update','iam.workloadIdentityPools.create','iam.workloadIdentityPoolProviders.create'}
+          releases={'firebaserules.rulesets.get','firebaserules.rulesets.create','firebaserules.releases.get','firebaserules.releases.update','firebasehosting.sites.get','firebasehosting.sites.update'}
           for project in targets:
               try:
-                  req=urllib.request.Request('https://cloudresourcemanager.googleapis.com/v1/projects/'+project+':testIamPermissions',data=json.dumps({'permissions':sorted(required|storage)}).encode(),headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'})
+                  req=urllib.request.Request('https://cloudresourcemanager.googleapis.com/v1/projects/'+project+':testIamPermissions',data=json.dumps({'permissions':sorted(required|storage|iam|releases)}).encode(),headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'})
                   with urllib.request.urlopen(req,timeout=10) as response:
                       allowed=set(json.load(response).get('permissions',[]))
-                  print(project, 'required_missing='+(','.join(sorted(required-allowed)) or 'none'), 'storage_missing='+(','.join(sorted(storage-allowed)) or 'none'),flush=True)
+                  print(project, 'required_missing='+(','.join(sorted(required-allowed)) or 'none'), 'storage_missing='+(','.join(sorted(storage-allowed)) or 'none'),'iam_present='+(','.join(sorted(iam&allowed)) or 'none'),'release_missing='+(','.join(sorted(releases-allowed)) or 'none'),flush=True)
               except urllib.error.HTTPError as e:
                   print(project,'permission_audit_http='+str(e.code),flush=True)
               except Exception:
