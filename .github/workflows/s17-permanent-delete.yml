@@ -303,11 +303,11 @@ jobs:
   preview-worker:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: f8452e8c31492392b70bf625d42dcccfc561535c
+          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
           path: .preview-worker
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
@@ -317,8 +317,7 @@ jobs:
       - name: Install isolated preview dependencies
         working-directory: .preview-worker/.github/permanent-delete-pilot
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
-      - name: Verify preview-only rules are still live before provision
-        if: github.event_name != 'schedule'
+      - name: Obtain existing release metadata identity for exact deployment proof
         id: previewrules
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
@@ -362,7 +361,6 @@ jobs:
           print('Exact live preview-only rule patch verified.')
           PYCODE
       - name: Verify full current School 17 release and all reviewed write paths
-        if: github.event_name != 'schedule'
         working-directory: .preview-worker/.github/permanent-delete-pilot
         env:
           RULES_ACCESS_TOKEN: ${{ steps.previewrules.outputs.access_token }}
@@ -375,7 +373,7 @@ jobs:
           service_account: toss-permanent-delete@toss-school-seventeen.iam.gserviceaccount.com
           create_credentials_file: true
           export_environment_variables: true
-      - name: Verify actual Owner and process one preview only (never delete)
+      - name: Verify initial migration and then process only explicitly confirmed Owner requests
         working-directory: .preview-worker/.github/permanent-delete-pilot
         env:
           GOOGLE_CLOUD_PROJECT: toss-school-seventeen
@@ -391,54 +389,26 @@ jobs:
           process.stdout.write(m[0].split("'")[1]);
           JS
           )"
-          if [ "$GITHUB_EVENT_NAME" != schedule ]; then
-            node --input-type=module - <<'JS'
-          import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
-          import {getFirestore,FieldValue} from 'firebase-admin/firestore';
-          import {getAuth} from 'firebase-admin/auth';
-          const projectId='toss-school-seventeen',ownerUid=process.env.TOSS_OWNER_UID;
-          if(process.env.GOOGLE_CLOUD_PROJECT!==projectId||!ownerUid)throw Error('Invalid project scope');
-          const app=initializeApp({projectId,credential:applicationDefault()});
-          try{
-            const owner=await getAuth(app).getUser(ownerUid);
-            if(owner.uid!==ownerUid||owner.disabled)throw Error('Actual school Owner unavailable');
-            const db=getFirestore(app),ref=db.doc('advancePermanentDeleteQueue/state');
-            await db.runTransaction(async tx=>{
-              const snap=await tx.get(ref);
-              if(snap.exists){
-                const c=snap.data();
-                if(c.projectId!==projectId||c.ownerUid!==ownerUid||c.executionEnabled!==false||c.previewEnabled!==true)throw Error('Existing queue state requires explicit review');
-                return;
-              }
-              tx.create(ref,{projectId,ownerUid,previewEnabled:true,executionEnabled:false,createdAt:FieldValue.serverTimestamp()});
-            });
-            const c=(await ref.get()).data();
-            if(c?.projectId!==projectId||c?.ownerUid!==ownerUid||c?.previewEnabled!==true||c?.executionEnabled!==false)throw Error('Queue state readback failed');
-            console.log('PASS: private Owner-only preview state provisioned; deletion disabled.');
-          }finally{await deleteApp(app)}
-          JS
+          export TOSS_DEPLOYMENT_PROOF="$RUNNER_TEMP/s17-deployment-proof.json"
+          export TOSS_ACTIVATE_S17=true
+          export TOSS_EXPECT_RULES=460996f10865a41760097724485c4759d86b82e94bfb1fc6ca0599704c896fdd
+          export TOSS_EXPECT_HOSTING=e959925bafaea2d0133c4ac97886efc63f307744057fe10f88bb3a7d54865cc9
+          export TOSS_EXPECT_WRITERS=8b83f85772b06feb90586c666ffa574518bef0ab71b0c1489c1b972cbbaa55c2
+          export TOSS_CACHE_SAFE_AFTER=1796831483298
+          set +e
+          node activation-runner.mjs
+          result=$?
+          set -e
+          if [ "$result" = 2 ]; then
+            node queue-runner.mjs
+            exit 0
           fi
-          if [ "$GITHUB_EVENT_NAME" != schedule ]; then
-            node --input-type=module - <<'JS'
-          import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
-          import {getFirestore} from 'firebase-admin/firestore';
-          const projectId='toss-school-seventeen';
-          const app=initializeApp({projectId,credential:applicationDefault()});
-          try {
-            const db=getFirestore(app);
-            const refs=['advancePermanentDeleteControl/state','advancePermanentDeleteEpoch/state'].map(p=>db.doc(p));
-            const rows=await db.getAll(...refs);
-            if(rows.some(s=>s.exists))throw Error('Activation state already exists; review required.');
-            console.log('PASS: no active deletion control or epoch mirror; normal school operation remains unchanged.');
-          } finally {await deleteApp(app)}
-          JS
+          if [ "$result" != 0 ]; then exit "$result"; fi
+          # The user's Go live authorizes feature activation, not any
+          # named person's deletion. Never run execution on this push.
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            node production-queue-runner.mjs
           fi
-          if [ "$GITHUB_EVENT_NAME" != schedule ]; then node queue-runner.mjs --metadata-only; fi
-          if [ "$GITHUB_EVENT_NAME" != schedule ]; then
-            export TOSS_DEPLOYMENT_PROOF="$RUNNER_TEMP/s17-deployment-proof.json"
-            node activation-preflight.mjs
-          fi
-          node queue-runner.mjs
 
   audit-live-writers:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -447,7 +417,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: f8452e8c31492392b70bf625d42dcccfc561535c
+          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
       - name: Obtain existing scoped Hosting metadata identity
