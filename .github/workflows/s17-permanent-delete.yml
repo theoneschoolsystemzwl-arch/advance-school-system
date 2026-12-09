@@ -91,3 +91,55 @@ jobs:
           print('Unclassified count (names withheld):',len(ids-known))
           print('No documents, user profiles, credentials, or records fetched or modified.')
           PY
+      - name: Check masked School 17 document and workspace format metadata
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.parse,urllib.error
+          root='https://firestore.googleapis.com/v1/projects/toss-school-seventeen/databases/(default)/documents'
+          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
+          collections=('advanceDiaryFamilies','advanceOwnerWorkspace','advancePublicSchool','advanceSparkAccounts','advanceSparkRoutes')
+          def listing(path,fields):
+              token=None
+              docs=[]
+              for _ in range(4):
+                  params=[('pageSize','50'),('showMissing','true')]
+                  params.extend(('mask.fieldPaths',field) for field in fields)
+                  if token: params.append(('pageToken',token))
+                  url=root+'/'+path+'?'+urllib.parse.urlencode(params)
+                  with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=15) as r:
+                      page=json.load(r)
+                  docs.extend(page.get('documents',[]))
+                  token=page.get('nextPageToken')
+                  if not token: return docs
+              raise RuntimeError('Metadata scan cap exceeded')
+          try:
+              for name in collections:
+                  fields=['format','revision','chunkCount','chunkIds'] if name=='advanceOwnerWorkspace' else ['tossAuditMetadataOnly']
+                  rows=listing(name,fields)
+                  live=sum('updateTime' in d for d in rows)
+                  print(name+': document count='+str(live)+', orphan references='+str(len(rows)-live))
+                  if name!='advanceOwnerWorkspace': continue
+                  formats={'inline or unknown':0,'legacy format 2':0,'content-addressed format 3':0,'other':0}
+                  referenced=0
+                  for d in rows:
+                      if 'updateTime' not in d: continue
+                      f=d.get('fields',{})
+                      fmt=f.get('format',{}).get('integerValue')
+                      if fmt is None: formats['inline or unknown']+=1
+                      elif fmt=='2':
+                          formats['legacy format 2']+=1
+                          referenced+=int(f.get('chunkCount',{}).get('integerValue','0'))
+                      elif fmt=='3':
+                          formats['content-addressed format 3']+=1
+                          referenced+=len(f.get('chunkIds',{}).get('arrayValue',{}).get('values',[]))
+                      else: formats['other']+=1
+                  print('Workspace manifest metadata:',json.dumps(formats,sort_keys=True))
+                  print('Total referenced chunk positions:',referenced)
+          except urllib.error.HTTPError as e:
+              raise SystemExit('Masked metadata check unavailable: HTTP '+str(e.code))
+          except Exception:
+              raise SystemExit('Masked metadata check unavailable or scan cap exceeded')
+          print('PASS: count and format metadata only; no document IDs, field contents, snapshots, authentication records or credentials logged; zero writes.')
+          PY
