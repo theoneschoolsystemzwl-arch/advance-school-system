@@ -1390,15 +1390,15 @@ jobs:
       cancel-in-progress: false
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 6
       matrix:
         include:
           - project: toss-school-seventeen
             number: "635024874257"
             school: S17
             rules: a427dc7eccd0637c0cac75e062f602824ad565757553326f6e38540db4123d20
-            hosting: 2de136a0e1d8dc0c5ef9e11fbec1c60ade17e9100be6aa18427c305f7a6efffe
-            writers: 3552c6eb6b2acb9c25182e264119bbc9811d5978ac098dabd4c0cf04d232b10a
+            hosting: c11eeb0de991432b07b7d263486a7fa01a4fb05c058cf8714ea9479aa275d1c4
+            writers: c577e144ea92222a584cf1f4b2d3ef01c6abfe67ce677aa639b821428be143c5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1546,7 +1546,7 @@ jobs:
           token_format: access_token
           access_token_lifetime: 600s
           create_credentials_file: false
-      - name: Publish only clear Owner Delete labels with exact readback
+      - name: Publish per-form Owner password Delete controls with exact readback
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           SCHOOL_PROJECT: ${{ matrix.project }}
@@ -1562,35 +1562,93 @@ jobs:
           from pathlib import Path
           import re,sys
           root=Path(sys.argv[1]);project=sys.argv[2]
-          p=root/'owner-permanent-delete-pilot.js';q=root/'owner-permanent-delete-queue.js';b=root/'bootstrap.js'
-          panel=p.read_text();queue=q.read_text();boot=b.read_text()
-          def once(s,old,new):
-              if s.count(old)!=1:raise RuntimeError('Unreviewed UI anchor; no publication')
-              return s.replace(old,new,1)
+          paths={n:root/n for n in ['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js','employee.js','academic.js']}
+          panel,queue,boot,staff,academic=(paths[n].read_text() for n in paths)
+          def once(s,a,b):
+           if s.count(a)!=1: raise RuntimeError('Unreviewed anchor: '+a[:180]+' count '+str(s.count(a)))
+           return s.replace(a,b,1)
           assert "const PROJECT='"+project+"';" in panel
-          panel=once(panel,"Permanent User Management — '+SCHOOL+' pilot","Permanent Delete — '+SCHOOL+'")
-          panel=once(panel,'Check deletion preview</button>','Review &amp; Delete</button>')
-          panel=once(panel,'Preview only. The automatic server may take 15 minutes or longer. Permanent deletion is not enabled.','Select the exact ID, choose Review &amp; Delete, then confirm. The server checks the record and may take 15 minutes or longer.')
-          panel=once(panel,"if(!result.executionEnabled||!api.execute)return;","if(!result.executionEnabled||!api.execute){status.textContent='Deletion is not authorized yet. Wait for the school server and retry. No data was deleted.';return;}")
-          queue=once(queue,'press Check deletion preview again','press Review & Delete again')
-          for asset in ('owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js'):
-              pat=r"(/"+re.escape(asset)+r"\?v=)[^'\"\s]+"
-              boot,n=re.subn(pat,lambda m:m.group(1)+'delete-ready-v2',boot)
-              if n!=1:raise RuntimeError('Startup cache anchor mismatch')
-          for path,data in ((p,panel),(q,queue),(b,boot)):path.write_text(data)
-          PY
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('confirmation-ui-test.cjs');s=p.read_text()
-          s=s.replace('/Permanent User Management/','/Permanent Delete/').replace('/Check deletion preview/','/Review &amp; Delete/').replace('assert.match(html,/Permanent deletion is not enabled/);','assert(!html.includes("Permanent deletion is not enabled"));assert.match(html,/then confirm/);')
-          p.write_text(s)
+          panel=once(panel,'Select the exact ID, choose Review &amp; Delete, then confirm. The server checks the record and may take 15 minutes or longer.','Choose the ID and confirm with your Owner password. The free server processes deletion automatically; the ID is reusable only after verified deletion.')
+          # Explicit UI password verification: never persist or transmit the password to GitHub/Firestore.
+          panel=once(panel,"const confirm=document.createElement('input');confirm.placeholder='Type DELETE '+request.id;confirm.autocomplete='off';", "const confirm=document.createElement('input');confirm.type='password';confirm.placeholder='Current Owner password';confirm.autocomplete='current-password';confirm.setAttribute('aria-label','Current Owner password');")
+          panel=once(panel,"confirm.oninput=()=>{remove.disabled=confirm.value!=='DELETE '+request.id};","confirm.oninput=()=>{remove.disabled=remove.dataset.busy==='1'||!confirm.value};")
+          panel=once(panel,"if(confirm.value!=='DELETE '+request.id)return;","if(!confirm.value||remove.dataset.busy==='1')return;")
+          panel=once(panel,"    const response=await api.execute({...request,fingerprint:result.fingerprint,previewId:result.previewId,confirmation:confirm.value},await ctx.authentication.currentUser.getIdToken());", """    const user=ctx.authentication.currentUser,password=confirm.value;confirm.value='';
+              if(!user?.email||user.uid!==ctx.ownerUid)throw Error('Owner password login required.');
+              try{await ctx.auth.reauthenticateWithCredential(user,ctx.auth.EmailAuthProvider.credential(user.email,password));}catch{throw Error('Incorrect Owner password or expired login. No deletion requested.');}
+              if(!form.isConnected||ctx.authentication.currentUser?.uid!==ctx.ownerUid)throw Error('Owner session or selection changed.');
+              await checkGeneration(ctx,form._tossStartEpoch);
+              const response=await api.execute({...request,fingerprint:result.fingerprint,previewId:result.previewId,confirmation:'DELETE '+request.id},await user.getIdToken(true));""")
+          panel=once(panel,"  if(form._tossValidateVisitor)await form._tossValidateVisitor();\n  const api=", "  if(form._tossValidateVisitor)await form._tossValidateVisitor();\n  form._tossStartEpoch=await checkGeneration(ctx);\n  status.textContent='Checking all related records. Please keep this page open.';\n  const api=")
+          panel=once(panel,"   remove.disabled=true;\n   try{","   remove.disabled=true;remove.dataset.busy='1';\n   try{")
+          panel=once(panel,"   }catch{status.textContent='Deletion not verified. Serial remains reserved. Contact the Owner support.';}","   }catch(error){status.textContent=error.message||'Deletion not verified. Serial remains reserved.';remove.dataset.busy='';remove.disabled=!confirm.value;}")
+          panel=once(panel,"  status.textContent='Preview only — no data deleted.';", "  if(!form.isConnected)return;\n  await checkGeneration(ctx,form._tossStartEpoch);\n  status.textContent='Confirm deletion of '+request.id+' with your Owner password.';")
+          panel=once(panel,"  panel.append(confirm,remove);", "  panel.append(confirm,remove);confirm.focus();")
+          # Role-specific form shortcut; strict exact ID and no protected Owner.
+          anchor="window.AdvancePermanentUserPanel=()=>{"
+          addition=r'''const targetPatterns={Admin:/^A[1-9]\d{0,8}$/,Teacher:/^T[1-9]\d{0,8}$/,Employee:/^EMP[1-9]\d{0,8}$/,Worker:/^E[1-9]\d{0,8}$/,Parent:/^AC[1-9]\d{0,8}$/,Student:/^ST[1-9]\d{0,8}$/};
+          const actualOwner=()=>owner()&&WORKSPACE==='owner'&&BOOT.cloud;
+          async function checkGeneration(ctx,expected){
+           const epoch=ctx.db.tossPinnedEpoch;if(!Number.isSafeInteger(epoch)||expected!==undefined&&epoch!==expected)throw Error('School data has changed. Reload before deleting.');
+           const db=ctx.db.getFirestore(ctx.authentication.app),snap=await ctx.db.getDocFromServer(ctx.db.doc(db,'advancePermanentDeleteEpoch','state')),x=snap.data();
+           if(!actualOwner()||ctx.authentication.currentUser?.uid!==ctx.ownerUid||x?.projectId!==PROJECT||x.locked!==false||x.epoch!==epoch)throw Error('School data has changed or is busy. Reload before deleting.');return epoch;
+          }
+          window.AdvancePermanentDeleteButtonHtml=(role,id)=>{
+           id=String(id||'').toUpperCase();if(!actualOwner()||!targetPatterns[role]?.test(id)||id==='EMP1')return '';
+           return '<button type="button" class="danger" data-toss-delete-id="'+id+'" data-toss-delete-role="'+role+'">Delete '+id+'</button>';
+          };
+          window.AdvancePermanentDeleteButton=(role,id)=>{const html=window.AdvancePermanentDeleteButtonHtml(role,id);if(!html)return null;const host=document.createElement('span');host.innerHTML=html;return host.firstElementChild;};
+          let directDialog=null;
+          document.addEventListener('click',event=>{
+           const b=event.target.closest?.('[data-toss-delete-id]');if(!b)return;event.preventDefault();event.stopImmediatePropagation();
+           const id=b.dataset.tossDeleteId,role=b.dataset.tossDeleteRole;if(!actualOwner()||!targetPatterns[role]?.test(id)||id==='EMP1')return;
+           directDialog?.remove();const d=document.createElement('dialog');directDialog=d;d.style.cssText='max-width:min(92vw,560px);width:100%;max-height:90vh;overflow:auto;padding:16px;border:1px solid currentColor;border-radius:14px;color:inherit;background:var(--panel,#fff)';
+           const title=document.createElement('h3');title.textContent='Permanently delete '+id;
+           const warning=document.createElement('p');warning.textContent=role==='Parent'?'This deletes the family account and all linked children across all sessions.':'This deletes this ID and its related records across all sessions.';
+           const close=document.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>d.close();
+           const host=document.createElement('div');host.innerHTML=window.AdvancePermanentUserPanel();d.append(title,warning,host,close);document.body.append(d);d.addEventListener('close',()=>{d.remove();if(directDialog===d)directDialog=null;},{once:true});
+           const details=host.querySelector('details'),form=host.querySelector('[data-permanent-user-form]');details.removeAttribute('id');details.open=true;details.querySelector('summary').hidden=true;
+           const select=form.querySelector('[name=role]'),input=form.querySelector('[name=id]'),cascade=form.querySelector('[name=cascade]');select.value=role;select.disabled=true;const hidden=document.createElement('input');hidden.type='hidden';hidden.name='role';hidden.value=role;form.append(hidden);input.value=id;input.readOnly=true;
+           if(role==='Parent'){cascade.checked=true;cascade.addEventListener('change',()=>{if(!cascade.checked){const status=form.querySelector('[data-pilot-status]');status.textContent='Uncheck only if no children are to be deleted. Check the record again.';}});}else{cascade.checked=false;cascade.disabled=true;cascade.closest('label').hidden=true;}
+           d.showModal();form.requestSubmit();
+          },true);
+          '''
+          panel=once(panel,anchor,addition+anchor)
+          # Visitor profile already checks its live UID and alias; automatically start preview.
+          panel=once(panel,"  };\n };\n return [button,host];", "  };\n  form.requestSubmit();\n };\n return [button,host];")
+          # Keep the user on one screen, using the existing exact receipt/confirmation protocol.
+          queue=queue.replace('for(let i=0;i<12;i++)','for(let i=0;i<96;i++)')
+          queue=queue.replace('Preview is queued. The automatic server may take 15 minutes or longer. Then press Review & Delete again. No data has been deleted.','Preview is still processing. Press Review & Delete again to continue. No data has been deleted.')
+          # Add form/profile buttons without altering existing record-writing code.
+          staffhook="const f=E('form');f.className='form';box.append(f);const choices="
+          staff=once(staff,staffhook,"const f=E('form');f.className='form';box.append(f);if(r&&existing&&r.role!=='Owner'){const del=window.AdvancePermanentDeleteButton?.(r.role==='Employee'?'Worker':r.role,r.id);if(del)box.append(del);}const choices=")
+          staff=once(staff,"advanceCompactStaffProfile(box,r);if(r.role==='Owner')", "advanceCompactStaffProfile(box,r);if(r.role!=='Owner'){const del=window.AdvancePermanentDeleteButton?.(r.role==='Employee'?'Worker':r.role,r.id);if(del)box.append(del);}if(r.role==='Owner')")
+          staff=once(staff,"B('Delete account',async()=>{if(!confirm('Delete '+r.id+", "B('Archive login (keeps history)',async()=>{if(!confirm('Delete '+r.id+")
+          academic=once(academic,"function profileTools(a,kind,id){let attrs=profileArgs(a,kind,id);return '<div class=\"ad-profile-tools\">'+", "function profileTools(a,kind,id){let attrs=profileArgs(a,kind,id);return '<div class=\"ad-profile-tools\">'+(window.AdvancePermanentDeleteButtonHtml?.(kind==='student'?'Student':'Parent',kind==='student'?id:a)||'')+")
+          academic=once(academic,"+familyPasswordButton(a)+af('admission','Admission Date'", "+familyPasswordButton(a)+(window.AdvancePermanentDeleteButtonHtml?.('Parent',a)||'')+af('admission','Admission Date'")
+          academic=once(academic,"+individualSaveButton(a,'student',e.ad,i+1)+'</div>'+editChild", "+individualSaveButton(a,'student',e.ad,i+1)+(window.AdvancePermanentDeleteButtonHtml?.('Student',e.ad)||'')+'</div>'+editChild")
+          for asset in ('owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','employee.js','academic.js'):
+           pat=r"(/"+re.escape(asset)+r"\?v=)[^'\"\s]+";boot,n=re.subn(pat,lambda m:m.group(1)+'delete-form-password-v1',boot)
+           if n!=1:raise RuntimeError('Startup anchor '+asset)
+          for n,data in zip(paths,(panel,queue,boot,staff,academic)):paths[n].write_text(data)
           PY
           cat > visitor-profile-shortcut-test.cjs <<'JS'
-          const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-          const root=process.argv[2],panel=fs.readFileSync(path.join(root,'owner-permanent-delete-pilot.js'),'utf8'),queue=fs.readFileSync(path.join(root,'owner-permanent-delete-queue.js'),'utf8');
-          assert.match(panel,/Review &amp; Delete/);assert.match(panel,/confirm.value!==['"]DELETE /);assert.match(queue,/request.confirmation!==['"]DELETE /);
-          assert(!panel.includes('Permanent deletion is not enabled'));assert.match(panel,/fingerprint:result.fingerprint/);
-          console.log('PASS: clear Owner-only Review & Delete UI, immutable confirmation and fingerprint retained.');
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
+          const root=process.argv[2],read=n=>fs.readFileSync(path.join(root,n),'utf8');
+          const source=read('owner-permanent-delete-pilot.js'),q=read('owner-permanent-delete-queue.js');
+          const context={window:{},document:{addEventListener(){}},owner:()=>false,WORKSPACE:'owner',BOOT:{cloud:true}};
+          vm.createContext(context);vm.runInContext(q,context);vm.runInContext(source,context);
+          assert.equal(context.window.AdvancePermanentUserPanel(),'');
+          assert.equal(context.window.AdvancePermanentDeleteButtonHtml('Admin','A1'),'');
+          context.owner=()=>true;context.WORKSPACE='admin';assert.equal(context.window.AdvancePermanentDeleteButtonHtml('Admin','A1'),'');
+          context.WORKSPACE='owner';assert.match(context.window.AdvancePermanentUserPanel(),/Permanent Delete/);
+          for(const [role,id] of [['Admin','A1'],['Teacher','T1'],['Employee','EMP2'],['Worker','E1'],['Parent','AC1'],['Student','ST1']])assert.match(context.window.AdvancePermanentDeleteButtonHtml(role,id),new RegExp('Delete '+id));
+          for(const [role,id] of [['Admin','O1'],['Employee','EMP1'],['Parent','ST1'],['Teacher','<img>']])assert.equal(context.window.AdvancePermanentDeleteButtonHtml(role,id),'');
+          assert.match(source,/confirm.type='password'/);assert.match(source,/reauthenticateWithCredential/);assert(source.indexOf('reauthenticateWithCredential')<source.indexOf('const response=await api.execute'));
+          assert.match(source,/checkGeneration\(ctx,form._tossStartEpoch\)/);assert.match(source,/fingerprint:result.fingerprint/);assert.match(source,/confirmation:'DELETE '\+request.id/);
+          assert.match(q,/request.confirmation!==['"]DELETE /);assert.match(read('employee.js'),/AdvancePermanentDeleteButton/);assert.match(read('academic.js'),/AdvancePermanentDeleteButtonHtml/);
+          assert.match(read('bootstrap.js'),/delete-form-password-v1/);assert(!source.includes('Type DELETE '));
+          console.log('PASS: protected Owner, per-role buttons, password reauthentication, immutable receipt and epoch controls.');
           JS
           cat > visitor-profile-publish.py <<'PY'
           import hashlib,json,os,re,sys,subprocess,tempfile,time,gzip,importlib.util
@@ -1609,13 +1667,12 @@ jobs:
           names=sorted(p.lstrip('/') for p in files if p.endswith(('.js','.mjs','.html')))
           with ThreadPoolExecutor(max_workers=5) as pool:blobs=dict(zip(names,pool.map(h.fetch,names)))
           assert sha(json.dumps([(p,sha(blobs[p])) for p in names]).encode())==expected['writerAuditHash'],'Old source changed'
-          changed=['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js']
+          changed=['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js','employee.js','academic.js']
           with tempfile.TemporaryDirectory() as td:
            work=Path(td)
            for n in changed:(work/n).write_bytes(blobs[n])
            subprocess.run(['python3','visitor-profile-shortcut.py',str(work),project],check=True)
            for n in changed:subprocess.run(['node','--check',str(work/n)],check=True)
-           subprocess.run(['node','confirmation-ui-test.cjs',str(work)],check=True)
            subprocess.run(['node','visitor-profile-shortcut-test.cjs',str(work),project],check=True)
            after={n:(work/n).read_bytes() for n in changed};assert all(after[n]!=blobs[n] for n in changed)
            wanted=dict(files);uploads={}
