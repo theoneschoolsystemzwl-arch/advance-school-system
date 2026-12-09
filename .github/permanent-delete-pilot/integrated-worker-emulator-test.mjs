@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import {initializeApp,deleteApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
 import {getFirestore,FieldValue} from 'firebase-admin/firestore';
@@ -74,8 +75,18 @@ try{
  now.employeeDirectory.records.E2={role:'Employee',employeeId:'EMP5'};
  now.academic.familyRegistry.parents={AC1:{name:'Synthetic Parent'},AC2:{name:'Unrelated parent'}};
  now.academic.familyRegistry.students={ST1:{account:'AC1'},ST2:{account:'AC1'},ST3:{account:'AC2'},ST4:{account:'AC2'}};
- now.academic.sessions[0].familyAccounts={AC1:{},AC2:{}};
- now.academic.sessions[0].familyEnrollments={ST1:{account:'AC1'},ST2:{account:'AC1'},ST3:{account:'AC2'},ST4:{account:'AC2'}};
+ for(const year of [2023,2026]){
+  const session={
+   id:String(year),
+   familyAccounts:{AC1:{feeLedgerMonths:{January:{paid:100}}},AC2:{feeLedgerMonths:{January:{paid:500}}}},
+   familyEnrollments:{ST1:{account:'AC1'},ST2:{account:'AC1'},ST3:{account:'AC2'},ST4:{account:'AC2'}},
+   yearResults:{ST1:{exam:5},ST2:{exam:6},ST4:{exam:10}},
+   fridayExamResults:{[year+'-01-09']:{ST1:8,ST2:9,ST4:10}},
+   tossAttendance:{student:{ST1:{present:1},ST2:{present:1},ST4:{present:2}}}
+  };
+  if(year===2023)now.academic.archivedSessions=[{...now.academic.sessions[0],...session}];
+  else now.academic.sessions=[session];
+ }
  await replaceWorkspace(now);
  const currentRegistry=db.doc('advanceStaffRegistry/identity');
  await currentRegistry.update({'ids.T1':'EMP3','ids.E1':'EMP4','ids.E2':'EMP5',nextRole:{A:11,T:2,E:3},revision:3});
@@ -87,10 +98,62 @@ try{
  await executeSynthetic('Employee','EMP4');
  await executeSynthetic('Worker','E2');
  await executeSynthetic('Student','ST3');
- await executeSynthetic('Parent','AC1',true);
+ const parentRequest={projectId,role:'Parent',id:'AC1',cascadeChildren:true};
+ const signIn=(email,password)=>fetch('http://'+process.env.FIREBASE_AUTH_EMULATOR_HOST+'/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=synthetic',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true})});
+ const priorParentEmail='synthetic-ac1-f@'+projectId+'.firebaseapp.com';
+ const priorParent=await signIn(priorParentEmail,password);
+ assert.ok(priorParent.ok);
+ const parentToken=(await priorParent.json()).idToken;
+ await assert.rejects(worker.inspect(parentRequest,parentToken),/Actual project Owner authentication required/);
+ await assert.rejects(worker.inspect({...parentRequest,cascadeChildren:false},token),/Explicit child-deletion confirmation/);
+ const parentPreview=await worker.inspect(parentRequest,token);
+ assert.deepEqual(parentPreview.blockers,[]);
+ assert.equal(parentPreview.childCount,2);
+ assert.equal(parentPreview.affectedSessions,2);
+ await assert.rejects(worker.execute({...parentRequest,confirmation:'DELETE AC1',fingerprint:parentPreview.fingerprint},parentToken),/Actual project Owner authentication required/);
+ const parentResult=await worker.execute({...parentRequest,confirmation:'DELETE AC1',fingerprint:parentPreview.fingerprint},token);
+ assert.equal(parentResult.status,'verified-deleted');
  const remain=JSON.parse((await root.get()).data().snapshot);
  assert.ok(remain.academic.familyRegistry.parents.AC2);assert.ok(remain.academic.familyRegistry.students.ST4);
  assert.ok(!remain.academic.familyRegistry.parents.AC1);assert.ok(!remain.academic.familyRegistry.students.ST1);
+ assert.ok(!remain.academic.familyRegistry.students.ST2);
+ for(const session of [...remain.academic.sessions,...remain.academic.archivedSessions]){
+  assert.equal(session.familyAccounts.AC1,undefined);
+  assert.equal(session.familyAccounts.AC2.feeLedgerMonths.January.paid,500);
+  for(const map of [session.familyEnrollments,session.yearResults,Object.values(session.fridayExamResults)[0],session.tossAttendance.student]){
+   assert.equal(map.ST1,undefined);
+   assert.equal(map.ST2,undefined);
+   assert.ok(map.ST4);
+  }
+ }
+ for(const id of ['AC1-F','AC1-M','ST1','ST2']){
+  await assert.rejects(auth.getUser('synthetic-'+id.toLowerCase()),e=>e.code==='auth/user-not-found');
+  assert.ok(!(await db.doc('advanceSparkAccounts/'+id).get()).exists);
+  assert.ok(!(await db.doc('advanceSparkRoutes/'+id).get()).exists);
+ }
+ const familySerials=await createFenceStore({db,projectId,ownerUid,atomicStamp:true}).reserveMany({
+  reservationId:randomUUID(),
+  prefixes:['AC','ST','ST'],
+  occupied:['AC2','ST4']
+ });
+ assert.deepEqual(familySerials.ids,['AC1','ST1','ST2']);
+ const replacementPassword='DifferentSynthetic42!';
+ for(const id of ['AC1-F','ST1','ST2']){
+  const oldUid='synthetic-'+id.toLowerCase();
+  const email=oldUid+'@'+projectId+'.firebaseapp.com';
+  const fresh=await auth.createUser({email,password:replacementPassword});
+  assert.notEqual(fresh.uid,oldUid);
+  assert.equal((await signIn(email,password)).ok,false);
+  const freshLogin=await signIn(email,replacementPassword);
+  assert.ok(freshLogin.ok);
+  assert.equal((await auth.verifyIdToken((await freshLogin.json()).idToken,true)).uid,fresh.uid);
+  await db.doc('advanceSparkAccounts/'+id).set({id,uid:fresh.uid,alias:email,status:'active'});
+ }
+ remain.academic.familyRegistry.parents.AC1={name:'Replacement family'};
+ for(const id of ['ST1','ST2'])remain.academic.familyRegistry.students[id]={account:'AC1',name:'Replacement student'};
+ await replaceWorkspace(remain);
+ console.log('PASS: Master synthetic AC1 and both children were purged across 2023 and 2026 with attendance, Friday tests, fees, exams, Auth and routes. AC1, ST1 and ST2 reissued together; fresh login UIDs created under the same aliases.');
+
  for(const id of ['TV1','PV1','AV1','V1']){
   const uid='synthetic-'+id.toLowerCase(),email=uid+'@'+projectId+'.firebaseapp.com';
   await auth.createUser({uid,email,password});
