@@ -307,7 +307,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2cb00288e36c50c1209675d16d7288c5ff9aa760
+          ref: c0b6290c1a4745ce575feec0091d100f858ff194
           path: .preview-worker
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
@@ -347,7 +347,7 @@ jobs:
           full=rule[0]['content']
           import hashlib
           if 'tossPermanentWriteGate' in full:
-              if hashlib.sha256(full.encode()).hexdigest()!='bc320085779e02d23382f6ca5e6ff9369b03dea0d77fb69f2cbc73307273c8cc':
+              if hashlib.sha256(full.encode()).hexdigest()!='460996f10865a41760097724485c4759d86b82e94bfb1fc6ca0599704c896fdd':
                   raise SystemExit('Live foundation rules differ from verified dormant release')
               print('Exact verified School 17 dormant confirmation rules confirmed.')
               raise SystemExit(0)
@@ -361,6 +361,13 @@ jobs:
               if out.read_text()!=full:raise SystemExit('Live preview rules differ from reviewed additive patch')
           print('Exact live preview-only rule patch verified.')
           PYCODE
+      - name: Verify full current School 17 release and all reviewed write paths
+        if: github.event_name != 'schedule'
+        working-directory: .preview-worker/.github/permanent-delete-pilot
+        env:
+          RULES_ACCESS_TOKEN: ${{ steps.previewrules.outputs.access_token }}
+          HOSTING_TOKEN: ${{ steps.previewrules.outputs.access_token }}
+        run: python3 deployment-proof.py "$RUNNER_TEMP/s17-deployment-proof.json" 460996f10865a41760097724485c4759d86b82e94bfb1fc6ca0599704c896fdd
       - name: Obtain School 17 project-local preview identity
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
@@ -427,6 +434,10 @@ jobs:
           JS
           fi
           if [ "$GITHUB_EVENT_NAME" != schedule ]; then node queue-runner.mjs --metadata-only; node allocation-preflight.mjs; fi
+          if [ "$GITHUB_EVENT_NAME" != schedule ]; then
+            export TOSS_DEPLOYMENT_PROOF="$RUNNER_TEMP/s17-deployment-proof.json"
+            node activation-preflight.mjs
+          fi
           node queue-runner.mjs
 
   audit-live-writers:
@@ -436,7 +447,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2cb00288e36c50c1209675d16d7288c5ff9aa760
+          ref: c0b6290c1a4745ce575feec0091d100f858ff194
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
       - name: Obtain existing scoped Hosting metadata identity
