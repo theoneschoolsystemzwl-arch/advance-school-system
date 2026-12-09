@@ -11,6 +11,14 @@ reg=m.registry();assert len(reg['schools'])==7 and not any(c.eligible(s,{'requir
 configured=m.read(HERE/'release-policy.json');policy={**configured,'masterOnly':False};first=m.make_release({'version':'0'*40},'a'*40,policy,reg);assert first['softwareVersion']=='1.0'
 second=m.make_release(first,'b'*40,policy,reg);assert second['softwareVersion']=='1.1'
 assert m.make_release(second,'b'*40,policy,reg)['releaseNumber']==2
+display=load('advance-version-display')
+counts=[0,1,9,10,11,99,100,167,168,999,1000,1995,10000,100000]
+expected=['Anjum.V.0','Anjum.V.1','Anjum.V.9','Anjum.V.1.0','Anjum.V.1.1','Anjum.V.9.9','Anjum.V.10.0','Anjum.V.16.7','Anjum.V.16.8','Anjum.V.99.9','Anjum.V.1.00.0','Anjum.V.1.99.5','Anjum.V.10.00.0','Anjum.V.100.00.0']
+assert [m.display_version(n) for n in counts]==expected
+assert [display.label(n) for n in counts]==expected
+assert first['displayVersion']=='Anjum.V.1' and second['displayVersion']=='Anjum.V.2'
+assert m.make_release(second,'b'*40,policy,reg)['displayVersion']=='Anjum.V.2'
+
 feature={**policy,'kind':'feature','requiredFeatures':['attendance-plus']}
 paid=m.make_release(second,'c'*40,feature,reg)
 assert not c.eligible({'state':'active','approved':True,'entitlements':[]},paid)
@@ -101,7 +109,7 @@ print('Seven live registry slots, legacy compatibility, and safe retirement pass
 
 # Customer settings must not expose the master registry, cross-school notes or owner setup panel.
 feed=m.public_update_feed(first)
-assert set(feed)=={'schema','softwareVersion','releaseNumber','requiredFeatures','masterOnly'}
+assert set(feed)=={'schema','softwareVersion','displayVersion','releaseNumber','requiredFeatures','masterOnly'}
 held=m.make_release(second,'e'*40,{**policy,'masterOnly':True},reg)
 assert held['masterOnly'] is True and m.public_update_feed(held)['masterOnly'] is True
 assert not c.eligible({'state':'active','approved':True,'entitlements':[]},held)

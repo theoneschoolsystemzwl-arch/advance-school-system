@@ -11,6 +11,12 @@ def version(n):
     i=n-12
     return f"1.{2+i//10}.{1+i%10}"
 
+def display_version(n):
+    if type(n) is not int or n<0: raise ValueError("Invalid release number")
+    if n<10: return f"Anjum.V.{n}"
+    if n<1000: return f"Anjum.V.{n//10}.{n%10}"
+    return f"Anjum.V.{n//1000}.{(n//10)%100:02}.{n%10}"
+
 def read(p): return json.loads(Path(p).read_text())
 def write(p,d): Path(p).write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
 
@@ -70,7 +76,7 @@ def make_release(live,sha,policy,schools):
     else: n=1
     excluded=policy.get('excludedSchoolIds',[])
     assert isinstance(excluded,list) and len(set(excluded))==len(excluded) and all(x in {f'S{i:02}' for i in range(1,18)} for x in excluded)
-    return dict(schema=1,version=sha,softwareVersion=version(n),releaseNumber=n,
+    return dict(schema=1,version=sha,softwareVersion=version(n),displayVersion=display_version(n),releaseNumber=n,
         **({'excludedSchoolIds':excluded} if excluded else {}),
         previousSoftwareVersion=live.get('softwareVersion'),kind=policy['kind'],
         title=policy['title'],notesUr=policy['notesUr'],requiredFeatures=required,
@@ -80,7 +86,7 @@ def make_release(live,sha,policy,schools):
 
 def public_update_feed(data):
     """Public release status contains no school names, projects, registry or notes."""
-    return {k:data[k] for k in ('schema','softwareVersion','releaseNumber','requiredFeatures','masterOnly')}
+    return {k:data[k] for k in ('schema','softwareVersion','displayVersion','releaseNumber','requiredFeatures','masterOnly')}
 
 def embed_release(html,data):
     payload=json.dumps(data,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')
@@ -500,10 +506,11 @@ def main():
         subprocess.run(['node','--check',str(root/name)],check=True)
     subprocess.run(['node','--check',str(root/'role-accounts.js')],check=True)
     subprocess.run(['node','--check',str(root/'employee.js')],check=True)
+    runpy.run_path(str(HERE/'advance-version-display.py'))['apply'](root,data)
     p=root/'index.html'; s=p.read_text()
     assert '</body>' in s and 'developer-release.js' not in s
     p.write_text(embed_release(s,data).replace('</body>',f'<script src="/developer-release.js?v={sha}" defer></script></body>'))
-    print(f"Release {data['softwareVersion']} ({data['releaseNumber']})")
+    print(f"Release {data['displayVersion']} ({data['releaseNumber']})")
 
 if __name__=='__main__': main()
 

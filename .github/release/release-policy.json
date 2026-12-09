@@ -1,7 +1,7 @@
 {
   "kind": "development",
-  "title": "Authorized Master release rollout to connected schools",
-  "notesUr": "تمام مجاز، منسلک سکولوں کے لیے ماسٹر کی تازہ ترین تصدیق شدہ اپڈیٹ۔ انفرادی اپڈیٹ اجازت اور سکیورٹی چیک برقرار۔",
+  "title": "Anjum version numbering and profile placement",
+  "notesUr": "اصل ریلیز گنتی سے Anjum.V نمبر، تمام متعلقہ صفحات پر ورژن، اونر تصویر اور ڈیولپر فوٹر کی ترتیب۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []
