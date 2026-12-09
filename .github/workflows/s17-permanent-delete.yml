@@ -307,7 +307,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 42da30cd5f3311d8d5928e8d71548093830166fc
+          ref: 5492fae0988d63e26c7cd9e7a9ba95aab0e00f3b
           path: .preview-worker
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
@@ -403,6 +403,21 @@ jobs:
             if(c?.projectId!==projectId||c?.ownerUid!==ownerUid||c?.previewEnabled!==true||c?.executionEnabled!==false)throw Error('Queue state readback failed');
             console.log('PASS: private Owner-only preview state provisioned; deletion disabled.');
           }finally{await deleteApp(app)}
+          JS
+          fi
+          if [ "$GITHUB_EVENT_NAME" != schedule ]; then
+            node --input-type=module - <<'JS'
+          import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
+          import {getFirestore} from 'firebase-admin/firestore';
+          const projectId='toss-school-seventeen';
+          const app=initializeApp({projectId,credential:applicationDefault()});
+          try {
+            const db=getFirestore(app);
+            const refs=['advancePermanentDeleteControl/state','advancePermanentDeleteEpoch/state'].map(p=>db.doc(p));
+            const rows=await db.getAll(...refs);
+            if(rows.some(s=>s.exists))throw Error('Activation state already exists; review required.');
+            console.log('PASS: no active deletion control or epoch mirror; normal school operation remains unchanged.');
+          } finally {await deleteApp(app)}
           JS
           fi
           if [ "$GITHUB_EVENT_NAME" != schedule ]; then node queue-runner.mjs --metadata-only; node allocation-preflight.mjs; fi
