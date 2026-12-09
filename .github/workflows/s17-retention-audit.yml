@@ -1,0 +1,73 @@
+name: School 17 managed backup and storage metadata audit - read only
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/s17-retention-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: s17-retention-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Obtain existing School deployment identity for scoped read-only metadata
+        id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Inspect School 17 bucket and Firestore retention metadata only
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.parse,urllib.error
+          project='toss-school-seventeen'
+          h={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']}
+          fs='https://firestore.googleapis.com/v1/projects/'+project
+          gcs='https://storage.googleapis.com/storage/v1/b'
+          def get(url,params=None):
+              req=urllib.request.Request(url+('?' + urllib.parse.urlencode(params) if params else ''),headers=h)
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as r:return json.load(r),200
+              except urllib.error.HTTPError as e:return {},e.code
+          def pages(url,field,params=None):
+              params=dict(params or {});items=[]
+              for _ in range(20):
+                  data,status=get(url,params)
+                  if status!=200:return None,status
+                  items.extend(data.get(field,[]))
+                  token=data.get('nextPageToken')
+                  if not token:return items,200
+                  params['pageToken']=token
+              return None,0
+          buckets,status=pages(gcs,'items',{'project':project,'maxResults':100,'fields':'items(name,projectNumber,versioning,softDeletePolicy,retentionPolicy),nextPageToken'})
+          print('School-local bucket inventory HTTP:',status)
+          if buckets is not None:
+              print('Managed bucket count:',len(buckets))
+              print('Versioning enabled count:',sum(b.get('versioning',{}).get('enabled')==True for b in buckets))
+              print('Soft-delete retention configured count:',sum(int(b.get('softDeletePolicy',{}).get('retentionDurationSeconds','0'))>0 for b in buckets))
+              print('Retention policy configured count:',sum(int(b.get('retentionPolicy',{}).get('retentionPeriod','0'))>0 for b in buckets))
+          databases,status=pages(fs+'/databases','databases')
+          print('Firestore database inventory HTTP:',status)
+          if databases is not None:
+              print('Database count:',len(databases))
+              print('PITR enabled count:',sum(d.get('pointInTimeRecoveryEnablement')=='POINT_IN_TIME_RECOVERY_ENABLED' for d in databases))
+              for d in databases:
+                  path=d.get('name','')
+                  if not path.startswith('projects/'+project+'/databases/'):raise SystemExit('Database scope mismatch')
+                  schedules,sc=pages('https://firestore.googleapis.com/v1/'+path+'/backupSchedules','backupSchedules')
+                  print('Database backup schedules HTTP:',sc,'count:',len(schedules) if schedules is not None else 'unknown')
+          backups,status=pages(fs+'/locations/-/backups','backups')
+          print('Managed Firestore backups HTTP:',status,'count:',len(backups) if backups is not None else 'unknown')
+          print('Metadata inventory only. No object contents, record contents, account identity, bucket names, configuration changes, billing or deletion. External exports, device caches and system retention are not certified.')
+          PY
