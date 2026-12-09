@@ -59,12 +59,12 @@ function familyAttendanceReport(host,c,day){
  function show(month){out.replaceChildren();const list=rows.filter(([date])=>date.startsWith(month));const count=k=>list.filter(([,v])=>v===k).length;out.append(E('p','Present: '+count('P')+' · Absent: '+count('A')+' · Leave: '+count('L')+' · Holiday / Sunday: '+(count('H')+count('S'))));scopeTable(out,['Date','Status'],list.map(([date,v])=>[date,labels[v]||'Not marked']));if(!list.length)out.append(E('p','No attendance recorded.'))}show(selector.value||months[0]);
 }
 function familyDashboard(box,x,p,epoch){
- box.replaceChildren();const top=E('section'),profiles=E('div'),nav=E('nav'),fee=E('div'),childCard=E('section'),children=E('nav'),detail=E('div'),chat=E('section'),status=E('small'),heading=E('div');
- top.className='panel member-family-card family-compact-card';profiles.className='family-profile-grid';nav.className='family-toolbar family-compact-toolbar';fee.className='family-fee-summary';childCard.className='panel family-folder-panel';children.className='member-family-child-tabs family-folder-tabs';chat.className='panel family-conversation';chat.hidden=true;heading.className='family-compact-heading';
- heading.append(E('h2','Family Dashboard · '+p.id),status);top.append(heading,profiles,nav,fee);childCard.append(children,detail);box.append(top,childCard,chat);
- let d=null,selected='',tab='Today',section='home',editing=false,busy=false,last='';
+ box.replaceChildren();const top=E('section'),profiles=E('div'),nav=E('nav'),fee=E('div'),childCard=E('section'),children=E('nav'),detail=E('div'),chat=E('section'),calendar=E('section'),status=E('small'),heading=E('div');
+ top.className='panel member-family-card family-compact-card';profiles.className='family-profile-grid';nav.className='family-toolbar family-compact-toolbar';fee.className='family-fee-summary';childCard.className='panel family-folder-panel';children.className='member-family-child-tabs family-folder-tabs';chat.className='panel family-conversation';chat.hidden=true;calendar.className='panel family-shared-calendar';heading.className='family-compact-heading';
+ heading.append(E('h2','Family Dashboard · '+p.id),status);top.append(heading,profiles,nav,fee);childCard.append(children,detail);box.append(top,childCard,chat,calendar);
+ let d=null,selected='',tab='Today',section='home',editing=false,busy=false,last='';const calendarState={};let calendarSignature='';
  function change(sectionName){editing=sectionName==='edit';section=sectionName;showChildren()}
- nav.append(B('Profile / File',()=>change('file')),B('Edit Profile',async()=>{change('edit');await familyEditProfile(detail,x,p,d)}),B('Change Password',()=>{const uid=x.auth.currentUser?.uid;window.AdvancePasswordDialog?.(async(old,next)=>{await call(x.app,{action:'me'});const u=x.auth.currentUser;if(!uid||u?.uid!==uid||!u.email)throw Error('Session changed');await x.f.auth.reauthenticateWithCredential(u,x.f.auth.EmailAuthProvider.credential(u.email,old));await call(x.app,{action:'me'});if(x.auth.currentUser?.uid!==uid)throw Error('Session changed');await x.f.auth.updatePassword(u,next)})}),B('Refresh',()=>load(true)),B('Logout',logout));
+ nav.append(B('Calendar',()=>{change('calendar');calendar.scrollIntoView?.({block:'start',behavior:'smooth'})}),B('Profile / File',()=>change('file')),B('Edit Profile',async()=>{change('edit');await familyEditProfile(detail,x,p,d)}),B('Change Password',()=>{const uid=x.auth.currentUser?.uid;window.AdvancePasswordDialog?.(async(old,next)=>{await call(x.app,{action:'me'});const u=x.auth.currentUser;if(!uid||u?.uid!==uid||!u.email)throw Error('Session changed');await x.f.auth.reauthenticateWithCredential(u,x.f.auth.EmailAuthProvider.credential(u.email,old));await call(x.app,{action:'me'});if(x.auth.currentUser?.uid!==uid)throw Error('Session changed');await x.f.auth.updatePassword(u,next)})}),B('Refresh',()=>load(true)),B('Logout',logout));
  function selectChild(c){editing=false;selected=c.id;section='child';tab='Today';showChildren()}
  function showParents(){
   profiles.replaceChildren();if(!d?.parents?.length){profiles.append(E('p','Waiting for school profile synchronization.'));return}
@@ -84,15 +84,17 @@ function familyDashboard(box,x,p,epoch){
   showParents();familyFeeSummary(fee,familyFeeRows(d,day)[0].record,day);
   const overview=B('Dashboard',()=>change('home'));overview.setAttribute('aria-pressed',String(section==='home'));children.append(overview);
   for(const c of rows){const b=B('',()=>selectChild(c));b.className='family-folder-tile';b.setAttribute('aria-pressed',String(section==='child'&&selected===c.id));b.append(E('strong','▰ '+c.name),E('small',c.className||'Unassigned'));children.append(b)}
-  chat.hidden=section!=='messages';detail.hidden=section==='messages';if(section==='messages'||section==='edit')return;
+  chat.hidden=section!=='messages';detail.hidden=section==='messages'||section==='calendar';calendar.hidden=!['home','calendar'].includes(section);
+  if(!calendar.hidden){const sig=JSON.stringify([d?.sessionId,d?.start,d?.end,d?.calendar,day]);if(sig!==calendarSignature){calendarSignature=sig;familyCalendarRender(calendar,d,day,calendarState)}}
+  if(section==='messages'||section==='edit'||section==='calendar')return;
   if(section==='file'){detail.replaceChildren(E('h3','Parents profile / file'));for(const person of d?.parents||[])familyPerson(detail,person);return}
   if(section==='home'){familyFeeDashboard(detail,d,day);return}
   showChild(rows.find(c=>c.id===selected));
  }
  function showChild(c){
-  if(!c)return;detail.replaceChildren(E('h3',c.name+' · '+c.id+' · '+c.className),E('small','Roll '+(c.roll||'—')+' · Section '+(c.section||'—')));
+  if(!c)return;const header=E('div'),identity=E('div');header.className='family-selected-student';identity.append(E('small','Student '+((d?.children||[]).findIndex(v=>v.id===c.id)+1)),E('h3',c.name+' · '+c.id+' · '+c.className),E('small','Roll '+(c.roll||'—')+' · Section '+(c.section||'—')));header.append(memberDashboardPortrait(c,true),identity);detail.replaceChildren(header);
   const menu=E('nav'),out=E('div');menu.className='family-toolbar family-report-tabs';detail.append(menu,out);
-  for(const t of ['Today','Diary','Friday tests','Term exams','Result card','Attendance','Syllabus','Books','Profile','Calendar','News']){const b=B(t,()=>{tab=t;showChild(c)});b.setAttribute('aria-pressed',String(t===tab));menu.append(b)}
+  for(const t of ['Today','Diary','Friday tests','Term exams','Result card','Attendance','Syllabus','Books','Profile','News']){const b=B(t,()=>{tab=t;showChild(c)});b.setAttribute('aria-pressed',String(t===tab));menu.append(b)}
   const day=teacherSchoolDay().date;
   function diary(host,todayOnly){if(!c.classId){host.append(E('p','Class not assigned.'));return}if(todayOnly&&((d.start&&day<d.start)||(d.end&&day>d.end))){host.append(E('p','No diary for today outside this session.'));return}void diaryIdentity(x,p).then(()=>{if(host.isConnected)diaryEditor(host,x,{id:d.sessionId,name:d.sessionName,start:d.start,end:d.end},{id:c.classId,name:c.className},p,false,d.school)}).catch(e=>{if(host.isConnected)host.append(E('p',e.code||e.message))})}
   if(tab==='Today'){
@@ -107,7 +109,6 @@ function familyDashboard(box,x,p,epoch){
   else if(tab==='Profile')familyPerson(out,{...c,rows:(c.rows||[]).filter(([label])=>!['Monthly Fee','Transport','Exam / Test Fund','Friday Test Fund','Security','Books','Uniform'].includes(label))});
   else if(tab==='Books')scopeTable(out,['Book','Publisher','Edition'],(c.books||[]).map(b=>[b.name,b.publisher,b.edition]));
   else if(tab==='Syllabus')scopeTable(out,['Study slot','Chapter / topic','Page from','Page to','Classwork','Homework','Notes'],(c.syllabus||[]).map(r=>[r.label,...['chapterName','pageFrom','pageTo','classwork','homework','notes'].map(k=>r.fields?.[k])]));
-  else if(tab==='Calendar')scopeTable(out,['Event','Start','End'],[...(d.calendar||[]),...(c.classCalendar||[])].map(r=>[r.name,r.start,r.end]));
   else {for(const n of d.news||[])out.append(E('h4',n.title),E('p',n.text));if(!d.news?.length)out.append(E('p','No news published.'))}
  }
  async function load(force=false){if(busy||!box.isConnected)return;busy=true;if(force)status.textContent='Refreshing…';try{const snap=await x.f.db.getDocFromServer(familyRef(x,familyDashboardCollection,p.id));const raw=snap.data()?.payload||'';if(raw!==last||force||!d){last=raw;d=raw?JSON.parse(raw):await panelRecord(x,p);showChildren()}status.textContent=d?'Session · '+d.sessionName:'Waiting for school synchronization.'}catch(e){status.textContent='Refresh failed: '+(e.code||e.message)}finally{busy=false}}

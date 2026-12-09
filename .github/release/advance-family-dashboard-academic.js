@@ -14,6 +14,7 @@ function familyLedgerHistory(x,id,fees,now){
 window.AdvanceFamilyDashboardRecords=function(x){
  if(!advanceSchoolOwnerAuthority())throw Error('Full Owner Authority required');
  const old=window.AdvanceRoleFamilyRecords(x),out={},projections=new Map();
+ const schoolCalendar=typeof advanceCalendarEvents==='function'?advanceCalendarEvents(x).map(e=>({name:String(e.name||''),start:String(e.start||''),end:String(e.end||e.start||''),kind:String(e.kind||''),color:String(e.color||''),detail:String(e.detail||'')})):null;
  for(const [id,a] of Object.entries(x.familyAccounts||{})){
   if(!/^AC[1-9][0-9]{0,8}$/.test(id)||/leave|inactive|deleted|blocked/i.test(a.status||''))continue;
   const q=a.profile||registry.parents[id]||{},people=admissionPeople(x,id),base=old[id]||{};
@@ -29,7 +30,7 @@ window.AdvanceFamilyDashboardRecords=function(x){
   }
   children.sort((a,b)=>Number(a.id.slice(2))-Number(b.id.slice(2)));
   const fees=familyLedgerRows(x,id),now=typeof taToday==='function'?taToday():new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),feeHistory=familyLedgerHistory(x,id,fees,now);
-  out[id]={sessionId:String(x.id),sessionName:String(x.name||x.year||x.id),start:x.start,end:x.end,school:String(S.school?.name||'The One School System'),parents,children,fees,feeHistory,calendar:base.calendar||[],news:base.news||[],editable:familyEditFields(q)};
+  out[id]={sessionId:String(x.id),sessionName:String(x.name||x.year||x.id),start:x.start,end:x.end,school:String(S.school?.name||'The One School System'),parents,children,fees,feeHistory,calendar:schoolCalendar||base.calendar||[],news:base.news||[],editable:familyEditFields(q)};
  }
  return out;
 };

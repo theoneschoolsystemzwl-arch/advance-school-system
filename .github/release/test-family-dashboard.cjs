@@ -7,6 +7,11 @@ const d=ctx.window.AdvanceFamilyDashboardRecords({id:'s1',name:'2026',familyAcco
 assert.equal(d.AC1.parents.length,2);assert.equal(d.AC1.children.length,2);assert.equal(d.AC1.children[0].id,'ST1');assert.equal(d.AC1.children[1].className,'Unassigned');assert.equal(d.AC1.children[0].books[0].name,'Math');assert.equal(d.AC1.children[0].attendance['2026-01-01'],'P');assert(!JSON.stringify(d.AC1).includes('Private'));
 assert.match(p,/if\(p.role==='Parent'&&familyId\(p.id\)\)return familyDashboard/);assert.match(p,/advanceFamilyMessages/);assert.match(p,/Edit Profile/);assert.match(p,/familyPublish\(r.id\)/);assert.match(a,/ad-family-chat/);assert.match(css,/family-profile-grid/);
 console.log('PASS family isolation, all active siblings including unassigned, profile, class books/attendance, dashboard routing and owner messaging entry');
+// Canonical school events retain exact Owner colors and event metadata for every family.
+ctx.advanceCalendarEvents=()=>[{kind:'holiday',name:'School holiday',start:'2026-12-25',end:'2026-12-25',color:'#f8b9d0',detail:'Official notice'}];
+const projected=ctx.window.AdvanceFamilyDashboardRecords({id:'s1',name:'2026',familyAccounts:{AC1:{status:'Active'},AC2:{status:'Active'}},familyEnrollments:{},classes:[]});
+for(const id of ['AC1','AC2'])assert.deepEqual(JSON.parse(JSON.stringify(projected[id].calendar)),ctx.advanceCalendarEvents());
+console.log('PASS canonical shared school calendar, event metadata and color');
 // Verify rolling history across sessions without reading any other account.
 ctx.A={sessions:[{id:'old',start:'2025-10-01',end:'2026-02-01',status:'Closed',familyAccounts:{AC1:{}}},{id:'other',start:'2025-12-01',end:'2025-12-31',status:'Closed',familyAccounts:{AC2:{}}},{id:'future',start:'2026-12-01',end:'2027-12-31',status:'Upcoming',familyAccounts:{AC1:{}}}]};
 const looked=[];ctx.advanceLedgerPreview=(s,id)=>{looked.push([s.id,id]);return {months:[{monthKey:'2025-11',total:111},{monthKey:'2025-12',total:200,paid:100,balance:100},{monthKey:'2026-01',total:900},{monthKey:'2027-01',total:900}]}};

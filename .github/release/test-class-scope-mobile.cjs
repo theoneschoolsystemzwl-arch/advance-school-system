@@ -74,13 +74,13 @@ assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashbo
   const familyPage=await browser.newPage({viewport:{width:360,height:800}});
   await familyPage.setContent('<html data-app="1"><head><style>'+css+'</style></head><body><main id="advance-member-page"><div id="family-box"></div></main></body></html>');
   const familyTools=role.slice(role.indexOf('function memberDashboardPortrait('),role.indexOf('function memberFamilyOverview('));
-  const familyLayout=role.slice(role.indexOf('function familyMonthKeys('),role.indexOf('window.AdvanceFamilyStaffChat='));
+  const familyLayout=role.slice(role.indexOf('const familyCalendarKinds='),role.indexOf('window.AdvanceFamilyStaffChat='));
   await familyPage.addScriptTag({content:`
    const E=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
    const B=(text,fn)=>{const e=E('button',text);e.onclick=fn;return e};
    const teacherSchoolDay=()=>({date:'2026-12-09'}),teacherPayMoney=n=>n==null?'—':'PKR '+n/100;window.AdvanceVersionBadge=()=>E('small','Anjum.V.17.2');
    const portalEpoch=1;let portalTimer;const familyDashboardCollection='advanceFamilyDashboards',familyRef=()=>({}),logout=()=>{},familyChat=host=>host.append(E('p','Family thread')),familyPerson=(host,c)=>host.append(E('p',c.name)),familyEditProfile=async host=>host.replaceChildren(E('p','Parent editor')),diaryIdentity=async()=>{},diaryEditor=(host,x,s,c)=>host.append(E('p','Diary for '+c.id));
-   const data={parents:[{kind:'father',name:'Father'},{kind:'mother',name:'Mother'}],children:['Ahmad','Ahad','Muntaha'].map((name,i)=>({id:'ST'+(i+1),classId:'class'+i,className:'Class '+i,name,roll:1})),sessionName:'2026',sessionId:'s1',start:'2026-01-01',end:'2026-12-31',fees:[{month:'2026-12',due:5380000,paid:10000,balance:5370000}]};
+   const data={parents:[{kind:'father',name:'Father'},{kind:'mother',name:'Mother'}],children:['Ahmad','Ahad','Muntaha'].map((name,i)=>({id:'ST'+(i+1),classId:'class'+i,className:'Class '+i,name,roll:1})),sessionName:'2026',sessionId:'s1',calendar:[{name:'Winter Vacation',kind:'vacation',start:'2026-12-20',end:'2026-12-28',color:'#f8d2a7'}],start:'2026-01-01',end:'2026-12-31',fees:[{month:'2026-12',due:5380000,paid:10000,balance:5370000}]};
    ${portal.slice(portal.indexOf('function scopeTable('),portal.indexOf('function scopeCanEdit('))}
    ${familyTools}
    ${familyLayout}
@@ -89,10 +89,16 @@ assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashbo
   await familyPage.getByText('Family fee account',{exact:true}).waitFor();
   const dims=await familyPage.evaluate(()=>{const card=document.querySelector('.family-compact-card'),tabs=document.querySelector('.family-folder-tabs');return {height:card.getBoundingClientRect().height,cardWidth:card.clientWidth,scroll:card.scrollWidth,tabWidth:tabs.clientWidth,tabScroll:tabs.scrollWidth,count:tabs.children.length}});
   assert.ok(dims.height<=350,'Compact family card should fit around half a mobile screen: '+JSON.stringify(dims));assert.ok(dims.scroll<=dims.cardWidth+2&&dims.tabScroll<=dims.tabWidth+2,'Family card and folders must fit on mobile: '+JSON.stringify(dims));assert.equal(dims.count,4);
-  await familyPage.locator('.family-folder-tabs button').nth(2).click();await familyPage.getByText('Diary for class1',{exact:true}).waitFor();assert.equal(await familyPage.locator('.family-report-tabs').getByRole('button',{name:'Fees',exact:true}).count(),0);
+  await familyPage.locator('.family-folder-tabs button').nth(2).click();await familyPage.getByText('Diary for class1',{exact:true}).waitFor();assert.equal(await familyPage.locator('.family-report-tabs').getByRole('button',{name:'Fees',exact:true}).count(),0);assert.equal(await familyPage.locator('.family-report-tabs').getByRole('button',{name:'Calendar',exact:true}).count(),0);await familyPage.getByText('Student 2',{exact:true}).waitFor();
   await familyPage.getByRole('button',{name:'Contact School',exact:true}).click();await familyPage.getByText('Family thread',{exact:true}).waitFor();
   await familyPage.getByRole('button',{name:'Dashboard',exact:true}).click();await familyPage.getByText('Family fee account',{exact:true}).waitFor();
-  console.log('PASS compact mobile family top card '+dims.height+'px, all three child folders fit, child diary and school contact tabs');
+  await familyPage.getByRole('button',{name:'Calendar',exact:true}).click();await familyPage.getByText('Academic Calendar',{exact:true}).waitFor();
+  await familyPage.evaluate(()=>{document.documentElement.dataset.advanceTheme="ruby";document.documentElement.dataset.language="en"});
+  const cal=await familyPage.evaluate(()=>{const g=document.querySelector('.family-cal-grid'),b=g.querySelector('.family-cal-day'),n=b.querySelector('.family-cal-date-head b');return {columns:getComputedStyle(g).gridTemplateColumns.split(' ').length,scroll:g.scrollWidth,width:g.clientWidth,numberColor:getComputedStyle(n).color,numberBackground:getComputedStyle(n).backgroundColor,dayHeight:b.offsetHeight}});
+  assert.equal(cal.columns,7);assert.ok(cal.scroll<=cal.width+2,JSON.stringify(cal));assert.equal(cal.numberColor,'rgb(18, 43, 54)');assert.equal(cal.numberBackground,'rgb(255, 255, 255)');assert.equal(cal.dayHeight,66);
+  await familyPage.getByRole('button',{name:/2026-12-20 ·/}).click();await familyPage.locator('.family-cal-popup').getByText('Winter Vacation',{exact:true}).waitFor();await familyPage.locator('.family-cal-popup').getByRole('button',{name:'Close',exact:true}).click();
+  await familyPage.getByRole('button',{name:'Dashboard',exact:true}).click();await familyPage.getByText('Family fee account',{exact:true}).waitFor();assert.ok(await familyPage.locator('.family-shared-calendar').isVisible());
+  console.log('PASS compact mobile family top card '+dims.height+'px, shared readable calendar, selected child header, school contact and dashboard tabs');
 
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

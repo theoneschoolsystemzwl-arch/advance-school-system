@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Compact family dashboard, account ledger and student reports",
-  "notesUr": "فیملی کارڈ مختصر، مشترکہ ماہانہ فیس ہسٹری، بچوں کی آج کی ڈائری اور مکمل رزلٹ، فرائیڈے ٹیسٹ، حاضری اور سکول میسجز۔",
+  "title": "Shared parent academic calendar and student portrait",
+  "notesUr": "مین کیلنڈر کے مطابق فیملی کا مشترکہ رنگین کیلنڈر، واضح تاریخیں، دن کی تفصیل، والدین کی کیلنڈر ٹیب اور منتخب بچے کی تصویر۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []

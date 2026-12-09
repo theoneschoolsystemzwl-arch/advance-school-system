@@ -19,6 +19,6 @@ def apply(root):
     once(" await refresh();clearInterval(portalTimer);"," box.teacherRefreshClasses=refresh;await refresh();clearInterval(portalTimer);")
     once("if(g?.revision!==lastRevision||(view==='home'&&g?.enabled))","if(g?.revision!==lastRevision||(view==='home'&&g?.enabled&&box.teacherView?.()==='home'))")
     start=s.index('function familyDashboard(');end=s.index('window.AdvanceFamilyStaffChat=',start)
-    s=s[:start]+(HERE/'advance-family-compact-dashboard.js').read_text()+'\n'+s[end:]
+    s=s[:start]+(HERE/'advance-family-calendar.js').read_text()+'\n'+(HERE/'advance-family-compact-dashboard.js').read_text()+'\n'+s[end:]
     p.write_text(s)
     p=root/'compact.css';p.write_text(p.read_text()+'\n'+(HERE/'advance-member-dashboard-layout.css').read_text())
