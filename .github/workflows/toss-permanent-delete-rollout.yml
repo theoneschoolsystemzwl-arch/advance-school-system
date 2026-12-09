@@ -148,3 +148,108 @@ jobs:
           if roots-known:raise SystemExit('Unclassified schema needs school-local review; no data changed')
           print('PASS: read-only readiness inventory, not activation; no school records fetched or modified.')
           PYCODE
+
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
+          path: .reviewed-pilot
+          persist-credentials: false
+          sparse-checkout: .github/permanent-delete-pilot
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Obtain established release-metadata identity, not data credentials
+        id: releaseauth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: ${{ matrix.project == 'advance-school-system-zwl-2026' && 'advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com' || 'school-deploy@toss-school-one.iam.gserviceaccount.com' }}
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Stage full school-specific candidate in temporary files, without publishing
+        env:
+          RULES_ACCESS_TOKEN: ${{ steps.releaseauth.outputs.access_token }}
+          SCHOOL_PROJECT: ${{ matrix.project }}
+        run: |
+          python3 - <<'PYCODE'
+          import hashlib,json,os,re,subprocess,tempfile,urllib.request,urllib.error,sys
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+          school=os.environ['SCHOOL_PROJECT']; words='one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen'.split()
+          schools={'advance-school-system-zwl-2026':'MASTER',**{'toss-school-'+w:'S'+str(i+1).zfill(2) for i,w in enumerate(words)}}
+          assert school in schools
+          target=schools[school]
+          scripts=Path('.reviewed-pilot/.github/permanent-delete-pilot').resolve()
+          prefix='projects/'+school+'/'
+          headers={'Authorization':'Bearer '+os.environ['RULES_ACCESS_TOKEN']}
+          def get(path):
+              if not path.startswith(prefix):raise SystemExit('Rule scope mismatch')
+              try:
+                  with urllib.request.urlopen(urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,headers=headers),timeout=25) as r:return json.load(r)
+              except urllib.error.HTTPError as e:raise SystemExit('Rules metadata HTTP '+str(e.code))
+          def download(asset):
+              url='https://'+school+'.web.app/'+asset
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'}),timeout=25) as r:
+                  if r.geturl().split('/')[2]!=school+'.web.app':raise SystemExit('Cross-project asset')
+                  data=r.read(6000000)
+                  if len(data)>=6000000:raise SystemExit('Asset cap exceeded')
+                  return asset,data
+          def run(root,script,*args):
+              # All patch scripts exit on unmatched source anchors. Logs contain
+              # fixed script names/status only, never private rules or user data.
+              result=subprocess.run([sys.executable,str(root/script),*map(str,args)],capture_output=True,text=True)
+              if result.returncode:
+                  raise SystemExit('Candidate compatibility blocked in '+script)
+          with tempfile.TemporaryDirectory() as temp:
+              root=Path(temp); work=root/'site';work.mkdir()
+              # Copy only the reviewed program files needed by the candidate.
+              for p in scripts.iterdir():
+                  if p.is_file():(root/p.name).write_bytes(p.read_bytes())
+              # The S17-specific patch checks and embedded URLs are rebound in
+              # temporary copies exclusively to this verified project. No live rules or files written.
+              for f in ('stage-client-allocation.py','stage-cache-epoch.py','patch-execution-queue.py','cache-epoch-test.cjs'):
+                  p=root/f;s=p.read_text()
+                  assert 'toss-school-seventeen' in s
+                  p.write_text(s.replace('toss-school-seventeen',school))
+              names=('release-version.json','app.js','bootstrap.js','academic.js','employee.js','developer-release.js','advance-syllabus.js','service-worker.js')
+              with ThreadPoolExecutor(max_workers=5) as pool:original=dict(pool.map(download,names))
+              for f,b in original.items():(work/f).write_bytes(b)
+              release=json.loads(original['release-version.json'])
+              assert release.get('schoolId')==target
+              boot=original['bootstrap.js'].decode()
+              config=set(re.findall(r"['\"]?projectId['\"]?\s*:\s*['\"]([^'\"]+)['\"]",boot))
+              assert config=={school}
+              owners=re.findall(r"const OWNER_UID='([A-Za-z0-9_-]{10,128})';",boot)
+              if len(owners)!=1:raise SystemExit('Owner identity shape changed')
+              old=get(prefix+'releases/cloud.firestore')['rulesetName']
+              source=get(old)['source']['files']
+              if len(source)!=1:raise SystemExit('Unexpected rule source shape')
+              base=source[0]['content']
+              if not re.search(r'function\s+owner\s*\(\)\s*\{[^}]*'+re.escape(owners[0]),base):raise SystemExit('Live rules / public site Owner mismatch')
+              (work/'original.rules').write_text(base)
+              run(root,'patch-preview-queue.py',work/'original.rules',work/'preview.rules',school)
+              run(root,'patch-write-fence.py',work/'preview.rules',work/'atomic.rules','--atomic-stamp')
+              run(root,'patch-client-allocator.py',work/'atomic.rules',work/'pool.rules')
+              run(root,'patch-visitor-allocator.py',work/'pool.rules',work/'visitor.rules')
+              run(root,'patch-execution-queue.py',work/'visitor.rules',work/'confirm.rules',school)
+              run(root,'patch-family-allocator-access.py',work/'confirm.rules',work/'candidate.rules')
+              run(root,'stage-ui.py',work,target,'--preview-queue')
+              run(root,'stage-backup-envelope.py',work/'developer-release.js')
+              run(root,'stage-epoch-ui.py',work,school)
+              run(root,'stage-client-allocation.py',work)
+              run(root,'stage-visitor-allocation.py',work/'employee.js')
+              run(root,'stage-cache-epoch.py',work)
+              # Verify syntax and owner-only confirmation behavior separately.
+              for f in work.iterdir():
+                  if f.suffix in ('.js','.mjs') and subprocess.run(['node','--check',str(f)],capture_output=True).returncode:raise SystemExit('Candidate JS syntax failure: '+f.name)
+              for script in ('confirmation-ui-test.cjs','cache-epoch-test.cjs'):
+                  if subprocess.run(['node',str(root/script),str(work)],capture_output=True).returncode:raise SystemExit('Candidate behavior test failed: '+script)
+              assert (work/'release-version.json').read_bytes()==original['release-version.json']
+              assert get(prefix+'releases/cloud.firestore')['rulesetName']==old
+              with ThreadPoolExecutor(max_workers=5) as pool:after=dict(pool.map(download,names))
+              if original!=after:raise SystemExit('Live asset changed during audit; retry')
+              changed=sorted(f.name for f in work.iterdir() if f.suffix in ('.js','.mjs') and original.get(f.name)!=f.read_bytes())
+              print('PASS: staged school-local full candidate; unchanged live release; syntax / owner-only UI / cache checks passed.')
+              print('CANDIDATE:',json.dumps({'school':target,'changedAssetCount':len(changed),'rulesHash':hashlib.sha256((work/'candidate.rules').read_bytes()).hexdigest(),'changedAssets':changed}))
+          PYCODE
