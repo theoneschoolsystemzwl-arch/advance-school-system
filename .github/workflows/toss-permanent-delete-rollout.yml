@@ -98,14 +98,14 @@ jobs:
             number: "456392479999"
             school: S03
             rules: 993e1facc70dd21dc1b5b8a530c3404c63cec39234d21d1c8fe9a487fcae7595
-            hosting: 29a923709e37767f27b69419a0978faa71d14d1337ebcae8ad7c613decc4009b
-            writers: f56196bc779e276125e1f8db76c0ecafc734262d28249b329b5dbe39d867fb65
+            hosting: 38ef3deba7be32a358f42b8a0c6e56ee20b375ad3d4a3937b93f2c7cf62fd9c8
+            writers: f4371ab6dc552949d72e38337f3627b2420e01586f894d5c139a7a2952438cdf
           - project: toss-school-nine
             number: "442839454580"
             school: S09
             rules: 64238c10aa44054f9396435eda95e0df2e935bb9162bdb6fb14884dea7a009aa
-            hosting: 4ed38d00cafe7ae794abf7d3642620dd0a27e926582e46d1da055bb4ef16dfb6
-            writers: 47983d980c4f59738e952bf6f19598cad5fb70ec95be5946b0f9d665565e958b
+            hosting: e81b1b7eaeeb6a29f50db45cd1fec5d28c604607cb40eef9227ad727c19f0f5b
+            writers: e084ed5f9b1aae0843e2f875b931ab25df68985f5a9165190ca5bf2e2ea96258
           - project: toss-school-ten
             number: "652992255227"
             school: S10
