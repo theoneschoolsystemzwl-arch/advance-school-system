@@ -12,6 +12,15 @@ VERIFIED_PREDECESSORS={
     False: '177e35f950826ba46e59ceff1a8893ea4722ce6bed524e7d78d4b271386d3742',
     True: 'd2806cccace1420c46bf71d369ad324852e8d4d37f075137f69aab0a0115382a',
 }
+# Reproduced byte-for-byte from successful Master artifact 16148916075
+# (run 48017724376, SHA256 88b2ae84732827567a11caf7dcb5f6041ba2def3ba84cb2fc2bbdaeeee1e79d7).
+# Release 157 was deployed with the same UID substitution and, for S08-S17,
+# the exact pinned subscription guard and public-presentation transformation.
+RELEASE_157_SHA='ee5c2bcea8c44f8d29f3df98b63ae36c46d8a612'
+RELEASE_157_PREDECESSORS={
+    False: 'b3d8d22fd60a92577682a8c8198d4d911876d2948f63c4ed361132cde608e856',
+    True: 'cd35dc6f958ec4510194040db4656772b3169a771d142930aaa6313e44a0533e',
+}
 OWNER_PATTERN=re.compile(r"function owner\(\) \{ return request\.auth != null && request\.auth\.uid == '([A-Za-z0-9_-]{10,128})'; \}")
 SCHOOLS='one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen'.split()
 def exact_installed_predecessor(live,desired,project):
@@ -26,13 +35,15 @@ def exact_installed_predecessor(live,desired,project):
     if ('function schoolWritable()' in live)!=guarded or ('function schoolWritable()' in desired)!=guarded:return False
     if MASTER_UID in live or MASTER_UID in desired:return False
     digest=hashlib.sha256(live.replace(actual[0],MASTER_UID).strip().encode()).hexdigest()
-    return digest==VERIFIED_PREDECESSORS[guarded]
+    if digest==VERIFIED_PREDECESSORS[guarded]: return (INSTALLED_SHA,120)
+    if digest==RELEASE_157_PREDECESSORS[guarded]: return (RELEASE_157_SHA,157)
+    return False
 
-def verify_installed_manifest(project):
+def verify_installed_manifest(project, predecessor):
     school='S%02d'%(SCHOOLS.index(project.removeprefix('toss-school-'))+1)
     with urllib.request.urlopen('https://'+project+'.web.app/release-version.json',timeout=20) as r:
         m=json.load(r)
-    assert m.get('edition')=='school' and m.get('schoolId')==school and m.get('version')==INSTALLED_SHA and m.get('releaseNumber')==120, 'School installed release is not reviewed 1.12.9; no change'
+    assert m.get('edition')=='school' and m.get('schoolId')==school and m.get('version')==predecessor[0] and m.get('releaseNumber')==predecessor[1], 'School installed release does not match exact reviewed rules; no change'
 
 def main():
     p=os.environ['PROJECT']
@@ -51,9 +62,10 @@ def main():
     old,live=current()
     if live!=desired.strip():
         if live not in reviewed:
-            assert exact_installed_predecessor(live,desired,p),'Unexpected school rules; no change'
-            verify_installed_manifest(p)
-            print(p,'exact reviewed 1.12.9 predecessor verified')
+            predecessor=exact_installed_predecessor(live,desired,p)
+            assert predecessor,'Unexpected school rules; no change'
+            verify_installed_manifest(p,predecessor)
+            print(p,'exact reviewed predecessor verified:',predecessor[1])
         new=req('projects/'+p+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})['name']
         assert current()[0]==old,'Concurrent school rules update; no change'
         req(release+'?updateMask=rulesetName','PATCH',{'release':{'name':release,'rulesetName':new}})
