@@ -8,6 +8,7 @@ import {getAuth} from 'firebase-admin/auth';
 import {loadWorkspace} from './firebase-inspector.mjs';
 import {assertProject} from './project-scope.mjs';
 import {stageAllocatorMigration} from './allocator-migration.mjs';
+import {planLegacyStaffMigration} from './legacy-staff-migration.mjs';
 const projectId=process.env.GOOGLE_CLOUD_PROJECT,ownerUid=process.env.TOSS_OWNER_UID;
 assertProject(projectId);if(!ownerUid||ownerUid.includes('/'))throw Error('School-local Owner required.');
 const app=initializeApp({projectId,credential:applicationDefault()});
@@ -65,15 +66,20 @@ try{
    for(const m of text.matchAll(/(?:^|[^A-Z0-9])((?:EMP|AC|ST|TV|PV|AV|[ATEV])[1-9]\d{0,8})(?=$|[^0-9A-Z])/g))historical.add(m[1]);
   }
  }
- let migrationStatus='requires verified existing counters';
- if(registrySnap.exists&&int(family.nextAccount)&&int(family.nextAdmission)&&!malformed&&!requiredStaffMissing&&staffOwnerPresent){
+ let migrationStatus='requires verified existing counters',legacyMappingsPlanned=null;
+ if(int(family.nextAccount)&&int(family.nextAdmission)&&!malformed){
   try{
-   const plan=stageAllocatorMigration({projectId,workspace:w,registry:registrySnap.data(),visitorCounters:Object.fromEntries(counters),accountIds,visitorIds,extraHistoricalIds:[...historical]});
+   let candidate=w,registry=registrySnap.exists?registrySnap.data():null;
+   if(!registry){
+    const legacy=planLegacyStaffMigration({projectId,workspace:w,historicalIds:[...historical],accountIds});
+    candidate=legacy.workspace;registry=legacy.registry;legacyMappingsPlanned=legacy.newMappingCount;
+   }
+   const plan=stageAllocatorMigration({projectId,workspace:candidate,registry,visitorCounters:Object.fromEntries(counters),accountIds,visitorIds,extraHistoricalIds:[...historical]});
    if(Object.keys(plan.pools).length===10&&Object.values(plan.pools).every(x=>x.released.length===0))migrationStatus='candidate generated; no writes';
   }catch{migrationStatus='review required; no writes'}
  }
  console.log('School allocator preflight:',JSON.stringify({staffCount:staffEntries.length,staffMissingIdentityCount:requiredStaffMissing,duplicateEmployeeIdCount:empIds.length-new Set(empIds).size,ownerEmployeeIdentityPresent:staffOwnerPresent,staffRegistryPresent:registrySnap.exists,
   parentCounterPresent:int(family.nextAccount),studentCounterPresent:int(family.nextAdmission),accountDocumentCount:accounts.length,routeDocumentCount:routes.length,visitorDocumentCount:visitors.length,visitorCounterCount:counters.length,malformedIdCount:malformed,
-  historicalChunkCount:chunks.length,historicalSerialTokenCount:historical.size,authInventory,authCount:authInventory==='complete'?authCount:null,unmappedAuthCount:authInventory==='complete'?unmapped:null,migrationStatus}));
+  historicalChunkCount:chunks.length,historicalSerialTokenCount:historical.size,authInventory,authCount:authInventory==='complete'?authCount:null,unmappedAuthCount:authInventory==='complete'?unmapped:null,legacyMappingsPlanned,migrationStatus}));
 }catch{console.error('School allocation preflight failed closed; no changes.');process.exitCode=1}
 finally{await deleteApp(app)}
