@@ -5,7 +5,24 @@ const {createHash}=require('node:crypto');
 const {PATH}=require('./maintenance-fence.cjs');
 const {COLLECTION}=require('./record-reservations.cjs');
 const projectId='school-synthetic',ownerUid='owner-synthetic',root='advanceOwnerWorkspace/'+ownerUid;
-const initial={academic:{familyRegistry:{parents:{AC1:{name:'Delete'},AC10:{name:'Keep'}},students:{ST1:{account:'AC1'},ST2:{account:'AC1'},ST10:{account:'AC10'}}},sessions:[{id:'2026',familyAccounts:{AC1:{},AC10:{}},familyEnrollments:{ST1:{account:'AC1'},ST2:{account:'AC1'},ST10:{account:'AC10'}}}],archivedSessions:[{id:'2023',familyAccounts:{AC1:{}},familyEnrollments:{ST1:{account:'AC1'}}}]}};
+function academicYear(id){
+ return {
+  id,
+  familyAccounts:{AC1:{feeLedgerPayments:[{amount:500}]},AC10:{feeLedgerPayments:[{amount:250}]}},
+  familyEnrollments:{ST1:{account:'AC1'},ST2:{account:'AC1'},ST10:{account:'AC10'}},
+  yearResults:{ST1:[51],ST2:[52],ST10:[60]},
+  fridayExamResults:{[id+'-01-06']:{ST1:[15],ST2:[16],ST10:[20]}},
+  tossAttendance:{student:{ST1:{present:3},ST2:{present:4},ST10:{present:5}}}
+ };
+}
+const initial={academic:{
+ familyRegistry:{
+  parents:{AC1:{name:'Delete'},AC10:{name:'Keep'}},
+  students:{ST1:{account:'AC1'},ST2:{account:'AC1'},ST10:{account:'AC10'}}
+ },
+ sessions:[academicYear('2026')],
+ archivedSessions:[academicYear('2023')]
+}};
 const snapshot=JSON.stringify(initial),workspaceHash=createHash('sha256').update(snapshot).digest('hex');
 function harness(){
  const rows=new Map([[root,{data:{snapshot,revision:1}}],[PATH,{data:{projectId,ownerUid,phase:'idle',epoch:0,operation:null}}],['advanceSparkAccounts/AC1',{data:{uid:'family1',alias:'family1@example.invalid'},version:{seconds:10,nanoseconds:0}}],['advanceSparkAccounts/AC10',{data:{uid:'family10',alias:'family10@example.invalid'},version:{seconds:10,nanoseconds:0}}],[root+'/chunks/g'+'f'.repeat(32)+'-0',{data:{content:'obsolete'}}]]);
@@ -40,8 +57,15 @@ function harness(){
  assert.deepEqual(result,{status:'complete',id:'AC1',released:['AC1','ST1','ST2']});
  assert(h.users.has('family10'));assert(!h.users.has('family1'));assert(h.rows.has('advanceSparkAccounts/AC10'));
  const final=JSON.parse(h.rows.get(root).data.snapshot);
- assert(final.academic.familyRegistry.parents.AC10);assert(!final.academic.familyRegistry.parents.AC1);assert(!final.academic.archivedSessions[0].familyEnrollments.ST1);
- assert(!final.academic.familyRegistry.students.ST2);assert(!final.academic.sessions[0].familyEnrollments.ST2);assert(final.academic.familyRegistry.students.ST10);
+ assert.deepEqual(Object.keys(final.academic.familyRegistry.parents),['AC10']);
+ assert.deepEqual(Object.keys(final.academic.familyRegistry.students),['ST10']);
+ for(const year of [...final.academic.sessions,...final.academic.archivedSessions]){
+  assert.deepEqual(year.familyAccounts,{AC10:{feeLedgerPayments:[{amount:250}]}});
+  assert.deepEqual(year.familyEnrollments,{ST10:{account:'AC10'}});
+  assert.deepEqual(year.yearResults,{ST10:[60]});
+  assert.deepEqual(year.fridayExamResults,{[year.id+'-01-06']:{ST10:[20]}});
+  assert.deepEqual(year.tossAttendance.student,{ST10:{present:5}});
+ }
  assert.equal(h.rows.get(COLLECTION+'/ST2').data.status,'free');
  assert.equal(h.rows.get(COLLECTION+'/AC1').data.status,'free');assert.equal(h.rows.get(COLLECTION+'/ST1').data.status,'free');assert.equal(h.rows.get(PATH).data.phase,'idle');assert.equal(h.operations.size,0);
  const broken=harness();broken.enable();broken.denyVerification();p=await broken.server.preview('owner','AC1');
