@@ -1,4 +1,4 @@
-name: TOSS permanent deletion - S02 dormant pilot publish
+name: TOSS permanent deletion - verified dormant rollout
 on:
   workflow_dispatch:
   push:
@@ -14,11 +14,31 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 4
       matrix:
         include:
-          - project: toss-school-two
-            number: "377404364077"
+          - project: toss-school-seven
+            number: "1000210090294"
+          - project: toss-school-fourteen
+            number: "806615463273"
+          - project: toss-school-five
+            number: "1045908019122"
+          - project: toss-school-twelve
+            number: "873152124300"
+          - project: toss-school-thirteen
+            number: "395497832548"
+          - project: toss-school-one
+            number: "989688132571"
+          - project: toss-school-sixteen
+            number: "233433053566"
+          - project: advance-school-system-zwl-2026
+            number: "175725072379"
+          - project: toss-school-eleven
+            number: "1006539370515"
+          - project: toss-school-six
+            number: "244532203384"
+          - project: toss-school-fifteen
+            number: "600948047025"
     steps:
       - name: Authenticate only as the school-local worker
         id: auth
@@ -171,7 +191,8 @@ jobs:
               if result.returncode:
                   raise SystemExit('Candidate compatibility blocked in '+script)
 
-          if school!='toss-school-two':raise SystemExit('Explicit S02 canary only')
+          verified={"S07":"8011a3e8e889f9c1b1eabd51a898d3793cdd6c2cd93a0e6050b0885a8efef5f5","S14":"76162f0436f51fb8be046801fa1f3e31662f3b3b237bdde3f513ea2726381b2b","S05":"b46f43888290a1953f6028879d831481cc51ba601668d922a462e4f79e551a99","S12":"5f61d93dddcbfcb5ff23b1a5f1c6f1cc1acee569312bf151b4b472b92f56d932","S13":"728a7fd11baeae71e08ff16aef668066be223b42a8f6eeda781f5a7fb499d54b","S01":"b1f9367ff9b43be35645d5f9785df1c294180dd7b5b05c492a8651d1a2f8072b","S16":"e41e49586268e8184ff44ba7aebb09c75bc7717dedebecda3cb913ef003e1545","MASTER":"d3975c55d0f260502f978e9640d08facc71f90febbce3a768fabd66a90e03269","S11":"9464e5a26b50b71634485e60533fc343dd010fe486a4c5d3f98a11491a2d6f69","S06":"177fd1249985bf5011f2bc2f7cba0e0c499061759c68c0dc6432ffc86b2bc0e8","S15":"134e8892e2d119ecb329e47c9dc4e0a9bbc9aa4b189286ccb8110a6a77e57aed"}
+          if target not in verified:raise SystemExit('Target did not pass all exact emulator checks')
           import gzip,time,urllib.parse
           site='sites/'+school
           def hosting(path,method='GET',body=None,**query):
@@ -266,8 +287,8 @@ jobs:
               if original!=after:raise SystemExit('Live asset changed during audit; retry')
               changed=sorted(f.name for f in work.iterdir() if f.suffix in ('.js','.mjs') and original.get(f.name)!=f.read_bytes())
               print('PASS: staged school-local full candidate; unchanged live release; syntax / owner-only UI / cache checks passed.')
-              # S02 passed six independent loopback tests on this exact rules digest.
-              expected='9b01714c5f5c5788e6f108cdd5b8ba342914acf58ecd3bbd8cbd0b78c7e74e22'
+              # Every target passed six independent loopback tests on this exact rules digest.
+              expected=verified[target]
               desired=(work/'candidate.rules').read_bytes()
               if hashlib.sha256(desired).hexdigest()!=expected:raise SystemExit('Previously tested rules digest changed')
               if current()!=old_host or get(prefix+'releases/cloud.firestore')['rulesetName']!=old:raise SystemExit('Concurrent live release; no publication')
@@ -319,7 +340,7 @@ jobs:
                   if get(prefix+'releases/cloud.firestore')['rulesetName']==new_rules:switch_rules(old)
                   print('Previous Hosting and rules restored when still owned by this rollout.')
                   raise
-              print('PASS: S02 dormant Owner permanent-delete foundation is LIVE; all unchanged assets preserved; deletion execution remains disabled; no user data written.')
+              print('PASS: '+target+' dormant Owner permanent-delete foundation is LIVE; all unchanged assets preserved; deletion execution remains disabled; no user data written.')
 
               print('CANDIDATE:',json.dumps({'school':target,'changedAssetCount':len(changed),'rulesHash':hashlib.sha256((work/'candidate.rules').read_bytes()).hexdigest(),'changedAssets':changed}))
           PYCODE
