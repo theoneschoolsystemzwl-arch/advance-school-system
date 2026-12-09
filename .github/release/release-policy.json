@@ -1,8 +1,8 @@
 {
   "kind": "development",
-  "title": "Visible Family ID and Password control on Parents cards",
-  "notesUr": "ہر AC فیملی کارڈ، والدین کی پروفائل اور داخلہ ایڈٹ فارم میں نمایاں Family ID / Password بٹن، ایک ہی محفوظ فیملی لاگ ان۔",
+  "title": "Authorized Master release rollout to connected schools",
+  "notesUr": "تمام مجاز، منسلک سکولوں کے لیے ماسٹر کی تازہ ترین تصدیق شدہ اپڈیٹ۔ انفرادی اپڈیٹ اجازت اور سکیورٹی چیک برقرار۔",
   "requiredFeatures": [],
-  "masterOnly": true,
+  "masterOnly": false,
   "excludedSchoolIds": []
 }
