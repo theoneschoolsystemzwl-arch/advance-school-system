@@ -1,8 +1,8 @@
 {
   "name": "toss-permanent-delete-development",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "type": "module",
-  "scripts": {"test":"node --test test.mjs firebase-inspector-test.mjs project-scope-test.mjs external-cleanup-test.mjs","test:emulator":"node emulator-test.mjs","test:fence-emulator":"node fence-emulator-test.mjs","start":"node preview-server.mjs"},
+  "scripts": {"test":"node --test test.mjs firebase-inspector-test.mjs project-scope-test.mjs external-cleanup-test.mjs allocator-migration-test.mjs storage-inspector-test.mjs","test:emulator":"node emulator-test.mjs","test:fence-emulator":"node fence-emulator-test.mjs","start":"node preview-server.mjs"},
   "dependencies":{"firebase-admin":"14.6.0"}
 }
