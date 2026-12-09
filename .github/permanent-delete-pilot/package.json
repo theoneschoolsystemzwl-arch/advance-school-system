@@ -1,0 +1,8 @@
+{
+  "name": "toss-school17-permanent-delete-pilot",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {"test":"node --test test.mjs firebase-inspector-test.mjs","test:emulator":"node emulator-test.mjs","start":"node preview-server.mjs"},
+  "dependencies":{"firebase-admin":"14.6.0"}
+}
