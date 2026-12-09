@@ -1,0 +1,104 @@
+    // BEGIN TOSS SELF APPLICANT PORTAL
+    function avKey(id) { return id.matches('[a-z0-9][a-z0-9-]{0,23}'); }
+    function avP(id) { return /databases/$(database)/documents/advanceVisitorProfiles/$(id); }
+    function avR(id) { return /databases/$(database)/documents/advanceVisitorLogins/$(id); }
+    function avU(uid) { return /databases/$(database)/documents/advanceVisitorUids/$(uid); }
+    function avPasswordAuth() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password'; }
+    function avAccount(id) {
+      return avPasswordAuth() && exists(avP(id)) && get(avP(id)).data.uid == request.auth.uid &&
+        get(avP(id)).data.alias == request.auth.token.email;
+    }
+    function avActive(id) { return avAccount(id) && get(avP(id)).data.resetRequired == false; }
+    function avLinked() { return avPasswordAuth() && exists(avU(request.auth.uid)) && avActive(get(avU(request.auth.uid)).data.id); }
+    function avAliasValid(alias,id) { return alias is string && alias.matches('visitor-'+id+'-[a-f0-9]{16}@[a-z0-9-]+[.]firebaseapp[.]com'); }
+    function avProfileValid(d,id) {
+      return avKey(id) && d.keys().hasAll(['uid','name','phone','photo','alias','resetRequired','job','admission','createdAt','updatedAt']) &&
+        d.keys().hasOnly(['uid','name','phone','photo','alias','resetRequired','job','admission','createdAt','updatedAt']) &&
+        applicantText(d.uid,128) && applicantText(d.name,100) && d.phone is string && d.phone.matches('03[0-9]{9}') &&
+        d.photo is string && d.photo.size() <= 125000 && d.photo.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+') &&
+        avAliasValid(d.alias,id) && d.job is bool && d.admission is bool && (d.job || d.admission) &&
+        d.resetRequired is bool && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+    function avLinks(d,id) {
+      return getAfter(avR(id)).data.alias == d.alias && getAfter(avU(d.uid)).data.id == id;
+    }
+    match /advanceVisitorLogins/{id} {
+      // Only the synthetic authentication alias is exposed by exact ID, never private profile data.
+      allow get: if avKey(id);
+      allow list, delete: if false;
+      allow create: if avPasswordAuth() && avKey(id) && request.resource.data.keys().hasOnly(['alias']) &&
+        request.resource.data.alias == request.auth.token.email && avAliasValid(request.resource.data.alias,id) &&
+        getAfter(avP(id)).data.uid == request.auth.uid && getAfter(avP(id)).data.alias == request.resource.data.alias;
+      allow update: if applicantManager() && avKey(id) && request.resource.data.keys().hasOnly(['alias']) &&
+        avAliasValid(request.resource.data.alias,id) && request.resource.data.alias != resource.data.alias &&
+        getAfter(avP(id)).data.alias == request.resource.data.alias && getAfter(avP(id)).data.resetRequired == true;
+    }
+    match /advanceVisitorUids/{uid} {
+      allow get: if applicantManager() || (avPasswordAuth() && uid == request.auth.uid);
+      allow list, update, delete: if false;
+      allow create: if (applicantManager() || (avPasswordAuth() && uid == request.auth.uid)) &&
+        request.resource.data.keys().hasOnly(['id']) && avKey(request.resource.data.id) &&
+        getAfter(avP(request.resource.data.id)).data.uid == uid;
+    }
+    match /advanceVisitorProfiles/{id} {
+      function selfUpdate() {
+        let d=request.resource.data;
+        return avAccount(id) && d.diff(resource.data).affectedKeys().hasOnly(['job','admission','resetRequired','updatedAt']) &&
+          d.uid == resource.data.uid && (!resource.data.job || d.job) && (!resource.data.admission || d.admission) &&
+          d.resetRequired == false;
+      }
+      function managerReset() {
+        let d=request.resource.data;
+        return applicantManager() && d.diff(resource.data).affectedKeys().hasOnly(['uid','alias','resetRequired','updatedAt']) &&
+          d.uid != resource.data.uid && d.alias != resource.data.alias && d.resetRequired == true && avLinks(d,id);
+      }
+      allow get: if applicantManager() || avAccount(id);
+      allow list: if applicantManager();
+      allow create: if avPasswordAuth() && avProfileValid(request.resource.data,id) &&
+        request.resource.data.uid == request.auth.uid && request.resource.data.alias == request.auth.token.email &&
+        request.resource.data.resetRequired == false && request.resource.data.createdAt == request.time && avLinks(request.resource.data,id);
+      allow update: if avProfileValid(request.resource.data,id) && (selfUpdate() || managerReset());
+      allow delete: if false;
+      match /applications/{kind} {
+        function validApplication() {
+          let d=request.resource.data;
+          return kind in ['Teacher','Admission'] && d.type == kind &&
+            d.keys().hasAll(['type','status','payload','documents','schoolNote','updatedAt']) &&
+            d.keys().hasOnly(['type','status','payload','documents','schoolNote','updatedAt']) &&
+            applicantText(d.payload,180000) && d.documents is list && d.documents.size() <= 80 &&
+            d.schoolNote is string && d.schoolNote.size() <= 2000 && d.updatedAt == request.time;
+        }
+        function applicationKindEnabled() { return kind == 'Teacher' && get(avP(id)).data.job || kind == 'Admission' && get(avP(id)).data.admission; }
+        allow get, list: if applicantManager() || avActive(id);
+        allow create: if avActive(id) && applicationKindEnabled() && validApplication() &&
+          request.resource.data.status == 'Submitted' && request.resource.data.schoolNote == '';
+        allow update: if validApplication() && (
+          (avActive(id) && resource.data.status == 'More information required' && request.resource.data.status == 'Submitted' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payload','documents','status','updatedAt'])) ||
+          (applicantManager() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','schoolNote','updatedAt']) &&
+            request.resource.data.status in ['Submitted','Under review','Interview / appointment','Accepted','Rejected','More information required']));
+        allow delete: if false;
+      }
+      match /documents/{docId} {
+        allow get, list: if applicantManager() || avActive(id);
+        allow create: if avActive(id) && request.resource.data.keys().hasAll(['name','mime','base64','size','createdAt']) &&
+          request.resource.data.keys().hasOnly(['name','mime','base64','size','createdAt']) &&
+          applicantText(request.resource.data.name,250) && request.resource.data.mime in ['application/pdf','image/jpeg','image/png','image/webp'] &&
+          applicantText(request.resource.data.base64,466668) && request.resource.data.size is int &&
+          request.resource.data.size > 0 && request.resource.data.size <= 350000 && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+      match /messages/{messageId} {
+        allow get, list: if applicantManager() || avActive(id);
+        allow create: if request.resource.data.keys().hasAll(['sender','text','createdAt']) &&
+          request.resource.data.keys().hasOnly(['sender','text','createdAt']) &&
+          applicantText(request.resource.data.text,2000) && request.resource.data.createdAt == request.time &&
+          ((applicantManager() && request.resource.data.sender == 'school') || (avActive(id) && request.resource.data.sender == 'applicant'));
+        allow update, delete: if false;
+      }
+    }
+    // Only school-wide point value (not other employees' pay records) is read by registered applicants.
+    match /advanceSalaryPolicy/current {
+      allow get: if avLinked();
+    }
+    // END TOSS SELF APPLICANT PORTAL

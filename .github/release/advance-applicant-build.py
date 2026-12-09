@@ -18,8 +18,35 @@ def apply(root):
         assert n==1,a
     old=old.replace("B('Already have an ID? Login',applicantLogin)","B('Previously issued V-ID login',oldApplicantLogin)")
     # Keep all old data and login pathways. New registration is the default public entry.
-    s=s.replace(marker,old+'\n'+(HERE/'advance-self-applicant.js').read_text()+'\n'+marker,1)
+    s=s.replace(marker,old+'\n'+(HERE/'advance-self-applicant.js').read_text()+'\n'+(HERE/'advance-visitor-transfer.js').read_text()+'\n'+marker,1)
+    # Transfer applicant identity/photo and assessment through the existing staff agreement.
+    def replace(old,new):
+        nonlocal s
+        assert s.count(old)==1,old
+        s=s.replace(old,new,1)
+    replace('stages=advancePointSkillMigrate(saved,prior);','stages=advancePointSkillMigrate(!a&&prior.avStages?{stages:prior.avStages}:saved,prior);')
+    replace("photo:image||r?.photo||(role==='Owner'?", "photo:image||r?.photo||source?.photo||(role==='Owner'?")
+    replace('function advancePrivateAgreementDetails(f,id,role){','function advancePrivateAgreementDetails(f,id,role,source=null){')
+    replace("get=advanceAgreementDetails(host,v.details||{},role);","get=advanceAgreementDetails(host,v.details||(source?.avVisitor?source:{}),role);")
+    replace("advancePrivateAgreementDetails(f,r?.id,role):null","advancePrivateAgreementDetails(f,r?.id,role,source):null")
+    replace("radio.disabled=!!r||!unifiedStaffCanEdit(kind)", "radio.disabled=!!r||!!source?.avVisitor||!unifiedStaffCanEdit(kind)")
+    replace("if(source?.requestId)d.accepted[source.requestId]={type:role,id};try{await persist()}catch(e){", "if(source?.requestId)d.accepted[source.requestId]={type:role,id};try{await persist()}catch(e){if(source?.avVisitor)delete d.accepted[source.requestId];")
+    replace("await f.advanceDraft?.clear();preview.textContent=unifiedStaffLabel(entry);", "if(source?.avVisitor){try{await avFinishTransfer(source.avVisitor,'Teacher',[entry.employeeId,entry.id].join(' · '))}catch(e){toast('Agreement saved. Return to visitor and retry status: '+e.message)}}await f.advanceDraft?.clear();preview.textContent=unifiedStaffLabel(entry);")
     p.write_text(s)
+    academic=root/'academic.js'
+    if academic.exists():
+        a=academic.read_text()
+        old="const parent={number:z.account,name:z.people.father.name,admissionDate:z.admissionDate,"
+        assert a.count(old)==1
+        a=a.replace(old,"if(form.advanceVisitorTransfer&&Object.values(registry.parents).some(p=>p.visitorApplicationId===form.advanceVisitorTransfer.id))throw Error('Already transferred; reopen the visitor.');const parent={...(form.advanceVisitorTransfer?{visitorApplicationId:form.advanceVisitorTransfer.id}:{}),number:z.account,name:z.people.father.name,admissionDate:z.admissionDate,",1)
+        old="admissionCounter=1;render();toast('Admission saved · '+z.account"
+        assert a.count(old)==1
+        a=a.replace(old,"if(form.advanceVisitorTransfer){try{await form.advanceVisitorTransfer.finish(z.account,z.children.map(c=>c.p.ad))}catch(e){toast('Admission saved. Reopen visitor to retry status: '+e.message)}}admissionCounter=1;render();toast('Admission saved · '+z.account",1)
+        # Academic module is an IIFE, so the transfer entry point needs its private form helpers.
+        end=a.rfind('})();')
+        assert end>=0
+        a=a[:end]+(HERE/'advance-visitor-admission-transfer.js').read_text()+'\n'+a[end:]
+        academic.write_text(a)
     app=root/'app.js'
     if app.exists():
         text=app.read_text()

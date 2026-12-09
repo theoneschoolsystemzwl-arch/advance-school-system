@@ -10,7 +10,7 @@
     }
     function avActive(id) { return avAccount(id) && get(avP(id)).data.resetRequired == false; }
     function avLinked() { return avPasswordAuth() && exists(avU(request.auth.uid)) && avActive(get(avU(request.auth.uid)).data.id); }
-    function avAliasValid(alias,id) { return alias is string && alias.matches('visitor-'+id+'-[a-f0-9]{16}@[a-z0-9-]+[.]firebaseapp[.]com'); }
+    function avAliasValid(alias,id) { return alias is string && (alias.matches('visitor-'+id+'-[a-f0-9]{16}@[a-z0-9-]+[.]firebaseapp[.]com') || (id.matches('(tv|av)[1-9][0-9]*') && alias.matches('visitor-account-[a-f0-9]{16}@[a-z0-9-]+[.]firebaseapp[.]com'))); }
     function avProfileValid(d,id) {
       return avKey(id) && d.keys().hasAll(['uid','name','phone','photo','alias','resetRequired','job','admission','createdAt','updatedAt']) &&
         d.keys().hasOnly(['uid','name','phone','photo','alias','resetRequired','job','admission','createdAt','updatedAt']) &&
@@ -21,6 +21,28 @@
     }
     function avLinks(d,id) {
       return getAfter(avR(id)).data.alias == d.alias && getAfter(avU(d.uid)).data.id == id;
+    }
+    function avC(kind) { return /databases/$(database)/documents/advanceVisitorCounters/$(kind); }
+    function avNumberValid(d,id) {
+      let kind=d.job ? 'Teacher' : 'Admission';
+      let path=avC(kind);
+      return d.job != d.admission && request.auth.token.get('phone_number','') == d.phone.replace('^0','+92') &&
+        getAfter(path).data.issuedId == id &&
+        getAfter(path).data.next == (exists(path) ? get(path).data.next + 1 : 1);
+    }
+    match /advanceVisitorCounters/{kind} {
+      function counterValid() {
+        let d=request.resource.data;
+        let id=d.issuedId;
+        return avPasswordAuth() && kind in ['Teacher','Admission'] && d.keys().hasOnly(['next','issuedId']) &&
+          d.next is int && d.next > 0 && id == (kind == 'Teacher' ? 'tv' : 'av') + string(d.next) &&
+          !exists(avP(id)) && getAfter(avP(id)).data.uid == request.auth.uid &&
+          getAfter(avP(id)).data.alias == request.auth.token.email;
+      }
+      allow get: if avPasswordAuth() && kind in ['Teacher','Admission'];
+      allow list, delete: if false;
+      allow create: if counterValid() && request.resource.data.next == 1;
+      allow update: if counterValid() && request.resource.data.next == resource.data.next + 1;
     }
     match /advanceVisitorLogins/{id} {
       // Only the synthetic authentication alias is exposed by exact ID, never private profile data.
@@ -56,7 +78,7 @@
       allow list: if applicantManager();
       allow create: if avPasswordAuth() && avProfileValid(request.resource.data,id) &&
         request.resource.data.uid == request.auth.uid && request.resource.data.alias == request.auth.token.email &&
-        request.resource.data.resetRequired == false && request.resource.data.createdAt == request.time && avLinks(request.resource.data,id);
+        request.resource.data.resetRequired == false && request.resource.data.createdAt == request.time && avLinks(request.resource.data,id) && avNumberValid(request.resource.data,id);
       allow update: if avProfileValid(request.resource.data,id) && (selfUpdate() || managerReset());
       allow delete: if false;
       match /applications/{kind} {
@@ -76,7 +98,7 @@
           (avActive(id) && resource.data.status == 'More information required' && request.resource.data.status == 'Submitted' &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payload','documents','status','updatedAt'])) ||
           (applicantManager() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','schoolNote','updatedAt']) &&
-            request.resource.data.status in ['Submitted','Under review','Interview / appointment','Accepted','Rejected','More information required']));
+            request.resource.data.status in ['Submitted','Under review','Interview / appointment','Accepted','Rejected','More information required','Appointed successful','Admission successful'] && (!(resource.data.status in ['Appointed successful','Admission successful']) || request.resource.data.status == resource.data.status) && (request.resource.data.status != 'Appointed successful' || kind == 'Teacher') && (request.resource.data.status != 'Admission successful' || kind == 'Admission')));
         allow delete: if false;
       }
       match /documents/{docId} {
