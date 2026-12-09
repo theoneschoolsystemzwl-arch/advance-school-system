@@ -13,6 +13,10 @@ on:
         description: Make one masked Master Firestore read and report its status
         type: boolean
         default: false
+      master_process_preview_only:
+        description: Process one existing Owner-requested Master preview
+        type: boolean
+        default: false
   schedule:
     - cron: '1-59/5 * * * *'
     # Verified per-school release proofs remain pinned for each scheduled worker.
@@ -24,7 +28,7 @@ jobs:
     concurrency:
       group: toss-permanent-delete-${{ matrix.project }}
       cancel-in-progress: false
-    if: (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
+    if: (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && inputs.master_process_preview_only != true && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -467,7 +471,7 @@ jobs:
           fi
 
   remaining-iam-audit:
-    if: (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    if: (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && inputs.master_process_preview_only != true && github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -799,22 +803,24 @@ jobs:
           create_credentials_file: true
           export_environment_variables: true
 
-      - name: Read only masked AC1 queue status with established Master worker
-        if: steps.workspace.outputs.ready == 'true' && (inputs.master_diagnostic_only == true || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ac1-diagnostic]')))
+      - name: Diagnose AC1 or process one Owner-requested Master preview
+        if: steps.workspace.outputs.ready == 'true' && (inputs.master_process_preview_only == true || inputs.master_diagnostic_only == true || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ac1-diagnostic]')))
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
           HOSTING_TOKEN: ${{ steps.release.outputs.access_token }}
           RULES_ACCESS_TOKEN: ${{ steps.release.outputs.access_token }}
           EXPECTED_RULES: ${{ matrix.rules }}
+          MASTER_PROCESS_PREVIEW_ONLY: ${{ inputs.master_process_preview_only }}
         run: |
           node --input-type=module <<'JS'
           import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
-          import {getFirestore} from 'firebase-admin/firestore';
+          import {FieldValue,getFirestore} from 'firebase-admin/firestore';
           import {readFile} from 'node:fs/promises';
           import {execFileSync} from 'node:child_process';
           import {getAuth} from 'firebase-admin/auth';
           import {createProductionDeletionAdapter} from './production-deletion-adapter.mjs';
+          import {createExecutionQueue} from './execution-queue.mjs';
           import {inspectManagedRetention} from './managed-retention.mjs';
           const projectId=process.env.GOOGLE_CLOUD_PROJECT;
           if(projectId!=='advance-school-system-zwl-2026')throw Error('Wrong project');
@@ -824,22 +830,13 @@ jobs:
             db.settings({preferRest:true});
             const c=(await db.doc('advancePermanentDeleteQueue/state').get()).data()||{};
             console.log('QUEUE_STATE:',JSON.stringify({previewEnabled:c.previewEnabled===true,executionEnabled:c.executionEnabled===true}));
-            const statuses=new Set(['preview-requested','preview-running','preview-ready','preview-rejected','execute-requested','executing','execution-unverified','verified-deleted']);
-            const categories=[['production verification incomplete','verification-incomplete'],['child','child-cascade-or-link'],['retention','managed-retention'],['coverage','coverage'],['reference','residual-reference'],['identity','identity'],['fingerprint','fingerprint'],['serial','serial'],['authentication','auth'],['storage','storage'],['blocked','blocked']];
-            for(const [col,fields] of [['advancePermanentDeleteRequests',['status','cascadeChildren','result.executionEnabled','result.blockers']],['advancePermanentDeleteConfirmations',['status']]]){
-              const snap=await db.collection(col).where('id','==','AC1').select(...fields).limit(100).get(),groups=new Map();
-              for(const doc of snap.docs){const d=doc.data(),blocks=Array.isArray(d.result?.blockers)?d.result.blockers:[],tags=new Set();
-                for(const b of blocks){const matches=categories.filter(([needle])=>String(b).toLowerCase().includes(needle)).map(([,tag])=>tag);for(const tag of matches.length?matches:['other-review-required'])tags.add(tag);}
-                const summary={status:statuses.has(d.status)?d.status:'other',cascadeChildren:d.cascadeChildren??null,executionEnabled:d.result?.executionEnabled??null,blockerCount:blocks.length,blockerCategories:[...tags].sort()},key=JSON.stringify(summary);
-                groups.set(key,(groups.get(key)||0)+1);
-              }
-              console.log('AC1_QUEUE_DIAGNOSTIC:',JSON.stringify({collection:col,groups:[...groups].map(([key,count])=>({...JSON.parse(key),count}))}));
-            }
             const proofPath=process.env.RUNNER_TEMP+'/toss-proof.json';
             const proof=JSON.parse(await readFile(proofPath,'utf8'));
-            if(proof.projectId!==projectId||proof.ownerUid!==c.ownerUid)throw Error('Master proof scope mismatch');
-            const adapter=createProductionDeletionAdapter({db,auth:getAuth(app),projectId,ownerUid:proof.ownerUid,
-              timestamp:()=>{throw Error('Read-only diagnostic cannot write')},
+            if(proof.projectId!==projectId||c.projectId!==projectId||!proof.ownerUid||proof.ownerUid!==c.ownerUid)throw Error('Master proof scope mismatch');
+            const processPreview=process.env.MASTER_PROCESS_PREVIEW_ONLY==='true';
+            const auth=getAuth(app);
+            const timestamp=processPreview?()=>FieldValue.serverTimestamp():()=>{throw Error('Read-only diagnostic cannot write')};
+            const adapter=createProductionDeletionAdapter({db,auth,projectId,ownerUid:proof.ownerUid,timestamp,
               readDeploymentProof:async()=>{
                 if(Date.now()-proof.checkedAt<240000)return proof;
                 execFileSync('python3',['deployment-proof.py',proofPath,process.env.EXPECTED_RULES],{stdio:'ignore'});
@@ -851,20 +848,37 @@ jobs:
                 return proof;
               },
               inspectRetention:()=>inspectManagedRetention({projectId,tokenProvider:()=>app.options.credential.getAccessToken()})});
-            try {
-              const result=await adapter.inspect({projectId,role:'Parent',id:'AC1',cascadeChildren:true});
-              console.log('AC1_INSPECTION:',JSON.stringify({coverage:result.coverage,ambiguousReferences:result.ambiguousReferences,unknownRoots:result.counts?.unknownRoots,unresolvedReferences:result.counts?.unresolvedReferences}));
-            }catch(error){
-              const message=String(error?.message||'');
-              const reviewed=/^(?:Production activation certificate absent or incomplete|Public school generation not synchronized|School write fence state changed|Staff identity registry incomplete|School serial pool invalid|Fresh verified cloud deployment required|Managed storage and backup absence not verified|Unmapped authentication identity|Protected (?:Auth inventory changed|identity became linked or repeated)|Missing reviewed evidence|[A-Za-z ]+ inventory cap exceeded)\.$/;
-              console.log('AC1_INSPECTION:',JSON.stringify({blocker:reviewed.test(message)?message:'Unclassified verification error',code:Number.isInteger(error?.code)?error.code:null}));
+            if(processPreview){
+              const queue=createExecutionQueue({db,auth,adapter,projectId,ownerUid:proof.ownerUid,timestamp});
+              const result=await queue.previewOne();
+              console.log('MASTER_OWNER_PREVIEW:',JSON.stringify({status:result.status,blockerCount:result.blockerCount??0}));
+            }else{
+              const statuses=new Set(['preview-requested','preview-running','preview-ready','preview-rejected','execute-requested','executing','execution-unverified','verified-deleted']);
+              const categories=[['production verification incomplete','verification-incomplete'],['child','child-cascade-or-link'],['retention','managed-retention'],['coverage','coverage'],['reference','residual-reference'],['identity','identity'],['fingerprint','fingerprint'],['serial','serial'],['authentication','auth'],['storage','storage'],['blocked','blocked']];
+              for(const [col,fields] of [['advancePermanentDeleteRequests',['status','cascadeChildren','result.executionEnabled','result.blockers']],['advancePermanentDeleteConfirmations',['status']]]){
+                const snap=await db.collection(col).where('id','==','AC1').select(...fields).limit(100).get(),groups=new Map();
+                for(const doc of snap.docs){const d=doc.data(),blocks=Array.isArray(d.result?.blockers)?d.result.blockers:[],tags=new Set();
+                  for(const b of blocks){const matches=categories.filter(([needle])=>String(b).toLowerCase().includes(needle)).map(([,tag])=>tag);for(const tag of matches.length?matches:['other-review-required'])tags.add(tag);}
+                  const summary={status:statuses.has(d.status)?d.status:'other',cascadeChildren:d.cascadeChildren??null,executionEnabled:d.result?.executionEnabled??null,blockerCount:blocks.length,blockerCategories:[...tags].sort()},key=JSON.stringify(summary);
+                  groups.set(key,(groups.get(key)||0)+1);
+                }
+                console.log('AC1_QUEUE_DIAGNOSTIC:',JSON.stringify({collection:col,groups:[...groups].map(([key,count])=>({...JSON.parse(key),count}))}));
+              }
+              try {
+                const result=await adapter.inspect({projectId,role:'Parent',id:'AC1',cascadeChildren:true});
+                console.log('AC1_INSPECTION:',JSON.stringify({coverage:result.coverage,ambiguousReferences:result.ambiguousReferences,unknownRoots:result.counts?.unknownRoots,unresolvedReferences:result.counts?.unresolvedReferences}));
+              }catch(error){
+                const message=String(error?.message||'');
+                const reviewed=/^(?:Production activation certificate absent or incomplete|Public school generation not synchronized|School write fence state changed|Staff identity registry incomplete|School serial pool invalid|Fresh verified cloud deployment required|Managed storage and backup absence not verified|Unmapped authentication identity|Protected (?:Auth inventory changed|identity became linked or repeated)|Missing reviewed evidence|[A-Za-z ]+ inventory cap exceeded)\.$/;
+                console.log('AC1_INSPECTION:',JSON.stringify({blocker:reviewed.test(message)?message:'Unclassified verification error',code:Number.isInteger(error?.code)?error.code:null}));
+              }
             }
           }finally{await deleteApp(app)}
           JS
 
       - name: Verify complete live Master dry-run and initialize dormant queue only
         id: prepare
-        if: inputs.master_diagnostic_only != true && steps.workspace.outputs.ready == 'true'
+        if: inputs.master_process_preview_only != true && inputs.master_diagnostic_only != true && steps.workspace.outputs.ready == 'true'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
@@ -929,7 +943,7 @@ jobs:
 
           if [ -f "$RUNNER_TEMP/toss-can-activate" ]; then echo 'ready=true' >> "$GITHUB_OUTPUT"; else echo 'ready=false' >> "$GITHUB_OUTPUT"; fi
       - name: Refresh existing Master release identity after full inventory
-        if: inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true'
+        if: inputs.master_process_preview_only != true && inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true'
         id: refresh
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
@@ -939,7 +953,7 @@ jobs:
           access_token_lifetime: 300s
           create_credentials_file: false
       - name: Recheck exact audited deployment before migration fence
-        if: inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true'
+        if: inputs.master_process_preview_only != true && inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           HOSTING_TOKEN: ${{ steps.refresh.outputs.access_token }}
@@ -956,7 +970,7 @@ jobs:
           assert p['hostingHash']==os.environ['EXPECTED_HOSTING'] and p['writerAuditHash']==os.environ['EXPECTED_WRITERS']
           PY
       - name: Refresh scoped Master runtime identity
-        if: inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true'
+        if: inputs.master_process_preview_only != true && inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true'
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
@@ -964,7 +978,7 @@ jobs:
           create_credentials_file: true
           export_environment_variables: true
       - name: Activate Master only if real complete migration passes under fence
-        if: inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true'
+        if: inputs.master_process_preview_only != true && inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
@@ -1015,7 +1029,7 @@ jobs:
             node production-queue-runner.mjs
           fi
       - name: Process only the existing Owner-requested AC1 preview without deletion
-        if: inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true' && github.event_name == 'push' && contains(github.event.head_commit.message, '[ac1-preview]')
+        if: inputs.master_process_preview_only != true && inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true' && github.event_name == 'push' && contains(github.event.head_commit.message, '[ac1-preview]')
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
