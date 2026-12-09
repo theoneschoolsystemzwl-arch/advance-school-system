@@ -374,7 +374,7 @@ jobs:
   master-auth-mapping-diagnostic:
     if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -451,122 +451,53 @@ jobs:
               if(match)categories.matchesKnownAccountId++;
             }
             console.log('MASTER_AUTH_MAPPING:',JSON.stringify(categories));
+            const evidence=unmatched.map(u=>({uid:u.uid,email:u.email?.toLowerCase()||'',refs:0,serialInAlias:!!(u.email&&/(?:^|[^a-z0-9])(?:emp|ac|st|tv|pv|av|[atev])[1-9]\d{0,8}(?=$|[^a-z0-9])/i.test(u.email))}));
+            let scanned=0;
+            function matches(v,item){
+              if(typeof v==='string')return v.includes(item.uid)||!!(item.email&&v.toLowerCase().includes(item.email));
+              if(Array.isArray(v))return v.some(x=>matches(x,item));
+              if(v&&Object.getPrototypeOf(v)===Object.prototype)return Object.entries(v).some(([k,x])=>matches(k,item)||matches(x,item));
+              return false;
+            }
+            async function walk(col){
+              const refs=await col.listDocuments();
+              scanned+=refs.length;if(scanned>4000)throw Error('Complete orphan reference scan exceeds cap');
+              for(let i=0;i<refs.length;i+=12){
+                const batch=refs.slice(i,i+12);
+                const [snaps,children]=await Promise.all([db.getAll(...batch),Promise.all(batch.map(x=>x.listCollections()))]);
+                for(let a=0;a<batch.length;a++){
+                  const d=snaps[a];
+                  for(const item of evidence)if(matches(d.ref.path,item)||d.exists&&matches(d.data(),item))item.refs++;
+                  for(const child of children[a])await walk(child);
+                }
+              }
+            }
+            for(const root of await db.listCollections())await walk(root);
+            console.log('MASTER_ORPHAN_REFERENCE_AUDIT:',JSON.stringify({orphanCount:evidence.length,scannedDocuments:scanned,withReferences:evidence.filter(x=>x.refs>0).length,withoutReferences:evidence.filter(x=>x.refs===0).length,serialLikeAliasCount:evidence.filter(x=>x.serialInAlias).length}));
+
             console.log('Read-only mapping categories; no account information or user data changed.');
           }catch{console.error('Master mapping diagnostic failed safely; no writes.');process.exitCode=1}
           finally{await deleteApp(app)}
           JS
 
-  newly-authorized-rollout:
+  new-school-activation-preflight:
     if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 6
       matrix:
         include:
           - project: toss-school-three
             number: "456392479999"
+            school: S03
+            rules: 993e1facc70dd21dc1b5b8a530c3404c63cec39234d21d1c8fe9a487fcae7595
           - project: toss-school-four
             number: "1008602959342"
+            school: S04
+            rules: 3213b48afc3cac6e652d023bbda6b99c5399f0e9329677c61a6875a51bc160cd
     steps:
-      - name: Authenticate only as the school-local worker
-        id: auth
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
-        with:
-          workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
-          service_account: toss-permanent-delete-v2@${{ matrix.project }}.iam.gserviceaccount.com
-          token_format: access_token
-          access_token_lifetime: 300s
-          create_credentials_file: false
-      - name: Verify scoped IAM; no school data touched
-        env:
-          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-          SCHOOL_PROJECT: ${{ matrix.project }}
-        run: |
-          python3 - <<'PYCODE'
-          import os,json,urllib.request,urllib.error
-          school=os.environ['SCHOOL_PROJECT']
-          projects=['advance-school-system-zwl-2026']+['toss-school-'+x for x in 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen'.split()]
-          assert school in projects[:-1]
-          required=set('datastore.entities.get datastore.entities.list datastore.entities.create datastore.entities.update datastore.entities.delete firebaseauth.users.get firebaseauth.users.update firebaseauth.users.delete storage.buckets.list storage.objects.list storage.objects.get datastore.databases.list datastore.databases.getMetadata datastore.backups.list datastore.backupSchedules.list'.split())
-          forbidden=set('firebaseauth.users.create storage.objects.create storage.objects.delete resourcemanager.projects.setIamPolicy iam.serviceAccounts.setIamPolicy iam.serviceAccountKeys.create iam.roles.create iam.roles.update firebaserules.rulesets.create firebaserules.releases.update firebasehosting.sites.update'.split())
-          mutation=set('datastore.entities.create datastore.entities.update datastore.entities.delete firebaseauth.users.update firebaseauth.users.delete storage.objects.create storage.objects.delete'.split())
-          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
-          def permissions(project,perms,other=False):
-              req=urllib.request.Request('https://cloudresourcemanager.googleapis.com/v1/projects/'+project+':testIamPermissions',data=json.dumps({'permissions':sorted(perms)}).encode(),headers=headers)
-              try:
-                  with urllib.request.urlopen(req,timeout=15) as r:return set(json.load(r).get('permissions',[]))
-              except urllib.error.HTTPError as e:
-                  if other and e.code in (403,404):return set()
-                  raise SystemExit(project+' IAM HTTP '+str(e.code))
-          actual=permissions(school,required|forbidden)
-          missing=required-actual
-          excess=forbidden&actual
-          print(school,'missing:',','.join(sorted(missing)) or 'none','unexpected:',','.join(sorted(excess)) or 'none',flush=True)
-          if missing or excess:raise SystemExit('Permission gate failed')
-          for other in projects:
-              if other!=school and permissions(other,mutation,True):
-                  raise SystemExit('Cross-project mutation access: '+other)
-          print('PASS: scoped project IAM, not application activation; no school records touched.')
-          PYCODE
-
-      - name: Read-only live schema and retention gate
-        env:
-          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-          SCHOOL_PROJECT: ${{ matrix.project }}
-        run: |
-          python3 - <<'PYCODE'
-          import os,json,urllib.request,urllib.error,urllib.parse,re
-          school=os.environ['SCHOOL_PROJECT']
-          words='one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen'.split()
-          ids={'advance-school-system-zwl-2026':'MASTER',**{'toss-school-'+w:'S'+str(i+1).zfill(2) for i,w in enumerate(words)}}
-          assert school in ids
-          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
-          fs='https://firestore.googleapis.com/v1/projects/'+school
-          known=set('advanceAdminBindings advanceAnnualIncentive advanceApplicantIntake advanceApplicants advanceClassGrants advanceDiaryFamilies advanceDiaryIdentity advanceDiaryTeacherBindings advanceEmploymentPrivate advanceFamilyDashboards advanceFamilyMessages advanceFamilyProfileEdits advanceLogoFile advanceMonthlyPayPolicies advanceOwnerWorkspace advancePublicCompress advancePublicHeight advancePublicSchool advanceRoleAuthority advanceRolePanels advanceSalaryAssessments advanceSalaryPolicy advanceSparkAccounts advanceSparkRoutes advanceStaffPayroll advanceStaffRegistry advanceStudentDiaries advanceTeacherAgreementPrivate advanceTeacherBasicProfiles advanceTeacherBindings advanceTeacherPayroll advanceTeacherPunches advanceThemePresets advanceVisitorCounters advanceVisitorLogins advanceVisitorProfiles advanceVisitorRequests advanceVisitorUids advancePermanentDeleteQueue advancePermanentDeleteControl advancePermanentDeleteEpoch advancePermanentDeleteRequests advancePermanentDeleteConfirmations advancePermanentDeleteReceipts advancePermanentDeleteSerials advancePermanentDeleteMarkers'.split())
-          def paged(url,key,params=None,post=False):
-              params=dict(params or {});rows=[];seen=set()
-              for _ in range(50):
-                  req=urllib.request.Request(url if post else url+('?'+urllib.parse.urlencode(params) if params else ''),data=json.dumps(params).encode() if post else None,headers=headers)
-                  try:
-                      with urllib.request.urlopen(req,timeout=20) as r:body=json.load(r)
-                  except urllib.error.HTTPError as e:raise SystemExit('Metadata endpoint HTTP '+str(e.code))
-                  rows.extend(body.get(key,[]))
-                  next=body.get('nextPageToken')
-                  if not next:return rows
-                  if next in seen:raise SystemExit('Metadata pagination repeated')
-                  seen.add(next);params['pageToken']=next
-              raise SystemExit('Metadata inventory exceeded audit cap')
-          databases=paged(fs+'/databases','databases')
-          buckets=paged('https://storage.googleapis.com/storage/v1/b','items',{'project':school,'fields':'nextPageToken,items(projectNumber)','maxResults':100})
-          backups=paged(fs+'/locations/-/backups','backups')
-          if len(databases)!=1 or databases[0].get('name')!='projects/'+school+'/databases/(default)':raise SystemExit('Unexpected database inventory')
-          pitr=databases[0].get('pointInTimeRecoveryEnablement')
-          schedules=paged(fs+'/databases/(default)/backupSchedules','backupSchedules')
-          roots=set(paged(fs+'/databases/(default)/documents:listCollectionIds','collectionIds',{'pageSize':100},True))
-          print('RETENTION:',json.dumps({'databaseCount':len(databases),'bucketCount':len(buckets),'backupCount':len(backups),'scheduleCount':len(schedules),'PITR':pitr}),flush=True)
-          print('SCHEMA:',json.dumps({'rootCount':len(roots),'knownCount':len(roots&known),'unclassifiedCount':len(roots-known),'workspacePresent':'advanceOwnerWorkspace' in roots}),flush=True)
-          # Public release identity and compatibility only. No user content is logged.
-          def public(path):
-              req=urllib.request.Request('https://'+school+'.web.app/'+path,headers={'Cache-Control':'no-cache','User-Agent':'TOSS-Scoped-Release-Audit'})
-              try:
-                  with urllib.request.urlopen(req,timeout=25) as r:
-                      if r.geturl().split('/')[2]!=school+'.web.app':raise SystemExit('Unexpected public release target')
-                      raw=r.read(6000000)
-                      if len(raw)>=6000000:raise SystemExit('Public asset exceeds audit cap')
-                      return raw.decode()
-              except urllib.error.HTTPError as e:raise SystemExit('Public release HTTP '+str(e.code))
-          meta=json.loads(public('release-version.json')); boot=public('bootstrap.js'); app=public('app.js')
-          if meta.get('schoolId')!=ids[school]:raise SystemExit('Public release school mismatch')
-          config=set(re.findall(r"['\"]?projectId['\"]?\s*:\s*['\"]([^'\"]+)['\"]",boot))
-          if config!={school}:raise SystemExit('Public Firebase project mismatch')
-          print('RELEASE:',json.dumps({'schoolId':ids[school],'releaseNumber':meta.get('releaseNumber'),'version':meta.get('softwareVersion'),'ownerPanelPresent':'AdvancePermanentUserPanel' in app,'epochClientPresent':'pinClientEpoch' in boot,'ownerPanelAnchor':app.count("(advanceSchoolOwnerAuthority()&&window.AdvancePermanentSessionPanel?window.AdvancePermanentSessionPanel():'')")==1,'startupAnchor':boot.count('const advanceStartupScripts=[')==1}),flush=True)
-          if buckets or backups or schedules or pitr!='POINT_IN_TIME_RECOVERY_DISABLED':raise SystemExit('Retention policy review required; execution must remain disabled')
-          if roots-known:raise SystemExit('Unclassified schema needs school-local review; no data changed')
-          print('PASS: read-only readiness inventory, not activation; no school records fetched or modified.')
-          PYCODE
-
       - uses: actions/checkout@v4
         with:
           ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
@@ -576,8 +507,45 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Obtain established release-metadata identity, not data credentials
-        id: releaseauth
+      - name: Install pinned runtime packages before cloud credentials
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Bind reviewed runtime to exactly one approved school
+        env:
+          SCHOOL_PROJECT: ${{ matrix.project }}
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,re
+          p=os.environ['SCHOOL_PROJECT']
+          assert re.fullmatch(r'(advance-school-system-zwl-2026|toss-school-(one|two|three|four|five|six|seven|eleven|twelve|thirteen|fourteen|fifteen|sixteen))',p)
+          for f in ('preview-hosting-deploy.py','deployment-proof.py','activation-inventory.mjs','activation-lock.mjs','migration-commit.mjs','activation-runner.mjs','production-queue-runner.mjs','activation-preflight.mjs'):
+              path=Path(f);s=path.read_text()
+              assert 'toss-school-seventeen' in s
+              path.write_text(s.replace('toss-school-seventeen',p))
+
+          # Exact reviewed v177 OCR libraries and Owner draft-only onboarding asset.
+          # These hashes come from the independently retrieved v177 build. No
+          # extra unknown code, writer, or omitted required asset is accepted.
+          known={"advance-owner-onboarding.js":"6d1155faa58e154df96a79a74e1c99b6114eec0c5b2275667cb702637c13116b","ocr/core/tesseract-core-lstm.wasm.js":"8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa","ocr/core/tesseract-core-simd-lstm.wasm.js":"ce20eda9533cbed1e6c2b4276fbae1e0adc61b6754b5513084be601787b457cf","ocr/core/tesseract-core-simd.wasm.js":"63f232c4f7a97b04e52eb940202700b2c6239783a75d0ff0553274fac530cd5c","ocr/core/tesseract-core.wasm.js":"2b8c8c92b8788807061fb4bb16c5acdf000c149e100255f879f78d2c58ca9969","ocr/pdf.min.mjs":"44ec6f011027ee77791386b66c14876a5fc29e20bf0433c07c6726fff7212b72","ocr/pdf.worker.min.mjs":"bd88805178a26c729db8c0107a5b630cb900ec070f4d8c7529a3e45530afd41d","ocr/tesseract.min.js":"a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8","ocr/worker.min.js":"aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc"}
+          q=Path('deployment-proof.py');s=q.read_text()
+          old=" if wanted!=expected:raise RuntimeError('Public code asset set changed')"
+          assert s.count(old)==1
+          s=s.replace(old," expected_set=set(expected);wanted_set=set(wanted)\n extras=wanted_set-expected_set;missing=expected_set-wanted_set\n known="+repr(known)+"\n if extras-set(known) or missing-{'school-owner-inbox.js'}:raise RuntimeError('Public code asset set changed; extra='+str(sorted(extras))+' missing='+str(sorted(missing)))")
+          marker=" src={k:v.decode() for k,v in blobs.items()}"
+          assert s.count(marker)==1
+          s=s.replace(marker,marker+"\n for name in extras:\n  if digest(blobs[name])!=known[name]:raise RuntimeError('Reviewed auxiliary asset changed: '+name)\n if 'school-owner-inbox.js' in missing and any('school-owner-inbox.js' in src[a] for a in src):raise RuntimeError('Required inbox script missing')")
+          assert s.count("src['school-owner-inbox.js']")==1
+          s=s.replace("src['school-owner-inbox.js']","src.get('school-owner-inbox.js','')")
+          old_line=next(line for line in s.splitlines() if "raise RuntimeError('School project mismatch')" in line)
+          pat=r"""['"]?projectId['"]?\s*:\s*['"]([^'"]+)['"]"""
+          s=s.replace(old_line," configs=set(re.findall("+repr(pat)+",b))\n if configs!={PROJECT}:raise RuntimeError('School project mismatch')")
+          q.write_text(s)
+          print('Bound reviewed runtime to one project; no deployment or cloud mutation.')
+          PY
+      - name: Authenticate only for rules and Hosting metadata
+        id: release
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
@@ -585,328 +553,88 @@ jobs:
           token_format: access_token
           access_token_lifetime: 300s
           create_credentials_file: false
-      - name: Stage full school-specific candidate in temporary files, without publishing
+      - name: Verify complete current live code and rules, no data touched
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
-          RULES_ACCESS_TOKEN: ${{ steps.releaseauth.outputs.access_token }}
-          SCHOOL_PROJECT: ${{ matrix.project }}
+          HOSTING_TOKEN: ${{ steps.release.outputs.access_token }}
+          RULES_ACCESS_TOKEN: ${{ steps.release.outputs.access_token }}
+          EXPECTED_RULES: ${{ matrix.rules }}
         run: |
-          python3 - <<'PYCODE'
-          import hashlib,json,os,re,subprocess,tempfile,urllib.request,urllib.error,sys
+          python3 deployment-proof.py "$RUNNER_TEMP/toss-proof.json" "$EXPECTED_RULES"
+          python3 - <<'PY'
+          import importlib.util,re,hashlib,json
           from concurrent.futures import ThreadPoolExecutor
           from pathlib import Path
-          school=os.environ['SCHOOL_PROJECT']; words='one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen'.split()
-          schools={'advance-school-system-zwl-2026':'MASTER',**{'toss-school-'+w:'S'+str(i+1).zfill(2) for i,w in enumerate(words)}}
-          assert school in schools
-          target=schools[school]
-          scripts=Path('.reviewed-pilot/.github/permanent-delete-pilot').resolve()
-          prefix='projects/'+school+'/'
-          headers={'Authorization':'Bearer '+os.environ['RULES_ACCESS_TOKEN']}
-          def get(path):
-              if not path.startswith(prefix):raise SystemExit('Rule scope mismatch')
-              try:
-                  with urllib.request.urlopen(urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,headers=headers),timeout=25) as r:return json.load(r)
-              except urllib.error.HTTPError as e:raise SystemExit('Rules metadata HTTP '+str(e.code))
-          def download(asset):
-              url='https://'+school+'.web.app/'+asset
-              with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'}),timeout=25) as r:
-                  if r.geturl().split('/')[2]!=school+'.web.app':raise SystemExit('Cross-project asset')
-                  data=r.read(6000000)
-                  if len(data)>=6000000:raise SystemExit('Asset cap exceeded')
-                  return asset,data
-          def run(root,script,*args):
-              # All patch scripts exit on unmatched source anchors. Logs contain
-              # fixed script names/status only, never private rules or user data.
-              result=subprocess.run([sys.executable,str(root/script),*map(str,args)],capture_output=True,text=True)
-              if result.returncode:
-                  raise SystemExit('Candidate compatibility blocked in '+script)
-          with tempfile.TemporaryDirectory() as temp:
-              root=Path(temp); work=root/'site';work.mkdir()
-              # Copy only the reviewed program files needed by the candidate.
-              for p in scripts.iterdir():
-                  if p.is_file():(root/p.name).write_bytes(p.read_bytes())
-              # The S17-specific patch checks and embedded URLs are rebound in
-              # temporary copies exclusively to this verified project. No live rules or files written.
-              for f in ('stage-client-allocation.py','stage-cache-epoch.py','patch-execution-queue.py','cache-epoch-test.cjs'):
-                  p=root/f;s=p.read_text()
-                  assert 'toss-school-seventeen' in s
-                  p.write_text(s.replace('toss-school-seventeen',school))
-              names=('release-version.json','app.js','bootstrap.js','academic.js','employee.js','developer-release.js','advance-syllabus.js','service-worker.js')
-              with ThreadPoolExecutor(max_workers=5) as pool:original=dict(pool.map(download,names))
-              for f,b in original.items():(work/f).write_bytes(b)
-              release=json.loads(original['release-version.json'])
-              assert release.get('schoolId')==target
-              boot=original['bootstrap.js'].decode()
-              config=set(re.findall(r"['\"]?projectId['\"]?\s*:\s*['\"]([^'\"]+)['\"]",boot))
-              assert config=={school}
-              owners=re.findall(r"const OWNER_UID='([A-Za-z0-9_-]{10,128})';",boot)
-              if len(owners)!=1:raise SystemExit('Owner identity shape changed')
-              old=get(prefix+'releases/cloud.firestore')['rulesetName']
-              source=get(old)['source']['files']
-              if len(source)!=1:raise SystemExit('Unexpected rule source shape')
-              base=source[0]['content']
-              if not re.search(r'function\s+owner\s*\(\)\s*\{[^}]*'+re.escape(owners[0]),base):raise SystemExit('Live rules / public site Owner mismatch')
-              (work/'original.rules').write_text(base)
-              run(root,'patch-preview-queue.py',work/'original.rules',work/'preview.rules',school)
-              run(root,'patch-write-fence.py',work/'preview.rules',work/'atomic.rules','--atomic-stamp')
-              run(root,'patch-client-allocator.py',work/'atomic.rules',work/'pool.rules')
-              run(root,'patch-visitor-allocator.py',work/'pool.rules',work/'visitor.rules')
-              run(root,'patch-execution-queue.py',work/'visitor.rules',work/'confirm.rules',school)
-              run(root,'patch-family-allocator-access.py',work/'confirm.rules',work/'candidate.rules')
-              run(root,'stage-ui.py',work,target,'--preview-queue')
-              run(root,'stage-backup-envelope.py',work/'developer-release.js')
-              run(root,'stage-epoch-ui.py',work,school)
-              run(root,'stage-client-allocation.py',work)
-              run(root,'stage-visitor-allocation.py',work/'employee.js')
-              run(root,'stage-cache-epoch.py',work)
-              # Verify syntax and owner-only confirmation behavior separately.
-              for f in work.iterdir():
-                  if f.suffix in ('.js','.mjs') and subprocess.run(['node','--check',str(f)],capture_output=True).returncode:raise SystemExit('Candidate JS syntax failure: '+f.name)
-              for script in ('confirmation-ui-test.cjs','cache-epoch-test.cjs'):
-                  if subprocess.run(['node',str(root/script),str(work)],capture_output=True).returncode:raise SystemExit('Candidate behavior test failed: '+script)
-              assert (work/'release-version.json').read_bytes()==original['release-version.json']
-              assert get(prefix+'releases/cloud.firestore')['rulesetName']==old
-              with ThreadPoolExecutor(max_workers=5) as pool:after=dict(pool.map(download,names))
-              if original!=after:raise SystemExit('Live asset changed during audit; retry')
-              changed=sorted(f.name for f in work.iterdir() if f.suffix in ('.js','.mjs') and original.get(f.name)!=f.read_bytes())
-
-              # Save only synthetic rules (real Owner UID removed) for loopback emulator.
-              e=Path(os.environ['RUNNER_TEMP'])/'toss-synthetic-rules';e.mkdir()
-              synthetic=(work/'candidate.rules').read_text().replace(owners[0],'synthetic-toss-owner').replace(school,'toss-school-seventeen')
-              (e/'firestore.rules').write_text(synthetic)
-              (e/'firebase.json').write_text(json.dumps({'emulators':{'firestore':{'host':'127.0.0.1','port':8988},'auth':{'host':'127.0.0.1','port':8999},'ui':{'enabled':False}},'firestore':{'rules':'firestore.rules'}}))
-              (e/'tested-digest.txt').write_text(hashlib.sha256((work/'candidate.rules').read_bytes()).hexdigest())
-              print('PASS: staged school-local full candidate; unchanged live release; syntax / owner-only UI / cache checks passed.')
-              print('CANDIDATE:',json.dumps({'school':target,'changedAssetCount':len(changed),'rulesHash':hashlib.sha256((work/'candidate.rules').read_bytes()).hexdigest(),'changedAssets':changed}))
-          PYCODE
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install pinned local test-only dependencies
-        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
-        run: npm install --no-save --package-lock=false --no-audit --no-fund firebase-tools@15.38.1
-      - name: Test exact synthetic candidate rules and recycling safety on local emulators
-        env:
-          TOSS_EMULATOR_PROJECT: toss-school-seventeen
-        run: |
-          set -euo pipefail
-          BASE="$GITHUB_WORKSPACE/.reviewed-pilot/.github/permanent-delete-pilot"
-          cd "$RUNNER_TEMP/toss-synthetic-rules"
-          unset GOOGLE_APPLICATION_CREDENTIALS CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE GOOGLE_GHA_CREDS_PATH
-          for case in atomic-epoch-emulator-test.mjs client-allocator-emulator-test.mjs visitor-allocator-emulator-test.mjs execution-queue-emulator-test.mjs family-allocator-access-emulator-test.mjs integrated-worker-emulator-test.mjs; do
-            "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/$case" > "$RUNNER_TEMP/$case.log" 2>&1 || { echo "Synthetic rule test blocked: $case"; grep -E '(^AssertionError|^Error:|^FAIL|Error compiling|Script exited)' "$RUNNER_TEMP/$case.log" | head -10 || true; exit 1; }
-            echo "PASS: synthetic local test $case"
-          done
-          echo 'PASS: all exact candidate rules emulator checks including isolated serial reuse; no real user deletion.'
-
-      - name: Obtain fresh scoped data token, for absence checks only
-        id: publishworker
+          import os
+          spec=importlib.util.spec_from_file_location('hosting','preview-hosting-deploy.py');h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
+          v=h.current();inv=h.inventory(v)
+          assets=sorted(p.lstrip('/') for p in inv if p.endswith(('.js','.mjs','.html')))
+          assert len(assets)<=200
+          def inspect(p):
+              b=h.fetch(p);s=b.decode('utf-8')
+              return (p,hashlib.sha256(b).hexdigest(),{'firebaseSdk':bool(re.search(r'firebase-firestore(?:\.js)?|firebase/firestore',s)),'firestoreRest':'firestore.googleapis.com' in s,'sdkWrites':len(re.findall(r'\b(?:setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction)\s*\(',s)),'legacyStorage':bool(re.search(r'\b(?:localStorage|sessionStorage|indexedDB)\b',s)),'workerCaches':bool(re.search(r'\bcaches\.(?:open|match|put)',s)),'epochWrapper':'pinClientEpoch' in s or 'tossPinnedEpoch' in s})
+          with ThreadPoolExecutor(max_workers=5) as pool:rows=list(pool.map(inspect,assets))
+          assert h.current()==v
+          proof=json.loads((Path(os.environ['RUNNER_TEMP'])/'toss-proof.json').read_text())
+          assert hashlib.sha256(json.dumps([(p,d) for p,d,_ in rows]).encode()).hexdigest()==proof['writerAuditHash']
+          for p,d,flags in rows:print('WRITER AUDIT:',json.dumps({'asset':p,**flags},sort_keys=True))
+          PY
+      - name: Authenticate only as school-local data worker
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
           workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
           service_account: toss-permanent-delete-v2@${{ matrix.project }}.iam.gserviceaccount.com
-          token_format: access_token
-          access_token_lifetime: 300s
-          create_credentials_file: false
-      - name: Obtain fresh release identity for tested dormant publication
-        id: publishrelease
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
-        with:
-          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
-          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
-          token_format: access_token
-          access_token_lifetime: 300s
-          create_credentials_file: false
-      - name: Publish only the candidate passing all six school-specific synthetic tests
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Verify real Owner and complete initial migration inventory, no writes
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
-          RULES_ACCESS_TOKEN: ${{ steps.publishrelease.outputs.access_token }}
-          WORKER_ACCESS_TOKEN: ${{ steps.publishworker.outputs.access_token }}
-          SCHOOL_PROJECT: ${{ matrix.project }}
+          GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
         run: |
-          python3 - <<'PYCODE'
-          import hashlib,json,os,re,subprocess,tempfile,urllib.request,urllib.error,sys
-          from concurrent.futures import ThreadPoolExecutor
-          from pathlib import Path
-          school=os.environ['SCHOOL_PROJECT']; words='one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen'.split()
-          schools={'advance-school-system-zwl-2026':'MASTER',**{'toss-school-'+w:'S'+str(i+1).zfill(2) for i,w in enumerate(words)}}
-          assert school in schools
-          target=schools[school]
-          scripts=Path('.reviewed-pilot/.github/permanent-delete-pilot').resolve()
-          prefix='projects/'+school+'/'
-          headers={'Authorization':'Bearer '+os.environ['RULES_ACCESS_TOKEN']}
-          def get(path):
-              if not path.startswith(prefix):raise SystemExit('Rule scope mismatch')
-              try:
-                  with urllib.request.urlopen(urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,headers=headers),timeout=25) as r:return json.load(r)
-              except urllib.error.HTTPError as e:raise SystemExit('Rules metadata HTTP '+str(e.code))
-          def download(asset):
-              url='https://'+school+'.web.app/'+asset+'?toss-audit='+str(__import__('time').time_ns())
-              with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'}),timeout=25) as r:
-                  if r.geturl().split('/')[2]!=school+'.web.app':raise SystemExit('Cross-project asset')
-                  data=r.read(6000000)
-                  if len(data)>=6000000:raise SystemExit('Asset cap exceeded')
-                  return asset,data
-          def run(root,script,*args):
-              # All patch scripts exit on unmatched source anchors. Logs contain
-              # fixed script names/status only, never private rules or user data.
-              result=subprocess.run([sys.executable,str(root/script),*map(str,args)],capture_output=True,text=True)
-              if result.returncode:
-                  raise SystemExit('Candidate compatibility blocked in '+script)
-
-          if school not in ('toss-school-three','toss-school-four'):raise SystemExit('Unexpected rollout target')
-          digest=(Path(os.environ['RUNNER_TEMP'])/'toss-synthetic-rules'/'tested-digest.txt').read_text().strip()
-          if not re.fullmatch('[a-f0-9]{64}',digest):raise SystemExit('Missing exact tested rule digest')
-          verified={target:digest}
-          if target not in verified:raise SystemExit('Target did not pass all exact emulator checks')
-          import gzip,time,urllib.parse
-          site='sites/'+school
-          def hosting(path,method='GET',body=None,**query):
-              if not path.startswith(site+'/'):raise SystemExit('Hosting scope mismatch')
-              req=urllib.request.Request('https://firebasehosting.googleapis.com/v1beta1/'+path+('?' + urllib.parse.urlencode(query) if query else ''),data=None if body is None else json.dumps(body).encode(),method=method,headers={**headers,'Content-Type':'application/json'})
-              try:
-                  with urllib.request.urlopen(req,timeout=60) as r:return json.load(r)
-              except urllib.error.HTTPError as e:raise RuntimeError('Hosting '+method+' HTTP '+str(e.code)) from None
-          def current():
-              name=hosting(site+'/releases',pageSize=1)['releases'][0]['version']['name']
-              if not re.fullmatch(re.escape(site)+r'/versions/[A-Za-z0-9_-]+',name):raise RuntimeError('Wrong hosting project')
-              return name
-          def inventory(version):
-              found={};token=None
-              for _ in range(50):
-                  q={'pageSize':1000}
-                  if token:q['pageToken']=token
-                  r=hosting(version+'/files',**q)
-                  for f in r.get('files',[]):
-                      p='/'+f['path'].lstrip('/')
-                      if p in found or not re.fullmatch('[a-f0-9]{64}',f['hash']):raise RuntimeError('Invalid asset manifest')
-                      found[p]=f['hash']
-                  token=r.get('nextPageToken')
-                  if not token:return found
-              raise RuntimeError('Manifest scan cap')
-          old_host=current();old_meta=hosting(old_host);old_files=inventory(old_host)
-          if old_meta.get('status')!='FINALIZED' or len(old_files)!=int(old_meta['fileCount']):raise RuntimeError('Unreviewed release metadata')
-          def rule_request(path,method,body):
-              if not path.startswith(prefix):raise RuntimeError('Rule scope mismatch')
-              req=urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,data=json.dumps(body).encode(),method=method,headers={**headers,'Content-Type':'application/json'})
-              try:
-                  with urllib.request.urlopen(req,timeout=60) as r:return json.load(r)
-              except urllib.error.HTTPError as e:raise RuntimeError('Rules '+method+' HTTP '+str(e.code)) from None
-          def switch_rules(name):
-              if not name.startswith(prefix+'rulesets/'):raise RuntimeError('Ruleset scope mismatch')
-              return rule_request(prefix+'releases/cloud.firestore?updateMask=rulesetName','PATCH',{'release':{'name':prefix+'releases/cloud.firestore','rulesetName':name}})
-          def check_inactive():
-              for collection in ('advancePermanentDeleteControl','advancePermanentDeleteEpoch','advancePermanentDeleteQueue'):
-                  url='https://firestore.googleapis.com/v1/projects/'+school+'/databases/(default)/documents/'+collection+'/state'
-                  try:
-                      with urllib.request.urlopen(urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['WORKER_ACCESS_TOKEN']}),timeout=20):raise RuntimeError('Existing deletion control state; no publication')
-                  except urllib.error.HTTPError as e:
-                      if e.code!=404:raise RuntimeError('Cannot certify inactive state HTTP '+str(e.code))
-          check_inactive()
-          with tempfile.TemporaryDirectory() as temp:
-              root=Path(temp); work=root/'site';work.mkdir()
-              # Copy only the reviewed program files needed by the candidate.
-              for p in scripts.iterdir():
-                  if p.is_file():(root/p.name).write_bytes(p.read_bytes())
-              # The S17-specific patch checks and embedded URLs are rebound in
-              # temporary copies exclusively to this verified project. No live rules or files written.
-              for f in ('stage-client-allocation.py','stage-cache-epoch.py','patch-execution-queue.py','cache-epoch-test.cjs'):
-                  p=root/f;s=p.read_text()
-                  assert 'toss-school-seventeen' in s
-                  p.write_text(s.replace('toss-school-seventeen',school))
-              names=('release-version.json','app.js','bootstrap.js','academic.js','employee.js','developer-release.js','advance-syllabus.js','service-worker.js')
-              with ThreadPoolExecutor(max_workers=5) as pool:original=dict(pool.map(download,names))
-              for f,b in original.items():(work/f).write_bytes(b)
-              release=json.loads(original['release-version.json'])
-              assert release.get('schoolId')==target
-              boot=original['bootstrap.js'].decode()
-              config=set(re.findall(r"['\"]?projectId['\"]?\s*:\s*['\"]([^'\"]+)['\"]",boot))
-              assert config=={school}
-              owners=re.findall(r"const OWNER_UID='([A-Za-z0-9_-]{10,128})';",boot)
-              if len(owners)!=1:raise SystemExit('Owner identity shape changed')
-              old=get(prefix+'releases/cloud.firestore')['rulesetName']
-              source=get(old)['source']['files']
-              if len(source)!=1:raise SystemExit('Unexpected rule source shape')
-              base=source[0]['content']
-              if not re.search(r'function\s+owner\s*\(\)\s*\{[^}]*'+re.escape(owners[0]),base):raise SystemExit('Live rules / public site Owner mismatch')
-              (work/'original.rules').write_text(base)
-              run(root,'patch-preview-queue.py',work/'original.rules',work/'preview.rules',school)
-              run(root,'patch-write-fence.py',work/'preview.rules',work/'atomic.rules','--atomic-stamp')
-              run(root,'patch-client-allocator.py',work/'atomic.rules',work/'pool.rules')
-              run(root,'patch-visitor-allocator.py',work/'pool.rules',work/'visitor.rules')
-              run(root,'patch-execution-queue.py',work/'visitor.rules',work/'confirm.rules',school)
-              run(root,'patch-family-allocator-access.py',work/'confirm.rules',work/'candidate.rules')
-              run(root,'stage-ui.py',work,target,'--preview-queue')
-              run(root,'stage-backup-envelope.py',work/'developer-release.js')
-              run(root,'stage-epoch-ui.py',work,school)
-              run(root,'stage-client-allocation.py',work)
-              run(root,'stage-visitor-allocation.py',work/'employee.js')
-              run(root,'stage-cache-epoch.py',work)
-              # Verify syntax and owner-only confirmation behavior separately.
-              for f in work.iterdir():
-                  if f.suffix in ('.js','.mjs') and subprocess.run(['node','--check',str(f)],capture_output=True).returncode:raise SystemExit('Candidate JS syntax failure: '+f.name)
-              for script in ('confirmation-ui-test.cjs','cache-epoch-test.cjs'):
-                  if subprocess.run(['node',str(root/script),str(work)],capture_output=True).returncode:raise SystemExit('Candidate behavior test failed: '+script)
-              assert (work/'release-version.json').read_bytes()==original['release-version.json']
-              assert get(prefix+'releases/cloud.firestore')['rulesetName']==old
-              with ThreadPoolExecutor(max_workers=5) as pool:after=dict(pool.map(download,names))
-              if original!=after:raise SystemExit('Live asset changed during audit; retry')
-              changed=sorted(f.name for f in work.iterdir() if f.suffix in ('.js','.mjs') and original.get(f.name)!=f.read_bytes())
-              print('PASS: staged school-local full candidate; unchanged live release; syntax / owner-only UI / cache checks passed.')
-              # This exact candidate passed all six synthetic tests in this job.
-              expected=verified[target]
-              desired=(work/'candidate.rules').read_bytes()
-              if hashlib.sha256(desired).hexdigest()!=expected:raise SystemExit('Previously tested rules digest changed')
-              if current()!=old_host or get(prefix+'releases/cloud.firestore')['rulesetName']!=old:raise SystemExit('Concurrent live release; no publication')
-              changed=sorted(f.name for f in work.iterdir() if f.suffix in ('.js','.mjs') and original.get(f.name)!=f.read_bytes())
-              if set(changed)!={'academic.js','advance-syllabus.js','app.js','bootstrap.js','developer-release.js','employee.js','owner-permanent-delete-client-allocator.mjs','owner-permanent-delete-client-epoch.mjs','owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','service-worker.js'}:raise RuntimeError('Unexpected changed assets')
-              wanted=dict(old_files);uploads={};new_bytes={}
-              for f in changed:
-                  raw=(work/f).read_bytes();z=gzip.compress(raw,compresslevel=9,mtime=0);digest=hashlib.sha256(z).hexdigest()
-                  wanted['/'+f]=digest;uploads[digest]=z;new_bytes[f]=raw
-              if {p for p in wanted if wanted[p]!=old_files.get(p)}!={'/'+f for f in changed}:raise RuntimeError('Unexpected hosting changes')
-              # No actual school data writes. Only create tested Hosting and rule versions.
-              new_host=hosting(site+'/versions','POST',{'config':old_meta.get('config',{})})['name']
-              if not new_host.startswith(site+'/versions/') or new_host==old_host:raise RuntimeError('New Hosting scope mismatch')
-              pairs=list(wanted.items())
-              for i in range(0,len(pairs),1000):
-                  response=hosting(new_host+':populateFiles','POST',{'files':dict(pairs[i:i+1000])})
-                  for digest in response.get('uploadRequiredHashes',[]):
-                      if digest not in uploads:raise RuntimeError('Unchanged file unexpectedly missing')
-                      upload=response['uploadUrl']
-                      if upload!='https://upload-firebasehosting.googleapis.com/upload/'+new_host+'/files':raise RuntimeError('Upload scope mismatch')
-                      req=urllib.request.Request(upload+'/'+digest,data=uploads[digest],method='POST',headers={'Authorization':'Bearer '+os.environ['RULES_ACCESS_TOKEN'],'Content-Type':'application/octet-stream'})
-                      with urllib.request.urlopen(req,timeout=60) as r:
-                          if not 200<=r.status<300:raise RuntimeError('Asset upload failed')
-              final=hosting(new_host,'PATCH',{'status':'FINALIZED'},updateMask='status')
-              if final.get('status')!='FINALIZED' or inventory(new_host)!=wanted or final.get('config',{})!=old_meta.get('config',{}):raise RuntimeError('Final asset manifest mismatch')
-              new_rules=rule_request(prefix+'rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired.decode()}]}})['name']
-              if not new_rules.startswith(prefix+'rulesets/') or new_rules==old:raise RuntimeError('New ruleset scope mismatch')
-              check_inactive()
-              if current()!=old_host or get(prefix+'releases/cloud.firestore')['rulesetName']!=old:raise SystemExit('Concurrent live release; no publication')
-              try:
-                  switch_rules(new_rules)
-                  if get(prefix+'releases/cloud.firestore')['rulesetName']!=new_rules:raise RuntimeError('Rules release not verified')
-                  if get(new_rules)['source']['files'][0]['content'].encode()!=desired:raise RuntimeError('Rules bytes differ')
-                  if current()!=old_host:raise RuntimeError('Hosting concurrently changed')
-                  hosting(site+'/releases','POST',{},versionName=new_host)
-                  for attempt in range(15):
-                      try:
-                          if current()!=new_host:raise RuntimeError('New Hosting not visible')
-                          for f,b in {**original,**new_bytes}.items():
-                              if download(f)[1]!=b:raise RuntimeError('New bytes not visible')
-                          break
-                      except Exception:
-                          if attempt==14:raise
-                          time.sleep(3)
-                  check_inactive()
-                  if get(prefix+'releases/cloud.firestore')['rulesetName']!=new_rules or inventory(new_host)!=wanted:raise RuntimeError('Final readback failed')
-              except Exception:
-                  if current()==new_host:hosting(site+'/releases','POST',{},versionName=old_host)
-                  if get(prefix+'releases/cloud.firestore')['rulesetName']==new_rules:switch_rules(old)
-                  print('Previous Hosting and rules restored when still owned by this rollout.')
-                  raise
-              print('PASS: '+target+' dormant Owner permanent-delete foundation is LIVE; all unchanged assets preserved; deletion execution remains disabled; no user data written.')
-
-              print('CANDIDATE:',json.dumps({'school':target,'changedAssetCount':len(changed),'rulesHash':hashlib.sha256((work/'candidate.rules').read_bytes()).hexdigest(),'changedAssets':changed}))
-          PYCODE
+          set -euo pipefail
+          cat > live-activation-check.mjs <<'JS'
+          import {readFile} from 'node:fs/promises';
+          import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
+          import {getFirestore,FieldValue} from 'firebase-admin/firestore';
+          import {getAuth} from 'firebase-admin/auth';
+          import {scanActivationInventory} from './activation-inventory.mjs';
+          import {stageInitialMigration} from './migration-commit.mjs';
+          import {inspectManagedRetention} from './managed-retention.mjs';
+          import {assertProject} from './project-scope.mjs';
+          const projectId=process.env.GOOGLE_CLOUD_PROJECT,p=JSON.parse(await readFile(process.env.RUNNER_TEMP+'/toss-proof.json','utf8'));
+          assertProject(projectId);
+          const ownerUid=p.ownerUid;
+          if(p.projectId!==projectId||!ownerUid||ownerUid.includes('/')||Math.abs(Date.now()-p.checkedAt)>300000)throw Error('Scope or proof invalid');
+          const app=initializeApp({projectId,credential:applicationDefault()});
+          let phase='owner';
+          try{
+            const auth=getAuth(app),db=getFirestore(app);
+            const owner=await auth.getUser(ownerUid);
+            if(owner.uid!==ownerUid||owner.disabled)throw Error('Owner not available');
+            console.log('PASS: actual school Owner verified, UID not logged.');
+            phase='retention';
+            const r=await inspectManagedRetention({projectId,tokenProvider:()=>app.options.credential.getAccessToken()});
+            if(r.bucketCount||r.backupCount||r.scheduleCount||r.pitrEnabled!==false||!r.storageEmpty||!r.managedBackupsAbsent)throw Error('Retention review required');
+            phase='workspace';
+            const workspace=await db.doc('advanceOwnerWorkspace/'+ownerUid).get();
+            if(!workspace.exists){
+              const roots=await db.listCollections();
+              console.log('WAITING_OWNER_WORKSPACE: actual owner workspace has not been initialized; aggregate root count',roots.length,'; no artificial user data created.');
+            }else{
+              phase='control';
+              const control=await db.getAll(...['advancePermanentDeleteQueue/state','advancePermanentDeleteControl/state','advancePermanentDeleteEpoch/state'].map(x=>db.doc(x)));
+              if(control.some(d=>d.exists))throw Error('Existing control state requires separate review');
+              phase='inventory';
+              const inv=await scanActivationInventory({db,auth,projectId,ownerUid});
+              phase='migration';
+              const candidate=await stageInitialMigration({db,projectId,ownerUid,...inv,timestamp:()=>FieldValue.serverTimestamp()});
+              console.log('PASS: live school allocation migration dry-run verified; no data writes.',JSON.stringify({mapped:candidate.mapped,pools:candidate.pools,status:candidate.status,counts:inv.counts}));
+              console.log('ACTIVATION_READY:',JSON.stringify({projectId,rulesHash:p.rulesHash,hostingHash:p.hostingHash,writerAuditHash:p.writerAuditHash}));
+            }
+          }catch(e){
+            const known=new Set(['Initial legacy registry inventory required.','Unreviewed legacy staff identity shape.','Protected Owner employee identity mismatch.','Conflicting or unknown legacy EMP mapping.','Migration exceeds atomic write budget.','Complete reviewed migration inventory required.','Unrecognized historical ID; migration blocked.','Unverified visitor counter.','Verified school-local migration input required.','Workspace changed after inventory.','Existing staff registry does not exactly match existing staff identities.','Incomplete initial allocation inventory.','No verified Owner workspace revision.']);
+            console.error('Activation preflight blocked at '+phase+'; no writes; reason:',known.has(e.message)?e.message:'unclassified; do not bypass.');
+            process.exitCode=1;
+          }finally{await deleteApp(app)}
+          JS
+          node live-activation-check.mjs
