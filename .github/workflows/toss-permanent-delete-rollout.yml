@@ -88,6 +88,18 @@ jobs:
             rules: 9b01714c5f5c5788e6f108cdd5b8ba342914acf58ecd3bbd8cbd0b78c7e74e22
             hosting: b7c013a21bab430f2024dd5f8d148511c6da93907619ea27fddb26937b357e86
             writers: 69dc52628c6d56f36862a4be55157464fb35b59e1b852e84c44b773905dfe37b
+          - project: toss-school-four
+            number: "1008602959342"
+            school: S04
+            rules: 3213b48afc3cac6e652d023bbda6b99c5399f0e9329677c61a6875a51bc160cd
+            hosting: 4ffea5fe501934c1069e82cc113698ec475baee8ed762de530c0675f6d165ac2
+            writers: c7872cb337592d56fd1ede860e92fcdda232803807df16209d5c333de79fa679
+          - project: toss-school-three
+            number: "456392479999"
+            school: S03
+            rules: 993e1facc70dd21dc1b5b8a530c3404c63cec39234d21d1c8fe9a487fcae7595
+            hosting: 29a923709e37767f27b69419a0978faa71d14d1337ebcae8ad7c613decc4009b
+            writers: f56196bc779e276125e1f8db76c0ecafc734262d28249b329b5dbe39d867fb65
     steps:
 
       - name: Obtain scoped token for masked workspace existence check
@@ -147,7 +159,7 @@ jobs:
           from pathlib import Path
           import os,re
           p=os.environ['SCHOOL_PROJECT']
-          assert re.fullmatch(r'(advance-school-system-zwl-2026|toss-school-(one|two|five|six|seven|eleven|twelve|thirteen|fourteen|fifteen|sixteen))',p)
+          assert re.fullmatch(r'(advance-school-system-zwl-2026|toss-school-(one|two|three|four|five|six|seven|eleven|twelve|thirteen|fourteen|fifteen|sixteen))',p)
           for f in ('preview-hosting-deploy.py','deployment-proof.py','activation-inventory.mjs','activation-lock.mjs','migration-commit.mjs','activation-runner.mjs','production-queue-runner.mjs','activation-preflight.mjs'):
               path=Path(f);s=path.read_text()
               assert 'toss-school-seventeen' in s
@@ -317,10 +329,6 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - project: toss-school-three
-            number: "456392479999"
-          - project: toss-school-four
-            number: "1008602959342"
           - project: toss-school-eight
             number: "504562404267"
           - project: toss-school-nine
@@ -371,270 +379,3 @@ jobs:
 
 
 
-  master-auth-mapping-diagnostic:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
-          path: .reviewed-master
-          persist-credentials: false
-          sparse-checkout: .github/permanent-delete-pilot
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install reviewed data SDK before credentials
-        working-directory: .reviewed-master/.github/permanent-delete-pilot
-        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
-      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
-        with:
-          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
-          service_account: toss-permanent-delete-v2@advance-school-system-zwl-2026.iam.gserviceaccount.com
-          create_credentials_file: true
-          export_environment_variables: true
-      - name: Verify unmatched Master Auth mapping categories, never print account identifiers
-        working-directory: .reviewed-master/.github/permanent-delete-pilot
-        env:
-          GOOGLE_CLOUD_PROJECT: advance-school-system-zwl-2026
-        run: |
-          node --input-type=module - <<'JS'
-          import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
-          import {getFirestore} from 'firebase-admin/firestore';
-          import {getAuth} from 'firebase-admin/auth';
-          const projectId=process.env.GOOGLE_CLOUD_PROJECT;
-          if(projectId!=='advance-school-system-zwl-2026')throw Error('Master only');
-          const r=await fetch('https://'+projectId+'.web.app/bootstrap.js',{cache:'no-store'});
-          if(!r.ok)throw Error('Master release unavailable');
-          const boot=await r.text(),owners=[...boot.matchAll(/const OWNER_UID='([A-Za-z0-9_-]{10,128})';/g)];
-          if(owners.length!==1||!boot.includes('projectId:"'+projectId+'"'))throw Error('Master project verification failed');
-          const ownerUid=owners[0][1],app=initializeApp({projectId,credential:applicationDefault()});
-          try{
-            const db=getFirestore(app),auth=getAuth(app);
-            const knownUids=new Set([ownerUid]),knownAliases=new Set(),accountIds=new Set();
-            for(const col of ['advanceSparkAccounts','advanceSparkRoutes','advanceVisitorProfiles']){
-              const refs=await db.collection(col).listDocuments();
-              if(refs.length>4000)throw Error('Inventory scan exceeds cap');
-              for(let i=0;i<refs.length;i+=40){
-                for(const d of await db.getAll(...refs.slice(i,i+40))){
-                  if(!d.exists)continue;const v=d.data();
-                  if(col==='advanceSparkAccounts')accountIds.add(d.id.toUpperCase());
-                  if(typeof v.uid==='string'&&v.uid)knownUids.add(v.uid);
-                  if(typeof v.alias==='string'&&v.alias)knownAliases.add(v.alias);
-                  if(Array.isArray(v.retiredAliases))for(const a of v.retiredAliases)if(typeof a==='string')knownAliases.add(a);
-                }
-              }
-            }
-            const unmatched=[];let token,authCount=0;
-            for(let i=0;i<20;i++){
-              const page=await auth.listUsers(1000,token);authCount+=page.users.length;
-              for(const u of page.users)if(!knownUids.has(u.uid)&&!(u.email&&knownAliases.has(u.email)))unmatched.push(u);
-              token=page.pageToken;if(!token)break;
-            }
-            if(token)throw Error('Auth inventory incomplete');
-            const categories={authCount,unmatched:unmatched.length,projectAlias:0,externalEmail:0,noEmail:0,disabled:0,hasKnownUidBinding:0,matchesKnownAccountId:0,noKnownBinding:0,adminBinding:0,teacherBinding:0,diaryBinding:0,visitorBinding:0};
-            const cols=['advanceAdminBindings','advanceTeacherBindings','advanceDiaryIdentity','advanceVisitorUids'];const keys=['adminBinding','teacherBinding','diaryBinding','visitorBinding'];
-            for(const u of unmatched){
-              if(!u.email)categories.noEmail++;else if(u.email.endsWith('@'+projectId+'.firebaseapp.com'))categories.projectAlias++;else categories.externalEmail++;
-              if(u.disabled)categories.disabled++;
-              const bindings=await db.getAll(...cols.map(c=>db.doc(c+'/'+u.uid)));
-              let has=false,match=false;
-              for(let i=0;i<bindings.length;i++){
-                if(!bindings[i].exists)continue;
-                const id=bindings[i].data().id;
-                if(typeof id!=='string'||!/^(?:EMP|AC|ST|TV|PV|AV|[ATEV])[1-9]\d{0,8}(?:-[FM])?$/.test(id.toUpperCase()))continue;
-                has=true;categories[keys[i]]++;
-                if(accountIds.has(id.toUpperCase()))match=true;
-              }
-              if(has)categories.hasKnownUidBinding++;else categories.noKnownBinding++;
-              if(match)categories.matchesKnownAccountId++;
-            }
-            console.log('MASTER_AUTH_MAPPING:',JSON.stringify(categories));
-            const evidence=unmatched.map(u=>({uid:u.uid,email:u.email?.toLowerCase()||'',refs:0,serialInAlias:!!(u.email&&/(?:^|[^a-z0-9])(?:emp|ac|st|tv|pv|av|[atev])[1-9]\d{0,8}(?=$|[^a-z0-9])/i.test(u.email))}));
-            let scanned=0;
-            function matches(v,item){
-              if(typeof v==='string')return v.includes(item.uid)||!!(item.email&&v.toLowerCase().includes(item.email));
-              if(Array.isArray(v))return v.some(x=>matches(x,item));
-              if(v&&Object.getPrototypeOf(v)===Object.prototype)return Object.entries(v).some(([k,x])=>matches(k,item)||matches(x,item));
-              return false;
-            }
-            async function walk(col){
-              const refs=await col.listDocuments();
-              scanned+=refs.length;if(scanned>4000)throw Error('Complete orphan reference scan exceeds cap');
-              for(let i=0;i<refs.length;i+=12){
-                const batch=refs.slice(i,i+12);
-                const [snaps,children]=await Promise.all([db.getAll(...batch),Promise.all(batch.map(x=>x.listCollections()))]);
-                for(let a=0;a<batch.length;a++){
-                  const d=snaps[a];
-                  for(const item of evidence)if(matches(d.ref.path,item)||d.exists&&matches(d.data(),item))item.refs++;
-                  for(const child of children[a])await walk(child);
-                }
-              }
-            }
-            for(const root of await db.listCollections())await walk(root);
-            console.log('MASTER_ORPHAN_REFERENCE_AUDIT:',JSON.stringify({orphanCount:evidence.length,scannedDocuments:scanned,withReferences:evidence.filter(x=>x.refs>0).length,withoutReferences:evidence.filter(x=>x.refs===0).length,serialLikeAliasCount:evidence.filter(x=>x.serialInAlias).length}));
-
-            console.log('Read-only mapping categories; no account information or user data changed.');
-          }catch{console.error('Master mapping diagnostic failed safely; no writes.');process.exitCode=1}
-          finally{await deleteApp(app)}
-          JS
-
-  new-school-activation-preflight:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        include:
-          - project: toss-school-three
-            number: "456392479999"
-            school: S03
-            rules: 993e1facc70dd21dc1b5b8a530c3404c63cec39234d21d1c8fe9a487fcae7595
-          - project: toss-school-four
-            number: "1008602959342"
-            school: S04
-            rules: 3213b48afc3cac6e652d023bbda6b99c5399f0e9329677c61a6875a51bc160cd
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
-          path: .reviewed-pilot
-          persist-credentials: false
-          sparse-checkout: .github/permanent-delete-pilot
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install pinned runtime packages before cloud credentials
-        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
-        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
-      - name: Bind reviewed runtime to exactly one approved school
-        env:
-          SCHOOL_PROJECT: ${{ matrix.project }}
-        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import os,re
-          p=os.environ['SCHOOL_PROJECT']
-          assert re.fullmatch(r'(advance-school-system-zwl-2026|toss-school-(one|two|three|four|five|six|seven|eleven|twelve|thirteen|fourteen|fifteen|sixteen))',p)
-          for f in ('preview-hosting-deploy.py','deployment-proof.py','activation-inventory.mjs','activation-lock.mjs','migration-commit.mjs','activation-runner.mjs','production-queue-runner.mjs','activation-preflight.mjs'):
-              path=Path(f);s=path.read_text()
-              assert 'toss-school-seventeen' in s
-              path.write_text(s.replace('toss-school-seventeen',p))
-
-          # Exact reviewed v177 OCR libraries and Owner draft-only onboarding asset.
-          # These hashes come from the independently retrieved v177 build. No
-          # extra unknown code, writer, or omitted required asset is accepted.
-          known={"advance-owner-onboarding.js":"6d1155faa58e154df96a79a74e1c99b6114eec0c5b2275667cb702637c13116b","ocr/core/tesseract-core-lstm.wasm.js":"8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa","ocr/core/tesseract-core-simd-lstm.wasm.js":"ce20eda9533cbed1e6c2b4276fbae1e0adc61b6754b5513084be601787b457cf","ocr/core/tesseract-core-simd.wasm.js":"63f232c4f7a97b04e52eb940202700b2c6239783a75d0ff0553274fac530cd5c","ocr/core/tesseract-core.wasm.js":"2b8c8c92b8788807061fb4bb16c5acdf000c149e100255f879f78d2c58ca9969","ocr/pdf.min.mjs":"44ec6f011027ee77791386b66c14876a5fc29e20bf0433c07c6726fff7212b72","ocr/pdf.worker.min.mjs":"bd88805178a26c729db8c0107a5b630cb900ec070f4d8c7529a3e45530afd41d","ocr/tesseract.min.js":"a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8","ocr/worker.min.js":"aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc"}
-          q=Path('deployment-proof.py');s=q.read_text()
-          old=" if wanted!=expected:raise RuntimeError('Public code asset set changed')"
-          assert s.count(old)==1
-          s=s.replace(old," expected_set=set(expected);wanted_set=set(wanted)\n extras=wanted_set-expected_set;missing=expected_set-wanted_set\n known="+repr(known)+"\n if extras-set(known) or missing-{'school-owner-inbox.js'}:raise RuntimeError('Public code asset set changed; extra='+str(sorted(extras))+' missing='+str(sorted(missing)))")
-          marker=" src={k:v.decode() for k,v in blobs.items()}"
-          assert s.count(marker)==1
-          s=s.replace(marker,marker+"\n for name in extras:\n  if digest(blobs[name])!=known[name]:raise RuntimeError('Reviewed auxiliary asset changed: '+name)\n if 'school-owner-inbox.js' in missing and any('school-owner-inbox.js' in src[a] for a in src):raise RuntimeError('Required inbox script missing')")
-          assert s.count("src['school-owner-inbox.js']")==1
-          s=s.replace("src['school-owner-inbox.js']","src.get('school-owner-inbox.js','')")
-          old_line=next(line for line in s.splitlines() if "raise RuntimeError('School project mismatch')" in line)
-          pat=r"""['"]?projectId['"]?\s*:\s*['"]([^'"]+)['"]"""
-          s=s.replace(old_line," configs=set(re.findall("+repr(pat)+",b))\n if configs!={PROJECT}:raise RuntimeError('School project mismatch')")
-          q.write_text(s)
-          print('Bound reviewed runtime to one project; no deployment or cloud mutation.')
-          PY
-      - name: Authenticate only for rules and Hosting metadata
-        id: release
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
-        with:
-          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
-          service_account: ${{ matrix.project == 'advance-school-system-zwl-2026' && 'advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com' || 'school-deploy@toss-school-one.iam.gserviceaccount.com' }}
-          token_format: access_token
-          access_token_lifetime: 300s
-          create_credentials_file: false
-      - name: Verify complete current live code and rules, no data touched
-        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
-        env:
-          HOSTING_TOKEN: ${{ steps.release.outputs.access_token }}
-          RULES_ACCESS_TOKEN: ${{ steps.release.outputs.access_token }}
-          EXPECTED_RULES: ${{ matrix.rules }}
-        run: |
-          python3 deployment-proof.py "$RUNNER_TEMP/toss-proof.json" "$EXPECTED_RULES"
-          python3 - <<'PY'
-          import importlib.util,re,hashlib,json
-          from concurrent.futures import ThreadPoolExecutor
-          from pathlib import Path
-          import os
-          spec=importlib.util.spec_from_file_location('hosting','preview-hosting-deploy.py');h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
-          v=h.current();inv=h.inventory(v)
-          assets=sorted(p.lstrip('/') for p in inv if p.endswith(('.js','.mjs','.html')))
-          assert len(assets)<=200
-          def inspect(p):
-              b=h.fetch(p);s=b.decode('utf-8')
-              return (p,hashlib.sha256(b).hexdigest(),{'firebaseSdk':bool(re.search(r'firebase-firestore(?:\.js)?|firebase/firestore',s)),'firestoreRest':'firestore.googleapis.com' in s,'sdkWrites':len(re.findall(r'\b(?:setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction)\s*\(',s)),'legacyStorage':bool(re.search(r'\b(?:localStorage|sessionStorage|indexedDB)\b',s)),'workerCaches':bool(re.search(r'\bcaches\.(?:open|match|put)',s)),'epochWrapper':'pinClientEpoch' in s or 'tossPinnedEpoch' in s})
-          with ThreadPoolExecutor(max_workers=5) as pool:rows=list(pool.map(inspect,assets))
-          assert h.current()==v
-          proof=json.loads((Path(os.environ['RUNNER_TEMP'])/'toss-proof.json').read_text())
-          assert hashlib.sha256(json.dumps([(p,d) for p,d,_ in rows]).encode()).hexdigest()==proof['writerAuditHash']
-          for p,d,flags in rows:print('WRITER AUDIT:',json.dumps({'asset':p,**flags},sort_keys=True))
-          PY
-      - name: Authenticate only as school-local data worker
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
-        with:
-          workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
-          service_account: toss-permanent-delete-v2@${{ matrix.project }}.iam.gserviceaccount.com
-          create_credentials_file: true
-          export_environment_variables: true
-      - name: Verify real Owner and complete initial migration inventory, no writes
-        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
-        env:
-          GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
-        run: |
-          set -euo pipefail
-          cat > live-activation-check.mjs <<'JS'
-          import {readFile} from 'node:fs/promises';
-          import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
-          import {getFirestore,FieldValue} from 'firebase-admin/firestore';
-          import {getAuth} from 'firebase-admin/auth';
-          import {scanActivationInventory} from './activation-inventory.mjs';
-          import {stageInitialMigration} from './migration-commit.mjs';
-          import {inspectManagedRetention} from './managed-retention.mjs';
-          import {assertProject} from './project-scope.mjs';
-          const projectId=process.env.GOOGLE_CLOUD_PROJECT,p=JSON.parse(await readFile(process.env.RUNNER_TEMP+'/toss-proof.json','utf8'));
-          assertProject(projectId);
-          const ownerUid=p.ownerUid;
-          if(p.projectId!==projectId||!ownerUid||ownerUid.includes('/')||Math.abs(Date.now()-p.checkedAt)>300000)throw Error('Scope or proof invalid');
-          const app=initializeApp({projectId,credential:applicationDefault()});
-          let phase='owner';
-          try{
-            const auth=getAuth(app),db=getFirestore(app);
-            const owner=await auth.getUser(ownerUid);
-            if(owner.uid!==ownerUid||owner.disabled)throw Error('Owner not available');
-            console.log('PASS: actual school Owner verified, UID not logged.');
-            phase='retention';
-            const r=await inspectManagedRetention({projectId,tokenProvider:()=>app.options.credential.getAccessToken()});
-            if(r.bucketCount||r.backupCount||r.scheduleCount||r.pitrEnabled!==false||!r.storageEmpty||!r.managedBackupsAbsent)throw Error('Retention review required');
-            phase='workspace';
-            const workspace=await db.doc('advanceOwnerWorkspace/'+ownerUid).get();
-            if(!workspace.exists){
-              const roots=await db.listCollections();
-              console.log('WAITING_OWNER_WORKSPACE: actual owner workspace has not been initialized; aggregate root count',roots.length,'; no artificial user data created.');
-            }else{
-              phase='control';
-              const control=await db.getAll(...['advancePermanentDeleteQueue/state','advancePermanentDeleteControl/state','advancePermanentDeleteEpoch/state'].map(x=>db.doc(x)));
-              if(control.some(d=>d.exists))throw Error('Existing control state requires separate review');
-              phase='inventory';
-              const inv=await scanActivationInventory({db,auth,projectId,ownerUid});
-              phase='migration';
-              const candidate=await stageInitialMigration({db,projectId,ownerUid,...inv,timestamp:()=>FieldValue.serverTimestamp()});
-              console.log('PASS: live school allocation migration dry-run verified; no data writes.',JSON.stringify({mapped:candidate.mapped,pools:candidate.pools,status:candidate.status,counts:inv.counts}));
-              console.log('ACTIVATION_READY:',JSON.stringify({projectId,rulesHash:p.rulesHash,hostingHash:p.hostingHash,writerAuditHash:p.writerAuditHash}));
-            }
-          }catch(e){
-            const known=new Set(['Initial legacy registry inventory required.','Unreviewed legacy staff identity shape.','Protected Owner employee identity mismatch.','Conflicting or unknown legacy EMP mapping.','Migration exceeds atomic write budget.','Complete reviewed migration inventory required.','Unrecognized historical ID; migration blocked.','Unverified visitor counter.','Verified school-local migration input required.','Workspace changed after inventory.','Existing staff registry does not exactly match existing staff identities.','Incomplete initial allocation inventory.','No verified Owner workspace revision.']);
-            console.error('Activation preflight blocked at '+phase+'; no writes; reason:',known.has(e.message)?e.message:'unclassified; do not bypass.');
-            process.exitCode=1;
-          }finally{await deleteApp(app)}
-          JS
-          node live-activation-check.mjs
