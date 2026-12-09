@@ -32,7 +32,16 @@ def apply(root):
     replace("radio.disabled=!!r||!unifiedStaffCanEdit(kind)", "radio.disabled=!!r||!!source?.avVisitor||!unifiedStaffCanEdit(kind)")
     replace("if(source?.requestId)d.accepted[source.requestId]={type:role,id};try{await persist()}catch(e){", "if(source?.requestId)d.accepted[source.requestId]={type:role,id};try{await persist()}catch(e){if(source?.avVisitor)delete d.accepted[source.requestId];")
     replace("await f.advanceDraft?.clear();preview.textContent=unifiedStaffLabel(entry);", "if(source?.avVisitor){try{await avFinishTransfer(source.avVisitor,'Teacher',[entry.employeeId,entry.id].join(' · '))}catch(e){toast('Agreement saved. Return to visitor and retry status: '+e.message)}}await f.advanceDraft?.clear();preview.textContent=unifiedStaffLabel(entry);")
+    replace('window.AdvanceEmployee={','window.AdvanceEmployee={visitorLoginWithCredentials:avLoginWithCredentials,')
     p.write_text(s)
+    roles=root/'role-accounts.js'
+    if roles.exists():
+        r=roles.read_text()
+        old="const entered=parseLogin(enteredValue),i=entered.id;const x=await memberApp();"
+        assert r.count(old)==1
+        r=r.replace(old,"let entered;try{entered=parseLogin(enteredValue)}catch(e){if(!window.AdvanceEmployee?.visitorLoginWithCredentials)throw Error('Visitor login is loading. Try again.');try{await window.AdvanceEmployee.visitorLoginWithCredentials(enteredValue,secret,box)}finally{pw.value=''}return}const i=entered.id;const x=await memberApp();",1)
+        r=r.replace("id.placeholder='School ID or Owner email'","id.placeholder='School ID, Visitor ID or Owner email'",1)
+        roles.write_text(r)
     academic=root/'academic.js'
     if academic.exists():
         a=academic.read_text()

@@ -1,0 +1,15 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm'),path=require('node:path');
+const root=process.argv[2],employee=fs.readFileSync(path.join(root,'employee.js'),'utf8'),roles=fs.readFileSync(path.join(root,'role-accounts.js'),'utf8');
+const register=employee.slice(employee.indexOf("function avRegister(type='')"),employee.indexOf('async function avLoginWithCredentials('));
+assert.doesNotMatch(register,/Recaptcha|signInWithPhoneNumber|SMS verification|type='file'|avFile\(/);
+assert.match(register,/if\(!avTypes\[type\]\).*return/);
+assert.match(register,/createUserWithEmailAndPassword/);
+assert.match(register,/avLogin\(kind,avDisplay\(id\)\)/);
+assert.match(register,/kind==='Teacher'\?'tv':'av'/);
+assert.match(employee,/window\.AdvanceEmployee=\{visitorLoginWithCredentials:avLoginWithCredentials,/);
+assert.match(roles,/await window\.AdvanceEmployee\.visitorLoginWithCredentials\(enteredValue,secret,box\)/);
+const parse=roles.slice(roles.indexOf('function parseLogin('),roles.indexOf('\n',roles.indexOf('function parseLogin(')));
+const context={familyId:s=>/^AC[1-9]\d*$/.test(s)};vm.createContext(context);vm.runInContext(parse,context);
+for(const id of ['TV1','AV1','TV999','AV999'])assert.throws(()=>context.parseLogin(id),/Invalid login ID/);
+for(const id of ['T1','A1','AC1','ST2'])assert.equal(context.parseLogin(id).id,id);
+console.log('PASS category-first minimal visitor registration; common school login dispatch preserves existing account roles');

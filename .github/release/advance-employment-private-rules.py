@@ -85,3 +85,4 @@ applicant=runpy.run_path(str(Path(__file__).with_name('advance-applicant-build.p
 p.write_text(applicant['apply_rules'](p.read_text()))
 Path('/tmp/pre-self-applicant-portal.rules').write_text(applicant['remove_self_rules'](p.read_text()))
 Path('/tmp/pre-numbered-visitor.rules').write_text(p.read_text().replace((Path(__file__).parent/'advance-self-applicant-rules.txt').read_text(),(Path(__file__).parent/'advance-self-applicant-previous-rules.txt').read_text(),1))
+Path('/tmp/pre-simple-visitor.rules').write_text(p.read_text().replace((Path(__file__).parent/'advance-self-applicant-rules.txt').read_text(),(Path(__file__).parent/'advance-self-applicant-numbered-rules.txt').read_text(),1))

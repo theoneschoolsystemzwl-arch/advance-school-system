@@ -15,7 +15,7 @@
       return avKey(id) && d.keys().hasAll(['uid','name','phone','photo','alias','resetRequired','job','admission','createdAt','updatedAt']) &&
         d.keys().hasOnly(['uid','name','phone','photo','alias','resetRequired','job','admission','createdAt','updatedAt']) &&
         applicantText(d.uid,128) && applicantText(d.name,100) && d.phone is string && d.phone.matches('03[0-9]{9}') &&
-        d.photo is string && d.photo.size() <= 125000 && d.photo.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+') &&
+        d.photo is string && d.photo.size() <= 125000 && (d.photo == '' || d.photo.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+')) &&
         avAliasValid(d.alias,id) && d.job is bool && d.admission is bool && (d.job || d.admission) &&
         d.resetRequired is bool && d.createdAt is timestamp && d.updatedAt == request.time;
     }
@@ -26,7 +26,7 @@
     function avNumberValid(d,id) {
       let kind=d.job ? 'Teacher' : 'Admission';
       let path=avC(kind);
-      return d.job != d.admission && request.auth.token.get('phone_number','') == d.phone.replace('^0','+92') &&
+      return d.job != d.admission &&
         getAfter(path).data.issuedId == id &&
         getAfter(path).data.next == (exists(path) ? get(path).data.next + 1 : 1);
     }
@@ -65,7 +65,7 @@
     match /advanceVisitorProfiles/{id} {
       function selfUpdate() {
         let d=request.resource.data;
-        return avAccount(id) && d.diff(resource.data).affectedKeys().hasOnly(['job','admission','resetRequired','updatedAt']) &&
+        return avAccount(id) && d.diff(resource.data).affectedKeys().hasOnly(['job','admission','photo','resetRequired','updatedAt']) && (d.photo != '' || resource.data.photo == '') &&
           d.uid == resource.data.uid && (!resource.data.job || d.job) && (!resource.data.admission || d.admission) &&
           d.resetRequired == false;
       }
@@ -92,7 +92,7 @@
         }
         function applicationKindEnabled() { return kind == 'Teacher' && get(avP(id)).data.job || kind == 'Admission' && get(avP(id)).data.admission; }
         allow get, list: if applicantManager() || avActive(id);
-        allow create: if avActive(id) && applicationKindEnabled() && validApplication() &&
+        allow create: if avActive(id) && get(avP(id)).data.photo != '' && applicationKindEnabled() && validApplication() &&
           request.resource.data.status == 'Submitted' && request.resource.data.schoolNote == '';
         allow update: if validApplication() && (
           (avActive(id) && resource.data.status == 'More information required' && request.resource.data.status == 'Submitted' &&

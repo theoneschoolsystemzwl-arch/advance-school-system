@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Self-registration visitor portal with job and multi-child admission",
-  "notesUr": "ایک مشترکہ Apply Now، خودکار نام پر مبنی ID، تصویر، جاب پوائنٹس/سیلری، متعدد بچوں کے داخلے، WhatsApp پاس ورڈ ریسیٹ اور چیٹ۔",
+  "title": "Simple visitor registration and unified school login",
+  "notesUr": "Job اور Admission کا انتخاب پہلے، مختصر چار خانوں والا فارم، خودکار TV/AV نمبر اور مرکزی سکول لاگ ان۔ OTP/CAPTCHA ختم؛ تصویر ڈیش بورڈ پر۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []
