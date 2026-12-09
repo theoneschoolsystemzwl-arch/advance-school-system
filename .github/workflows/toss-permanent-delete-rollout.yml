@@ -17,6 +17,10 @@ on:
         description: Process one existing Owner-requested Master preview
         type: boolean
         default: false
+      school_delete_health_only:
+        description: Check school Delete queue flags with a masked Firestore read
+        type: boolean
+        default: false
   schedule:
     - cron: '1-59/5 * * * *'
     # Verified per-school release proofs remain pinned for each scheduled worker.
@@ -28,7 +32,7 @@ jobs:
     concurrency:
       group: toss-permanent-delete-${{ matrix.project }}
       cancel-in-progress: false
-    if: (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && inputs.master_process_preview_only != true && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
+    if: inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && inputs.master_process_preview_only != true && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -471,7 +475,7 @@ jobs:
           fi
 
   remaining-iam-audit:
-    if: (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && inputs.master_process_preview_only != true && github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    if: inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && inputs.master_process_preview_only != true && github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -534,7 +538,7 @@ jobs:
     concurrency:
       group: toss-permanent-delete-${{ matrix.project }}
       cancel-in-progress: false
-    if: (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
+    if: inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -3815,7 +3819,7 @@ jobs:
         run: node visitor-proof-certification.mjs
 
   instant-delete-capability-audit:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[instant-delete-audit]')
+    if: github.ref == 'refs/heads/main' && (inputs.school_delete_health_only == true || (github.event_name == 'push' && contains(github.event.head_commit.message, '[instant-delete-audit]')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     strategy:
@@ -3862,6 +3866,7 @@ jobs:
     steps:
       - name: Read existing school-local capability only
         id: capability
+        if: inputs.school_delete_health_only != true || (matrix.project != 'advance-school-system-zwl-2026' && matrix.project != 'toss-school-seventeen')
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
           workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
@@ -3869,7 +3874,30 @@ jobs:
           token_format: access_token
           access_token_lifetime: 300s
           create_credentials_file: false
+      - name: Read masked Delete queue status
+        if: inputs.school_delete_health_only == true && steps.capability.outcome == 'success'
+        env:
+          ACCESS_TOKEN: ${{ steps.capability.outputs.access_token }}
+          SCHOOL: ${{ matrix.project }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.error,urllib.request
+          project=os.environ['SCHOOL']
+          base='https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents'
+          path='/advancePermanentDeleteQueue/state?mask.fieldPaths=projectId&mask.fieldPaths=previewEnabled&mask.fieldPaths=executionEnabled'
+          req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']})
+          try:
+              with urllib.request.urlopen(req,timeout=25) as response:
+                  fields=json.load(response).get('fields',{})
+              if fields.get('projectId',{}).get('stringValue')!=project:
+                  raise SystemExit('Queue project scope mismatch')
+              summary={flag:fields.get(flag,{}).get('booleanValue') is True for flag in ('previewEnabled','executionEnabled')}
+              print('SCHOOL_DELETE_HEALTH:',json.dumps({'project':project,'http':200,**summary}))
+          except urllib.error.HTTPError as error:
+              print('SCHOOL_DELETE_HEALTH:',json.dumps({'project':project,'http':error.code}))
+          PY
       - name: Report whether the current project already has billing enabled
+        if: inputs.school_delete_health_only != true
         env:
           ACCESS_TOKEN: ${{ steps.capability.outputs.access_token }}
           SCHOOL: ${{ matrix.project }}

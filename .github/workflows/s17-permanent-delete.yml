@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths: ['.github/workflows/s17-permanent-delete.yml']
   workflow_dispatch:
+    inputs:
+      school_delete_health_only:
+        description: Check School 17 Delete queue flag with a masked Firestore read
+        type: boolean
+        default: false
   schedule:
     - cron: "2-59/5 * * * *"
 permissions:
@@ -14,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   iam-only:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    if: inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -301,7 +306,7 @@ jobs:
           node live-schema-probe.mjs
 
   preview-worker:
-    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]')) && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[simple-delete-ui]'))
+    if: inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]')) && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[simple-delete-ui]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -448,7 +453,7 @@ jobs:
           fi
 
   audit-live-writers:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]')) && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[simple-delete-ui]'))
+    if: inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && github.ref == 'refs/heads/main' && github.event_name == 'push' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]')) && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[simple-delete-ui]'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1745,3 +1750,38 @@ jobs:
           EXPECTED_WRITERS: ${{ matrix.writers }}
           TOSS_VISITOR_PHASE: certify
         run: node visitor-proof-certification.mjs
+
+
+  masked-delete-health:
+    if: github.ref == 'refs/heads/main' && inputs.school_delete_health_only == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/635024874257/locations/global/workloadIdentityPools/toss-school-17/providers/github
+          service_account: toss-permanent-delete@toss-school-seventeen.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Read masked Delete queue status
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.error,urllib.request
+          project='toss-school-seventeen'
+          base='https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents'
+          path='/advancePermanentDeleteQueue/state?mask.fieldPaths=projectId&mask.fieldPaths=previewEnabled&mask.fieldPaths=executionEnabled'
+          req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']})
+          try:
+              with urllib.request.urlopen(req,timeout=25) as response:
+                  fields=json.load(response).get('fields',{})
+              if fields.get('projectId',{}).get('stringValue')!=project:
+                  raise SystemExit('Queue project scope mismatch')
+              summary={flag:fields.get(flag,{}).get('booleanValue') is True for flag in ('previewEnabled','executionEnabled')}
+              print('SCHOOL_DELETE_HEALTH:',json.dumps({'project':project,'http':200,**summary}))
+          except urllib.error.HTTPError as error:
+              print('SCHOOL_DELETE_HEALTH:',json.dumps({'project':project,'http':error.code}))
+          PY
