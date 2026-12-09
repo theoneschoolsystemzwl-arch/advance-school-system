@@ -25,7 +25,7 @@ async function readWorkspace(db,ownerUid){
   text=ids.map(id=>contents.get(id)).join('');
  }
  const data=JSON.parse(text);if(!data||Array.isArray(data)||typeof data!=='object')throw Error('Malformed workspace');
- return {ref,revision:d.revision,data};
+ return {ref,revision:d.revision,data,textHash:hash(text)};
 }
 // Enumerate direct documents and orphaned subcollections. Never silently truncate.
 async function scanSchoolDocuments(db,{max=25000}={}){
