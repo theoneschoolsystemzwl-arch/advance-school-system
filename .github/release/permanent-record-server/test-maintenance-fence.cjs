@@ -13,7 +13,7 @@ const projectId='school-test',ownerUid='owner-test',planHash='a'.repeat(64),oper
   });serial=run.catch(()=>{});return run;
  }};
  const fence=createMaintenanceFence({db,projectId,ownerUid,serverTimestamp:()=>1,certifyRules:async()=>certified});
- const request={operation,recordId:'AC9',actorUid:ownerUid,expectedRevision:7,planHash,gcApproved:true};
+ const request={operation,recordId:'AC9',actorUid:ownerUid,expectedRevision:7,planHash,gcApproved:true,linkedIds:['AC9','ST1']};
  await assert.rejects(fence.acquire(request),/not certified/);assert.equal(state.epoch,3);
  certified=true;
  await assert.rejects(fence.acquire({...request,recordId:'EMP1'}));
@@ -30,7 +30,7 @@ const projectId='school-test',ownerUid='owner-test',planHash='a'.repeat(64),oper
  const proof={auth:true,records:true,chunks:true,storage:true,ids:true,generation:true,epoch:4,planHash};
  await assert.rejects(fence.finish(operation,{...proof,epoch:3}),/match/);
  certified=false;await assert.rejects(fence.finish(operation,proof),/not certified/);
- certified=true;await fence.finish(operation,proof);
+ certified=true;await assert.rejects(fence.finish(operation,proof),/match/);state.idsReleased=true;await fence.finish(operation,proof);
  assert.equal(state.phase,'idle');assert.equal(state.epoch,4);assert.equal(state.operation,null);assert(!('recordId' in state));assert(!('actorUid' in state));
  await assert.rejects(fence.isCertified(operation));state=null;
  await assert.rejects(fence.acquire(request),/Unverified/);

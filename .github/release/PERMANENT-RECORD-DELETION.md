@@ -138,3 +138,14 @@ number only after verified removal and provision a fresh Firebase UID.
   The fence deliberately fails closed until such verification is implemented.
 - Seven synthetic suites now pass (including maintenance concurrency and
   recovery). No school records were read or modified by these tests.
+
+## Number reservations and staff mappings (review only)
+`record-reservations.cjs` reserves the entire exact-ID set in a single fenced
+transaction at `advancePermanentDeleteIds/{id}`. The set must equal the one
+bound to the active operation. The employee registry loses only verified
+role/EMP pairs, preserving neighboring staff and monotone counters. All
+reserved IDs transition to free together only with matching complete deletion
+and generation evidence; finishing the maintenance fence now requires that
+atomic release marker. Existing new-admission, staff and visitor number
+allocators have not yet been switched to consume this journal, and client
+security rules have not been deployed. Eight synthetic suites pass.
