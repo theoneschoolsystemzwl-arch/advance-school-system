@@ -1,0 +1,18 @@
+/* Family portraits and scoped Teacher dashboard — retain selected school theme. */
+#advance-member-page .member-family-card .family-profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#advance-member-page .member-family-parent,#advance-member-page .member-family-child-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:8px;text-align:center;border:1px solid var(--appearance-edge,#b4cce1);background:var(--appearance-raised,#edf6ff);border-radius:13px;color:inherit;overflow-wrap:anywhere}
+#advance-member-page .member-family-parent{padding:12px;box-shadow:0 3px 8px #0002}
+#advance-member-page .member-dashboard-portrait{display:grid;justify-items:center;gap:3px;min-width:0}
+#advance-member-page .member-dashboard-portrait img,#advance-member-page .member-dashboard-placeholder{display:grid;place-items:center;width:66px;height:66px;object-fit:cover;border:2px solid var(--appearance-edge,#b4cce1);border-radius:50%;margin:0}
+#advance-member-page .member-dashboard-placeholder{font-size:28px;font-weight:800;background:var(--appearance-paper,#fff)}
+#advance-member-page .member-family-parent .member-dashboard-portrait img,#advance-member-page .member-family-parent .member-dashboard-placeholder{width:clamp(86px,24vw,148px);height:clamp(86px,24vw,148px)}
+#advance-member-page .member-family-portraits{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,98px),1fr));gap:6px}
+#advance-member-page .member-family-child-tabs{display:flex;align-items:stretch;overflow-x:auto;gap:8px;margin:8px 0 14px;padding:3px}
+#advance-member-page .member-family-child-tabs>button{flex:0 0 auto;min-width:88px;max-width:170px;white-space:normal}
+#advance-member-page .member-family-child-tile[aria-pressed=true],#advance-member-page .member-family-child-tabs>button[aria-pressed=true],#advance-member-page .teacher-bottom-nav button[aria-pressed=true]{outline:2px solid currentColor;outline-offset:-2px;font-weight:800}
+#advance-member-page .member-family-overview-row{display:grid;grid-template-columns:56px 1fr;gap:3px 9px;align-items:center;border-bottom:1px solid var(--appearance-edge,#b4cce1);padding:8px 0}
+#advance-member-page .member-family-overview-row .member-dashboard-portrait{grid-row:span 2}
+#advance-member-page .member-family-overview-row .member-dashboard-portrait img,#advance-member-page .member-family-overview-row .member-dashboard-placeholder{width:48px;height:48px}
+#advance-member-page .teacher-bottom-nav [hidden],#advance-member-page .teacher-private-tab[hidden],#advance-member-page .teacher-personal-dashboard[hidden],#advance-member-page section[hidden],#advance-member-page .member-family-card~section [hidden]{display:none!important}
+#advance-member-page .teacher-bottom-nav .member-main-tabs button{flex:1 0 auto!important}
+#advance-member-page .teacher-bottom-nav .member-main-tabs{border-bottom:1px solid var(--appearance-edge,#b4cce1);padding-bottom:4px}

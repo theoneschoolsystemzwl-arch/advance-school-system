@@ -1,7 +1,7 @@
 {
   "kind": "development",
-  "title": "Anjum version numbering and profile placement",
-  "notesUr": "اصل ریلیز گنتی سے Anjum.V نمبر، تمام متعلقہ صفحات پر ورژن، اونر تصویر اور ڈیولپر فوٹر کی ترتیب۔",
+  "title": "Family portrait dashboard and scoped teacher tabs",
+  "notesUr": "والدین اور بچوں کے تصویری کارڈ، ہر بچے کی الگ ٹیب، اور ٹیچر کی ذاتی حاضری، تنخواہ اور کلاس ڈیش بورڈ۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []
