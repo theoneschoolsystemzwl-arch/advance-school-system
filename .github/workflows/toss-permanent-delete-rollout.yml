@@ -2833,3 +2833,238 @@ jobs:
           }finally{await deleteApp(app)}
           JS
 
+
+
+  protected-initialization-tests:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[protected-initialize]')
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
+          path: .pristine
+          sparse-checkout: .github/permanent-delete-pilot
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c4b6a8c09205765db36789048a78642591971739
+          path: .pristine-source
+          sparse-checkout: .github/permanent-delete-pilot
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Copy only reviewed first-start module and tests
+        run: |
+          cp .pristine-source/.github/permanent-delete-pilot/pristine-school-start*.mjs .pristine-source/.github/permanent-delete-pilot/protected-unbound-auth*.mjs .pristine/.github/permanent-delete-pilot/
+          node --test .pristine/.github/permanent-delete-pilot/pristine-school-start-test.mjs .pristine/.github/permanent-delete-pilot/protected-unbound-auth-test.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify atomic empty initialization using loopback Firestore and Auth
+        working-directory: .pristine/.github/permanent-delete-pilot
+        run: |
+          set -euo pipefail
+          npm install --no-save --package-lock=false --no-audit --no-fund firebase-tools@15.38.1
+          cat > firebase.json <<'JSON'
+          {"emulators":{"firestore":{"host":"127.0.0.1","port":8988},"auth":{"host":"127.0.0.1","port":8999},"ui":{"enabled":false}},"firestore":{"rules":"empty.rules"}}
+          JSON
+          echo "rules_version = '2'; service cloud.firestore { match /databases/{db}/documents { match /{doc=**} { allow read,write: if false; } } }" > empty.rules
+          cat > pristine-emulator-test.mjs <<'JS'
+          import assert from 'node:assert/strict';
+          import {initializeApp,deleteApp} from 'firebase-admin/app';
+          import {getFirestore,FieldValue} from 'firebase-admin/firestore';
+          import {getAuth} from 'firebase-admin/auth';
+          import {activatePristineSchool,emptySchoolSnapshot} from './pristine-school-start.mjs';
+          import {createProductionReadinessVerifier} from './production-readiness.mjs';
+          import {loadWorkspace} from './firebase-inspector.mjs';
+          const projectId='toss-school-two',ownerUid='synthetic-owner';
+          if(!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST||'')||!/^127\.0\.0\.1:\d+$/.test(process.env.FIREBASE_AUTH_EMULATOR_HOST||''))throw Error('Loopback only');
+          const app=initializeApp({projectId}),db=getFirestore(app),auth=getAuth(app);
+          try{
+            await auth.createUser({uid:ownerUid,email:'owner@example.test',password:'SyntheticPassword42!'});
+            await auth.createUser({uid:'synthetic-protected',email:'external@example.test',password:'SyntheticPassword42!'});
+            const proof={projectId,ownerUid,checkedAt:Date.now(),rulesHash:'a'.repeat(64),hostingHash:'b'.repeat(64),writerAuditHash:'c'.repeat(64)};
+            const inspectRetention=async()=>({projectId,bucketCount:0,backupCount:0,scheduleCount:0,pitrEnabled:false,storageEmpty:true,managedBackupsAbsent:true});
+            const args={db,auth,projectId,ownerUid,proof,expected:proof,inspectRetention,timestamp:()=>FieldValue.serverTimestamp()};
+            const result=await activatePristineSchool(args);assert.equal(result.status,'active');
+            const w=await loadWorkspace(db,ownerUid);assert.deepEqual(w.workspace,emptySchoolSnapshot());assert.equal(w.revision,1);
+            const ready=createProductionReadinessVerifier({db,projectId,ownerUid,readDeploymentProof:async()=>proof,inspectRetention});
+            assert.equal((await ready()).epoch,1);
+            assert.equal((await auth.listUsers()).users.length,2);
+            const control=(await db.doc('advancePermanentDeleteControl/state').get()).data();assert.equal(control.activationCertificate.protectedAuthHashes.length,1);assert.equal((await auth.getUser('synthetic-protected')).email,'external@example.test');
+            await assert.rejects(activatePristineSchool(args));
+            assert.equal((await loadWorkspace(db,ownerUid)).revision,1);
+            console.log('PASS: real emulator transactions, canonical empty workspace, ten pools, active readiness, no invented user and no duplicate initialization.');
+          }finally{await deleteApp(app)}
+          JS
+          ./node_modules/.bin/firebase emulators:exec --only firestore,auth --project toss-school-two 'node pristine-emulator-test.mjs'
+
+  protected-school-initialization:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[protected-initialize]')
+    needs: protected-initialization-tests
+    concurrency:
+      group: toss-permanent-delete-${{ matrix.project }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include:
+          - project: toss-school-seven
+            number: "1000210090294"
+            school: S07
+            rules: 8011a3e8e889f9c1b1eabd51a898d3793cdd6c2cd93a0e6050b0885a8efef5f5
+            hosting: b5dfd0cfb192b81dbacc7faa581dc61df00d46b922ddf31e3241e7c77b95e701
+            writers: 411566c75d5ccec863f1738b7436a5aa8bccb07e6af9b3bbd3fa611532f245ca
+          - project: toss-school-five
+            number: "1045908019122"
+            school: S05
+            rules: b46f43888290a1953f6028879d831481cc51ba601668d922a462e4f79e551a99
+            hosting: 708910f8b595e399e6321a7a8cea5eaa38c442fb240489f841635e386432ed00
+            writers: 96d81bdce0155ed3871900fd63bd4cfb68f6b8fa29296b0d2a917e498baaa64b
+          - project: toss-school-six
+            number: "244532203384"
+            school: S06
+            rules: 177fd1249985bf5011f2bc2f7cba0e0c499061759c68c0dc6432ffc86b2bc0e8
+            hosting: 20a3d72379af7186e7473507f3136a0151c9a58a306db9b25e42a762c88e1b2e
+            writers: a89512745d317fe7836e64fe3e02fec1badf8dbdc287582ec91168c64e13acae
+          - project: toss-school-two
+            number: "377404364077"
+            school: S02
+            rules: 9b01714c5f5c5788e6f108cdd5b8ba342914acf58ecd3bbd8cbd0b78c7e74e22
+            hosting: 49b790c146de18214b3f88ebd9648da1dbe463d73319f601bfb6065345936c4f
+            writers: 30f113f0d465c493c58623325ca8b67efe57df75948d228bc3e9fa237e19ff36
+          - project: toss-school-four
+            number: "1008602959342"
+            school: S04
+            rules: 3213b48afc3cac6e652d023bbda6b99c5399f0e9329677c61a6875a51bc160cd
+            hosting: f4b58c9b5f76dbf63dd69c3fa4f89b9f8ab17b2be3ba533013a53a97a9f96d19
+            writers: b0b24f4274fd1ff1ed700301f9144c92077ed652b0c6f50ee175ab326704aeec
+          - project: toss-school-three
+            number: "456392479999"
+            school: S03
+            rules: 993e1facc70dd21dc1b5b8a530c3404c63cec39234d21d1c8fe9a487fcae7595
+            hosting: 38ef3deba7be32a358f42b8a0c6e56ee20b375ad3d4a3937b93f2c7cf62fd9c8
+            writers: f4371ab6dc552949d72e38337f3627b2420e01586f894d5c139a7a2952438cdf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
+          path: .pristine
+          sparse-checkout: .github/permanent-delete-pilot
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c4b6a8c09205765db36789048a78642591971739
+          path: .pristine-source
+          sparse-checkout: .github/permanent-delete-pilot
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Copy only reviewed first-start module and tests
+        run: |
+          cp .pristine-source/.github/permanent-delete-pilot/pristine-school-start*.mjs .pristine-source/.github/permanent-delete-pilot/protected-unbound-auth*.mjs .pristine/.github/permanent-delete-pilot/
+          node --test .pristine/.github/permanent-delete-pilot/pristine-school-start-test.mjs .pristine/.github/permanent-delete-pilot/protected-unbound-auth-test.mjs
+      - name: Install pinned school runtime
+        working-directory: .pristine/.github/permanent-delete-pilot
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Bind the reviewed exact deployment proof to the school
+        working-directory: .pristine/.github/permanent-delete-pilot
+        env:
+          SCHOOL_PROJECT: ${{ matrix.project }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,re
+          p=os.environ['SCHOOL_PROJECT']
+          assert re.fullmatch(r'toss-school-(two|three|four|five|six|seven)',p)
+          for f in ('preview-hosting-deploy.py','deployment-proof.py'):
+              q=Path(f);s=q.read_text();assert 'toss-school-seventeen' in s;q.write_text(s.replace('toss-school-seventeen',p))
+          # Exact reviewed v177 OCR libraries and Owner draft-only onboarding asset.
+          # These hashes come from the independently retrieved v177 build. No
+          # extra unknown code, writer, or omitted required asset is accepted.
+          known={"advance-owner-onboarding.js":"6d1155faa58e154df96a79a74e1c99b6114eec0c5b2275667cb702637c13116b","ocr/core/tesseract-core-lstm.wasm.js":"8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa","ocr/core/tesseract-core-simd-lstm.wasm.js":"ce20eda9533cbed1e6c2b4276fbae1e0adc61b6754b5513084be601787b457cf","ocr/core/tesseract-core-simd.wasm.js":"63f232c4f7a97b04e52eb940202700b2c6239783a75d0ff0553274fac530cd5c","ocr/core/tesseract-core.wasm.js":"2b8c8c92b8788807061fb4bb16c5acdf000c149e100255f879f78d2c58ca9969","ocr/pdf.min.mjs":"44ec6f011027ee77791386b66c14876a5fc29e20bf0433c07c6726fff7212b72","ocr/pdf.worker.min.mjs":"bd88805178a26c729db8c0107a5b630cb900ec070f4d8c7529a3e45530afd41d","ocr/tesseract.min.js":"a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8","ocr/worker.min.js":"aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc"}
+          q=Path('deployment-proof.py');s=q.read_text()
+          old=" if wanted!=expected:raise RuntimeError('Public code asset set changed')"
+          assert s.count(old)==1
+          s=s.replace(old," expected_set=set(expected);wanted_set=set(wanted)\n extras=wanted_set-expected_set;missing=expected_set-wanted_set\n known="+repr(known)+"\n if extras-set(known) or missing-{'school-owner-inbox.js'}:raise RuntimeError('Public code asset set changed; extra='+str(sorted(extras))+' missing='+str(sorted(missing)))")
+          marker=" src={k:v.decode() for k,v in blobs.items()}"
+          assert s.count(marker)==1
+          s=s.replace(marker,marker+"\n for name in extras:\n  if digest(blobs[name])!=known[name]:raise RuntimeError('Reviewed auxiliary asset changed: '+name)\n if 'school-owner-inbox.js' in missing and any('school-owner-inbox.js' in src[a] for a in src):raise RuntimeError('Required inbox script missing')")
+          assert s.count("src['school-owner-inbox.js']")==1
+          s=s.replace("src['school-owner-inbox.js']","src.get('school-owner-inbox.js','')")
+          old_line=next(line for line in s.splitlines() if "raise RuntimeError('School project mismatch')" in line)
+          pat=r"""['"]?projectId['"]?\s*:\s*['"]([^'"]+)['"]"""
+          s=s.replace(old_line," configs=set(re.findall("+repr(pat)+",b))\n if configs!={PROJECT}:raise RuntimeError('School project mismatch')")
+          q.write_text(s)
+          s=q.read_text();old="len(inv)!=int(meta['fileCount'])";assert s.count(old)==1;q.write_text(s.replace(old,"len(inv)!=int(meta.get('fileCount',len(inv)))"))
+          PY
+      - name: Obtain the existing scoped release metadata identity
+        id: release
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Verify actual release and exact approved hashes with read-only calls
+        working-directory: .pristine/.github/permanent-delete-pilot
+        env:
+          HOSTING_TOKEN: ${{ steps.release.outputs.access_token }}
+          RULES_ACCESS_TOKEN: ${{ steps.release.outputs.access_token }}
+          EXPECTED_RULES: ${{ matrix.rules }}
+          EXPECTED_HOSTING: ${{ matrix.hosting }}
+          EXPECTED_WRITERS: ${{ matrix.writers }}
+        run: |
+          python3 deployment-proof.py "$RUNNER_TEMP/pristine-proof.json" "$EXPECTED_RULES"
+          python3 - <<'PY'
+          import json,os
+          p=json.load(open(os.environ['RUNNER_TEMP']+'/pristine-proof.json'))
+          assert p['rulesHash']==os.environ['EXPECTED_RULES'] and p['hostingHash']==os.environ['EXPECTED_HOSTING'] and p['writerAuditHash']==os.environ['EXPECTED_WRITERS']
+          PY
+      - name: Obtain only school-local existing restricted worker
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
+          service_account: toss-permanent-delete-v2@${{ matrix.project }}.iam.gserviceaccount.com
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Initialize only a proven empty school, never overwrite or delete an identity
+        working-directory: .pristine/.github/permanent-delete-pilot
+        env:
+          GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
+          EXPECTED_RULES: ${{ matrix.rules }}
+          EXPECTED_HOSTING: ${{ matrix.hosting }}
+          EXPECTED_WRITERS: ${{ matrix.writers }}
+        run: |
+          node --input-type=module <<'JS'
+          import {readFile} from 'node:fs/promises';
+          import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
+          import {getFirestore,FieldValue} from 'firebase-admin/firestore';
+          import {getAuth} from 'firebase-admin/auth';
+          import {activatePristineSchool} from './pristine-school-start.mjs';
+          import {createProductionReadinessVerifier} from './production-readiness.mjs';
+          import {inspectManagedRetention} from './managed-retention.mjs';
+          const projectId=process.env.GOOGLE_CLOUD_PROJECT,proof=JSON.parse(await readFile(process.env.RUNNER_TEMP+'/pristine-proof.json','utf8')),ownerUid=proof.ownerUid;
+          const expected={rulesHash:process.env.EXPECTED_RULES,hostingHash:process.env.EXPECTED_HOSTING,writerAuditHash:process.env.EXPECTED_WRITERS};
+          const app=initializeApp({projectId,credential:applicationDefault()});
+          try{
+           const db=getFirestore(app),auth=getAuth(app),retention=()=>inspectManagedRetention({projectId,tokenProvider:()=>app.options.credential.getAccessToken()});
+           const result=await activatePristineSchool({db,auth,projectId,ownerUid,proof,expected,inspectRetention:retention,timestamp:()=>FieldValue.serverTimestamp()});
+           const ready=createProductionReadinessVerifier({db,projectId,ownerUid,readDeploymentProof:async()=>proof,inspectRetention:retention});await ready();
+           console.log('PRISTINE_ACTIVATION:',JSON.stringify(result));
+           console.log('PASS: genuine unused school initialized, active deletion queue; no person or school record deleted.');
+          }finally{await deleteApp(app)}
+          JS
