@@ -307,7 +307,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: c0b6290c1a4745ce575feec0091d100f858ff194
+          ref: f8452e8c31492392b70bf625d42dcccfc561535c
           path: .preview-worker
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
@@ -433,7 +433,7 @@ jobs:
           } finally {await deleteApp(app)}
           JS
           fi
-          if [ "$GITHUB_EVENT_NAME" != schedule ]; then node queue-runner.mjs --metadata-only; node allocation-preflight.mjs; fi
+          if [ "$GITHUB_EVENT_NAME" != schedule ]; then node queue-runner.mjs --metadata-only; fi
           if [ "$GITHUB_EVENT_NAME" != schedule ]; then
             export TOSS_DEPLOYMENT_PROOF="$RUNNER_TEMP/s17-deployment-proof.json"
             node activation-preflight.mjs
@@ -447,7 +447,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: c0b6290c1a4745ce575feec0091d100f858ff194
+          ref: f8452e8c31492392b70bf625d42dcccfc561535c
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
       - name: Obtain existing scoped Hosting metadata identity

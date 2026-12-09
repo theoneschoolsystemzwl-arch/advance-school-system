@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2cb00288e36c50c1209675d16d7288c5ff9aa760
+          ref: f8452e8c31492392b70bf625d42dcccfc561535c
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
       - uses: actions/setup-node@v4
@@ -65,7 +65,7 @@ jobs:
           owner=re.findall(r"const OWNER_UID='([A-Za-z0-9_-]{10,128})';",boot)
           if len(owner)!=1 or not re.search(r'function\s+owner\s*\(\)\s*\{[^}]*'+re.escape(owner[0]),source):raise SystemExit('Owner mismatch')
           root=Path(os.environ['RUNNER_TEMP'])/'s17-atomic';root.mkdir()
-          if hashlib.sha256(source.encode()).hexdigest()!='bc320085779e02d23382f6ca5e6ff9369b03dea0d77fb69f2cbc73307273c8cc':raise SystemExit('Foundation rules hash changed')
+          if hashlib.sha256(source.encode()).hexdigest()!='460996f10865a41760097724485c4759d86b82e94bfb1fc6ca0599704c896fdd':raise SystemExit('Foundation rules hash changed')
           (root/'firestore.rules').write_text(source.replace(owner[0],'synthetic-toss-owner'))
           (root/'firebase.json').write_text(json.dumps({'emulators':{'firestore':{'host':'127.0.0.1','port':8988},'auth':{'host':'127.0.0.1','port':8999},'ui':{'enabled':False}},'firestore':{'rules':'firestore.rules'}}))
           print('School 17 actual rules and Hosting bootstrap staged; no live changes.')
@@ -78,3 +78,11 @@ jobs:
           BASE="$GITHUB_WORKSPACE/.github/permanent-delete-pilot"
           cd "$RUNNER_TEMP/s17-atomic"
           "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/activation-migration-emulator-test.mjs"
+      - name: Verify existing registry and workspace remain byte-for-byte unchanged
+        env:
+          TOSS_EMULATOR_PROJECT: toss-school-seventeen
+        run: |
+          set -euo pipefail
+          BASE="$GITHUB_WORKSPACE/.github/permanent-delete-pilot"
+          cd "$RUNNER_TEMP/s17-atomic"
+          "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/existing-registry-migration-emulator-test.mjs"
