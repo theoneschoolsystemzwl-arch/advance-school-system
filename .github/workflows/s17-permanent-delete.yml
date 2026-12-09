@@ -307,7 +307,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: c2c1b7b5931d3daffe4ab772a915ccfeb0e2830f
+          ref: c06199fab19e8b44111d94247c9470a6a9a89ab6
           path: .preview-worker
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
@@ -405,4 +405,5 @@ jobs:
           }finally{await deleteApp(app)}
           JS
           fi
+          if [ "$GITHUB_EVENT_NAME" != schedule ]; then node queue-runner.mjs --metadata-only; fi
           node queue-runner.mjs
