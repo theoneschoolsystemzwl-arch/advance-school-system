@@ -839,6 +839,37 @@ jobs:
           if [ "$result" != 0 ]; then exit "$result"; fi
           echo 'PASS: Master activation verified; both unbound Auth identities retained; no user deletion.'
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then node production-queue-runner.mjs; fi
+      - name: Process only the existing Owner-requested AC1 preview without deletion
+        if: steps.prepare.outputs.ready == 'true' && github.event_name == 'push' && contains(github.event.head_commit.message, '[ac1-preview]')
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        env:
+          GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
+        run: |
+          set -euo pipefail
+          export TOSS_DEPLOYMENT_PROOF="$RUNNER_TEMP/toss-proof.json"
+          export TOSS_OWNER_UID="$(node --input-type=module -e 'import {readFileSync} from "node:fs";const p=JSON.parse(readFileSync(process.env.TOSS_DEPLOYMENT_PROOF,"utf8"));if(p.projectId!==process.env.GOOGLE_CLOUD_PROJECT||!p.ownerUid)throw Error("Proof scope");process.stdout.write(p.ownerUid)')"
+          python3 - <<'PY'
+          from pathlib import Path
+          q=Path('execution-queue.mjs');s=q.read_text()
+          anchor="previews.where('status','==','preview-requested').limit(1).get()"
+          assert s.count(anchor)==1
+          q.write_text(s.replace(anchor,"previews.where('status','==','preview-requested').where('id','==','AC1').limit(1).get()"))
+          q=Path('production-queue-runner.mjs');s=q.read_text()
+          anchor="""  const result=await q.executeOne();
+            console.log('Execution queue:',result.status);
+            if(result.status==='idle'){
+             const p=await q.previewOne();
+             console.log('Preview queue:',p.status,'blocker count:',p.blockerCount??0);
+            }"""
+          # Pinned source uses two spaces of indentation in this block.
+          anchor="\n".join(line[2:] if i else line for i,line in enumerate(anchor.splitlines()))
+          assert s.count(anchor)==1
+          s=s.replace(anchor,"  const p=await q.previewOne();\n  console.log('AC1_PREVIEW_ONLY:',p.status,'blocker count:',p.blockerCount??0);")
+          assert 'q.executeOne()' not in s
+          q.write_text(s)
+          PY
+          node production-queue-runner.mjs
+
 
   reconcile-school-nine:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[reconcile-S09]')
