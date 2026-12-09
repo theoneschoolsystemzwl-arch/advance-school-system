@@ -502,8 +502,8 @@ jobs:
             number: "175725072379"
             school: MASTER
             rules: d3975c55d0f260502f978e9640d08facc71f90febbce3a768fabd66a90e03269
-            hosting: fe0c6fef1317d656ef834cd3c6e5ad156f8f204ac7fb463c376550187225378b
-            writers: 1aac623c9a61455f1641bd7e1d95dff551b53a0ee49006e3a4b9f7fb524aeb25
+            hosting: 3e28c2ad221fe1900ee60a6fbaa4211e3d81843930641c02cdb782135eed49db
+            writers: 0750f90a51c40e9651c6f1f00feb52e25ffc44bf2638870f2a7bbfc4fb27943a
     steps:
 
       - name: Obtain scoped token for masked workspace existence check
