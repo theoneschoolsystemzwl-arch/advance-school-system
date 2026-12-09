@@ -36,7 +36,7 @@ window.AdvancePermanentDeletePilotApi=Object.freeze({
    }
    await sleep(5000);
   }
-  throw Error('Preview is queued. Wait for the server job, then press Check deletion preview again. No data has been deleted.');
+  throw Error('Preview is queued. The automatic server may take 15 minutes or longer. Then press Check deletion preview again. No data has been deleted.');
  }
 });
 })();

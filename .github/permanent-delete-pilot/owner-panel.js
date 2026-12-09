@@ -12,7 +12,7 @@ window.AdvancePermanentUserPanel=()=>{
  '<form data-permanent-user-form class="form"><label>User category<select name="role">'+roles.map(r=>'<option>'+r+'</option>').join('')+'</select></label>'+
  '<label>Exact ID<input name="id" required maxlength="16" placeholder="AC1, ST1, A1, T1, EMP2, E1, PV1, TV1" autocomplete="off"></label>'+
  '<label class="inline"><input name="cascade" type="checkbox"> For Parent only: explicitly include all linked children</label>'+
- '<button type="submit">Check deletion preview</button><p role="status" data-pilot-status>Deletion is disabled until the school-local server is verified.</p>'+
+ '<button type="submit">Check deletion preview</button><p role="status" data-pilot-status>Preview only. The automatic server may take 15 minutes or longer. Permanent deletion is not enabled.</p>'+
  '<div data-pilot-preview></div></form></details>';
 };
 document.addEventListener('submit',async event=>{
