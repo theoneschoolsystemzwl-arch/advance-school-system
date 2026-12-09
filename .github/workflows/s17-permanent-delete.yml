@@ -420,8 +420,8 @@ jobs:
           export TOSS_DEPLOYMENT_PROOF="$RUNNER_TEMP/s17-deployment-proof.json"
           export TOSS_ACTIVATE_S17=true
           export TOSS_EXPECT_RULES=a427dc7eccd0637c0cac75e062f602824ad565757553326f6e38540db4123d20
-          export TOSS_EXPECT_HOSTING=2de136a0e1d8dc0c5ef9e11fbec1c60ade17e9100be6aa18427c305f7a6efffe
-          export TOSS_EXPECT_WRITERS=3552c6eb6b2acb9c25182e264119bbc9811d5978ac098dabd4c0cf04d232b10a
+          export TOSS_EXPECT_HOSTING=c11eeb0de991432b07b7d263486a7fa01a4fb05c058cf8714ea9479aa275d1c4
+          export TOSS_EXPECT_WRITERS=c577e144ea92222a584cf1f4b2d3ef01c6abfe67ce677aa639b821428be143c5
           export TOSS_CACHE_SAFE_AFTER=1796831483298
           set +e
           node activation-runner.mjs
