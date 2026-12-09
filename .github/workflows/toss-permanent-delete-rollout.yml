@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '6,21,36,51 * * * *'
+    # Verified per-school release proofs remain pinned for each scheduled worker.
 permissions:
   contents: read
   id-token: write
