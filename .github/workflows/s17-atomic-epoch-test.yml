@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 8a9602f87fa9dbcd2e1b23be479739c458433b14
+          ref: 5492fae0988d63e26c7cd9e7a9ba95aab0e00f3b
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
       - uses: actions/setup-node@v4
