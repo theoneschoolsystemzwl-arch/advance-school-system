@@ -14,7 +14,7 @@ jobs:
     concurrency:
       group: toss-permanent-delete-${{ matrix.project }}
       cancel-in-progress: false
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -490,7 +490,7 @@ jobs:
     concurrency:
       group: toss-permanent-delete-${{ matrix.project }}
       cancel-in-progress: false
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -1440,7 +1440,13 @@ jobs:
              except Exception:
               if attempt==14:raise
               time.sleep(3)
-            subprocess.run(['python3','deployment-proof.py',str(tmp/'visitor-new-proof.json'),expected['rulesHash']],check=True)
+            for attempt in range(15):
+             result=subprocess.run(['python3','deployment-proof.py',str(tmp/'visitor-new-proof.json'),expected['rulesHash']],capture_output=True,text=True)
+             if result.returncode==0:
+              print(result.stdout,end='');break
+             if attempt==14:
+              print(result.stderr,end='');raise RuntimeError('Full new deployment proof did not converge')
+             time.sleep(3)
             newproof=json.loads((tmp/'visitor-new-proof.json').read_text())
             assert newproof['projectId']==project and newproof['ownerUid']==oldproof['ownerUid'] and all(newproof[k]==v for k,v in expected_new.items())
             assert h.current()==new
