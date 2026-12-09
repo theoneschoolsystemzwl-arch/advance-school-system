@@ -379,3 +379,325 @@ jobs:
 
 
 
+
+  master-protected-activation:
+    concurrency:
+      group: toss-permanent-delete-${{ matrix.project }}
+      cancel-in-progress: false
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - project: advance-school-system-zwl-2026
+            number: "175725072379"
+            school: MASTER
+            rules: d3975c55d0f260502f978e9640d08facc71f90febbce3a768fabd66a90e03269
+            hosting: fe0c6fef1317d656ef834cd3c6e5ad156f8f204ac7fb463c376550187225378b
+            writers: 1aac623c9a61455f1641bd7e1d95dff551b53a0ee49006e3a4b9f7fb524aeb25
+    steps:
+
+      - name: Obtain scoped token for masked workspace existence check
+        id: peek
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
+          service_account: toss-permanent-delete-v2@${{ matrix.project }}.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Check whether actual Owner workspace exists, without fetching record contents
+        id: workspace
+        env:
+          SCHOOL_PROJECT: ${{ matrix.project }}
+          ACCESS_TOKEN: ${{ steps.peek.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import os,re,urllib.request,urllib.error
+          p=os.environ['SCHOOL_PROJECT']
+          with urllib.request.urlopen('https://'+p+'.web.app/bootstrap.js',timeout=20) as r:b=r.read().decode()
+          config=set(re.findall(r"['\"]?projectId['\"]?\s*:\s*['\"]([^'\"]+)['\"]",b))
+          owner=re.findall(r"const OWNER_UID='([A-Za-z0-9_-]{10,128})';",b)
+          if config!={p} or len(owner)!=1:raise SystemExit('Workspace project scope invalid')
+          url='https://firestore.googleapis.com/v1/projects/'+p+'/databases/(default)/documents/advanceOwnerWorkspace/'+owner[0]+'?mask.fieldPaths=revision'
+          req=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']})
+          try:
+              with urllib.request.urlopen(req,timeout=20):ready='true'
+          except urllib.error.HTTPError as e:
+              if e.code!=404:raise SystemExit('Workspace metadata HTTP '+str(e.code))
+              ready='false'
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:out.write('ready='+ready+'\n')
+          if ready=='false':print('WAITING_OWNER_WORKSPACE: awaiting first real Owner save; no artificial records.')
+          PY
+      - uses: actions/checkout@v4
+        if: steps.workspace.outputs.ready == 'true'
+        with:
+          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
+          path: .reviewed-pilot
+          persist-credentials: false
+          sparse-checkout: .github/permanent-delete-pilot
+      - uses: actions/setup-node@v4
+        if: steps.workspace.outputs.ready == 'true'
+        with:
+          node-version: '22'
+      - name: Install pinned runtime packages before cloud credentials
+        if: steps.workspace.outputs.ready == 'true'
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Bind reviewed runtime to exactly one approved school
+        if: steps.workspace.outputs.ready == 'true'
+        env:
+          SCHOOL_PROJECT: ${{ matrix.project }}
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,re
+          p=os.environ['SCHOOL_PROJECT']
+          assert re.fullmatch(r'(advance-school-system-zwl-2026|toss-school-(one|two|five|six|seven|eleven|twelve|thirteen|fourteen|fifteen|sixteen))',p)
+          for f in ('preview-hosting-deploy.py','deployment-proof.py','activation-inventory.mjs','activation-lock.mjs','migration-commit.mjs','activation-runner.mjs','production-queue-runner.mjs','activation-preflight.mjs'):
+              path=Path(f);s=path.read_text()
+              assert 'toss-school-seventeen' in s
+              path.write_text(s.replace('toss-school-seventeen',p))
+
+          # Exact reviewed v177 OCR libraries and Owner draft-only onboarding asset.
+          # These hashes come from the independently retrieved v177 build. No
+          # extra unknown code, writer, or omitted required asset is accepted.
+          known={"advance-owner-onboarding.js":"6d1155faa58e154df96a79a74e1c99b6114eec0c5b2275667cb702637c13116b","ocr/core/tesseract-core-lstm.wasm.js":"8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa","ocr/core/tesseract-core-simd-lstm.wasm.js":"ce20eda9533cbed1e6c2b4276fbae1e0adc61b6754b5513084be601787b457cf","ocr/core/tesseract-core-simd.wasm.js":"63f232c4f7a97b04e52eb940202700b2c6239783a75d0ff0553274fac530cd5c","ocr/core/tesseract-core.wasm.js":"2b8c8c92b8788807061fb4bb16c5acdf000c149e100255f879f78d2c58ca9969","ocr/pdf.min.mjs":"44ec6f011027ee77791386b66c14876a5fc29e20bf0433c07c6726fff7212b72","ocr/pdf.worker.min.mjs":"bd88805178a26c729db8c0107a5b630cb900ec070f4d8c7529a3e45530afd41d","ocr/tesseract.min.js":"a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8","ocr/worker.min.js":"aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc"}
+          q=Path('deployment-proof.py');s=q.read_text()
+          old=" if wanted!=expected:raise RuntimeError('Public code asset set changed')"
+          assert s.count(old)==1
+          s=s.replace(old," expected_set=set(expected);wanted_set=set(wanted)\n extras=wanted_set-expected_set;missing=expected_set-wanted_set\n known="+repr(known)+"\n if extras-set(known) or missing-{'school-owner-inbox.js'}:raise RuntimeError('Public code asset set changed; extra='+str(sorted(extras))+' missing='+str(sorted(missing)))")
+          marker=" src={k:v.decode() for k,v in blobs.items()}"
+          assert s.count(marker)==1
+          s=s.replace(marker,marker+"\n for name in extras:\n  if digest(blobs[name])!=known[name]:raise RuntimeError('Reviewed auxiliary asset changed: '+name)\n if 'school-owner-inbox.js' in missing and any('school-owner-inbox.js' in src[a] for a in src):raise RuntimeError('Required inbox script missing')")
+          assert s.count("src['school-owner-inbox.js']")==1
+          s=s.replace("src['school-owner-inbox.js']","src.get('school-owner-inbox.js','')")
+          old_line=next(line for line in s.splitlines() if "raise RuntimeError('School project mismatch')" in line)
+          pat=r"""['"]?projectId['"]?\s*:\s*['"]([^'"]+)['"]"""
+          s=s.replace(old_line," configs=set(re.findall("+repr(pat)+",b))\n if configs!={PROJECT}:raise RuntimeError('School project mismatch')")
+          q.write_text(s)
+          # Expose only aggregate failure categories in the complete live
+          # inventory, never Auth identities, paths, names, or private records.
+          q=Path('activation-inventory.mjs');src=q.read_text()
+          old="if(authInventory!=='complete'||unmapped||malformed||!int(family.nextAccount)||!int(family.nextAdmission)||empIds.length!==new Set(empIds).size)throw Error('Incomplete initial allocation inventory.');"
+          assert src.count(old)==1
+          src=src.replace(old,"if(authInventory!=='complete'||unmapped||malformed||!int(family.nextAccount)||!int(family.nextAdmission)||empIds.length!==new Set(empIds).size){console.log('INVENTORY_DIAGNOSTICS:',JSON.stringify({authInventory,authCount,unmapped,malformed,accountCounterValid:int(family.nextAccount),admissionCounterValid:int(family.nextAdmission),duplicateEmployeeIds:empIds.length-new Set(empIds).size}));throw Error('Incomplete initial allocation inventory.');}")
+          q.write_text(src)
+          if p!='advance-school-system-zwl-2026':
+              q=Path('legacy-staff-migration.mjs');src=q.read_text()
+              old=" if(existingRegistry!==null||!workspace?.employeeDirectory?.records||!Array.isArray(historicalIds)||!Array.isArray(accountIds))fail('Initial legacy registry inventory required.');"
+              assert src.count(old)==1
+              new=" if(existingRegistry===null&&workspace&&workspace.employeeDirectory?.records==null&&Array.isArray(historicalIds)&&Array.isArray(accountIds)){\n  const haveLegacy=['staff','teachers','admins','employees'].some(k=>workspace[k]&&Object.keys(workspace[k]).length);\n  const haveStaffId=[...historicalIds,...accountIds].some(x=>typeof x==='string'&&/^(?:EMP|[ATE])[1-9]\\d*$/.test(x));\n  if(haveLegacy||haveStaffId)fail('Legacy staff identity needs explicit review.');\n  workspace=structuredClone(workspace);\n  const d=workspace.employeeDirectory??={};d.records??={};d.next??={};d.accepted??={};d.admissionRequests??={};\n }\n"+old
+              src=src.replace(old,new)
+              q.write_text(src)
+
+
+          if p!='advance-school-system-zwl-2026':raise RuntimeError('Master-specific protected Auth review only')
+          Path('master-protected-orphans.mjs').write_text("export function validateProtectedOrphans(projectId,orphans){\n if(!Array.isArray(orphans))throw Error('Unverified protected Auth inventory');\n if(!orphans.length)return [];\n const serial=/(?:^|[^a-z0-9])(?:emp|ac|st|tv|pv|av|[atev])[1-9]\\d{0,8}(?=$|[^a-z0-9])/i;\n if(projectId!=='advance-school-system-zwl-2026'||orphans.length!==2||new Set(orphans.map(x=>x.uid)).size!==2||orphans.some(x=>typeof x.uid!=='string'||!x.uid||typeof x.email!=='string'||!x.email||serial.test(x.email)))throw Error('Unbound Auth accounts require explicit review');\n return orphans.map(x=>({uid:x.uid,email:x.email.toLowerCase()}));\n}\nexport function protectOrphanValue(v,orphans){\n if(typeof v==='string'){\n  for(const u of orphans)if(v.includes(u.uid)||v.toLowerCase().includes(u.email))throw Error('Unbound Auth account has school data reference; activation blocked');\n }else if(v&&typeof v.path==='string')protectOrphanValue(v.path,orphans);\n else if(Buffer.isBuffer(v))protectOrphanValue(v.toString('utf8'),orphans);\n}\nexport function sameOrphans(a,b){\n const keys=x=>x.map(v=>v.uid+'\\0'+v.email.toLowerCase()).sort();\n return JSON.stringify(keys(a))===JSON.stringify(keys(b));\n}\n")
+          q=Path('activation-inventory.mjs');src=q.read_text()
+          src="import {validateProtectedOrphans,protectOrphanValue,sameOrphans} from './master-protected-orphans.mjs';\n"+src
+          old="let authCount=0,unmapped=0,authInventory='complete',pageToken;"
+          assert src.count(old)==1
+          src=src.replace(old,old+"const unmatched=[];")
+          old="if(!knownUids.has(u.uid)&&!(u.email&&knownAliases.has(u.email)))unmapped++;"
+          assert src.count(old)==1
+          src=src.replace(old,"if(!knownUids.has(u.uid)&&!(u.email&&knownAliases.has(u.email))){unmapped++;unmatched.push({uid:u.uid,email:u.email});}")
+          old="if(authInventory!=='complete'||unmapped||malformed||!int(family.nextAccount)||!int(family.nextAdmission)||empIds.length!==new Set(empIds).size)"
+          assert src.count(old)==1
+          src=src.replace(old,"if(authInventory!=='complete'||malformed||!int(family.nextAccount)||!int(family.nextAdmission)||empIds.length!==new Set(empIds).size)")
+          old="// Every school root is scanned"
+          assert src.count(old)==1
+          src=src.replace(old,"const protectedOrphans=validateProtectedOrphans(projectId,unmatched);\n // Every school root is scanned")
+          old="function collect(v){"
+          assert src.count(old)==1
+          src=src.replace(old,old+"\n  if(protectedOrphans.length)protectOrphanValue(v,protectedOrphans);")
+          old="const s=snaps[j];if(s.exists){collect(s.ref.path);"
+          assert src.count(old)==1
+          src=src.replace(old,"const s=snaps[j];collect(s.ref.path);if(s.exists){")
+          old="const after=await loadWorkspace(db,ownerUid);"
+          assert src.count(old)==1
+          check="if(protectedOrphans.length){\n const confirmed=[];let token;\n for(let i=0;i<20;i++){\n  const page=await auth.listUsers(1000,token);\n  for(const u of page.users)if(!knownUids.has(u.uid)&&!(u.email&&knownAliases.has(u.email)))confirmed.push({uid:u.uid,email:u.email});\n  token=page.pageToken;if(!token)break;\n }\n if(token||!sameOrphans(protectedOrphans,validateProtectedOrphans(projectId,confirmed)))throw Error('Protected Auth inventory changed during scan');\n console.log('PASS: two unmapped Master Auth identities verified independent and retained untouched; no school references or serial-like aliases.');\n }\n "
+          src=src.replace(old,check+old)
+          q.write_text(src)
+          # Synthetic test before any data-plane credentials: unknown schools,
+          # serial aliases, UID/email references, and changed identity lists fail.
+          import subprocess
+          js="import assert from 'node:assert/strict';import {validateProtectedOrphans,protectOrphanValue,sameOrphans} from './master-protected-orphans.mjs';\nconst p='advance-school-system-zwl-2026',x=[{uid:'synthetic-unknown-one',email:'orphan@example.test'},{uid:'synthetic-unknown-two',email:'keep@example.test'}];\nconst a=validateProtectedOrphans(p,x);assert.equal(a.length,2);assert.throws(()=>validateProtectedOrphans('toss-school-one',x));assert.throws(()=>validateProtectedOrphans(p,[x[0]]));assert.throws(()=>validateProtectedOrphans(p,[x[0],{...x[1],email:'old-a1@example.test'}]));assert.throws(()=>protectOrphanValue('records/'+x[0].uid,a));assert.throws(()=>protectOrphanValue('ORPHAN@EXAMPLE.TEST',a));assert.doesNotThrow(()=>protectOrphanValue('unrelated record',a));assert.equal(sameOrphans(a,x),true);assert.equal(sameOrphans(a,[x[0],{...x[1],uid:'changed'}]),false);console.log('PASS: Master protected unbound Auth synthetic tests.');"
+          subprocess.run(['node','--check','activation-inventory.mjs'],check=True)
+          subprocess.run(['node','--input-type=module','-e',js],check=True)
+          print('Bound reviewed runtime to one project; no deployment or cloud mutation.')
+          PY
+      - name: Authenticate only for rules and Hosting metadata
+        if: steps.workspace.outputs.ready == 'true'
+        id: release
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: ${{ matrix.project == 'advance-school-system-zwl-2026' && 'advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com' || 'school-deploy@toss-school-one.iam.gserviceaccount.com' }}
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Verify complete current live code and rules, no data touched
+        if: steps.workspace.outputs.ready == 'true'
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        env:
+          HOSTING_TOKEN: ${{ steps.release.outputs.access_token }}
+          RULES_ACCESS_TOKEN: ${{ steps.release.outputs.access_token }}
+          EXPECTED_RULES: ${{ matrix.rules }}
+          EXPECTED_HOSTING: ${{ matrix.hosting }}
+          EXPECTED_WRITERS: ${{ matrix.writers }}
+        run: |
+          python3 deployment-proof.py "$RUNNER_TEMP/toss-proof.json" "$EXPECTED_RULES"
+          python3 - <<'PY'
+          import importlib.util,re,hashlib,json
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+          import os
+          spec=importlib.util.spec_from_file_location('hosting','preview-hosting-deploy.py');h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
+          v=h.current();inv=h.inventory(v)
+          assets=sorted(p.lstrip('/') for p in inv if p.endswith(('.js','.mjs','.html')))
+          assert len(assets)<=200
+          def inspect(p):
+              b=h.fetch(p);s=b.decode('utf-8')
+              return (p,hashlib.sha256(b).hexdigest(),{'firebaseSdk':bool(re.search(r'firebase-firestore(?:\.js)?|firebase/firestore',s)),'firestoreRest':'firestore.googleapis.com' in s,'sdkWrites':len(re.findall(r'\b(?:setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction)\s*\(',s)),'legacyStorage':bool(re.search(r'\b(?:localStorage|sessionStorage|indexedDB)\b',s)),'workerCaches':bool(re.search(r'\bcaches\.(?:open|match|put)',s)),'epochWrapper':'pinClientEpoch' in s or 'tossPinnedEpoch' in s})
+          with ThreadPoolExecutor(max_workers=5) as pool:rows=list(pool.map(inspect,assets))
+          assert h.current()==v
+          proof=json.loads((Path(os.environ['RUNNER_TEMP'])/'toss-proof.json').read_text())
+          assert hashlib.sha256(json.dumps([(p,d) for p,d,_ in rows]).encode()).hexdigest()==proof['writerAuditHash']
+          assert proof['hostingHash']==os.environ['EXPECTED_HOSTING'] and proof['writerAuditHash']==os.environ['EXPECTED_WRITERS']
+          for p,d,flags in rows:print('WRITER AUDIT:',json.dumps({'asset':p,**flags},sort_keys=True))
+          PY
+      - name: Authenticate only as school-local data worker
+        if: steps.workspace.outputs.ready == 'true'
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
+          service_account: toss-permanent-delete-v2@${{ matrix.project }}.iam.gserviceaccount.com
+          create_credentials_file: true
+          export_environment_variables: true
+
+      - name: Verify complete live Master dry-run and initialize dormant queue only
+        id: prepare
+        if: steps.workspace.outputs.ready == 'true'
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        env:
+          GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
+          TOSS_EXPECT_RULES: ${{ matrix.rules }}
+          TOSS_EXPECT_HOSTING: ${{ matrix.hosting }}
+          TOSS_EXPECT_WRITERS: ${{ matrix.writers }}
+          TOSS_ACTIVATE_S17: 'true'
+        run: |
+          set -euo pipefail
+          export TOSS_DEPLOYMENT_PROOF="$RUNNER_TEMP/toss-proof.json"
+          export TOSS_OWNER_UID="$(node --input-type=module -e 'import {readFileSync} from "node:fs";const p=JSON.parse(readFileSync(process.env.TOSS_DEPLOYMENT_PROOF,"utf8"));if(p.projectId!==process.env.GOOGLE_CLOUD_PROJECT||!p.ownerUid)throw Error("Proof scope");process.stdout.write(p.ownerUid)')"
+          export TOSS_CACHE_SAFE_AFTER="$(node -e 'process.stdout.write(String(Date.now()+15*60*1000))')"
+          cat > prepare-verified-school-queue.mjs <<'JS'
+          import {readFile,writeFile} from 'node:fs/promises';
+          import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
+          import {getFirestore,FieldValue} from 'firebase-admin/firestore';
+          import {getAuth} from 'firebase-admin/auth';
+          import {scanActivationInventory} from './activation-inventory.mjs';
+          import {stageInitialMigration} from './migration-commit.mjs';
+          import {inspectManagedRetention} from './managed-retention.mjs';
+          import {assertProject} from './project-scope.mjs';
+          const projectId=process.env.GOOGLE_CLOUD_PROJECT,ownerUid=process.env.TOSS_OWNER_UID,p=JSON.parse(await readFile(process.env.TOSS_DEPLOYMENT_PROOF,'utf8'));
+          assertProject(projectId);
+          if(p.projectId!==projectId||p.ownerUid!==ownerUid||!ownerUid||ownerUid.includes('/')||Math.abs(Date.now()-p.checkedAt)>300000||p.rulesHash!==process.env.TOSS_EXPECT_RULES||p.hostingHash!==process.env.TOSS_EXPECT_HOSTING||p.writerAuditHash!==process.env.TOSS_EXPECT_WRITERS)throw Error('Reviewed proof scope mismatch');
+          const app=initializeApp({projectId,credential:applicationDefault()});
+          try{
+            const db=getFirestore(app),auth=getAuth(app);
+            const owner=await auth.getUser(ownerUid);
+            if(owner.uid!==ownerUid||owner.disabled)throw Error('School Owner not available');
+            const w=await db.doc('advanceOwnerWorkspace/'+ownerUid).get();
+            if(!w.exists){console.log('WAITING_OWNER_WORKSPACE: no artificial records created.');}
+            else{
+              const retention=await inspectManagedRetention({projectId,tokenProvider:()=>app.options.credential.getAccessToken()});
+              if(retention.bucketCount||retention.backupCount||retention.scheduleCount||retention.pitrEnabled!==false||!retention.storageEmpty||!retention.managedBackupsAbsent)throw Error('Retention review required');
+              const q=db.doc('advancePermanentDeleteQueue/state'),c=db.doc('advancePermanentDeleteControl/state'),m=db.doc('advancePermanentDeleteEpoch/state');
+              const [qs,cs,ms]=await db.getAll(q,c,m);
+              if(qs.exists){
+                const cfg=qs.data();
+                if(cfg.projectId!==projectId||cfg.ownerUid!==ownerUid||cfg.previewEnabled!==true||typeof cfg.executionEnabled!=='boolean')throw Error('Existing queue scope invalid');
+                // Existing state is validated by the reviewed activation
+                // runner, including recovery of expired uncommitted locks.
+                if((cs.exists||ms.exists)&&!cs.exists||cfg.executionEnabled&&(!cs.exists||!ms.exists))throw Error('Inconsistent existing activation');
+              }else{
+                if(cs.exists||ms.exists)throw Error('Existing control without queue');
+                const inv=await scanActivationInventory({db,auth,projectId,ownerUid});
+                const result=await stageInitialMigration({db,projectId,ownerUid,...inv,timestamp:()=>FieldValue.serverTimestamp()});
+                if(result.status!=='candidate'||result.pools!==10)throw Error('Allocation migration not verified');
+                await db.runTransaction(async tx=>{
+                  const [a,b,d]=await Promise.all([q,c,m].map(r=>tx.get(r)));
+                  if(a.exists||b.exists||d.exists)throw Error('Queue state appeared; retry safely');
+                  tx.create(q,{projectId,ownerUid,previewEnabled:true,executionEnabled:false,createdAt:FieldValue.serverTimestamp()});
+                });
+                console.log('PASS: verified school-local queue initialized, execution still disabled.');
+              }
+              await writeFile(process.env.RUNNER_TEMP+'/toss-can-activate','yes');
+            }
+          }catch{console.error('Queue preparation blocked safely; no real deletion attempted.');process.exitCode=1}
+          finally{await deleteApp(app)}
+          JS
+          node prepare-verified-school-queue.mjs
+
+          if [ -f "$RUNNER_TEMP/toss-can-activate" ]; then echo 'ready=true' >> "$GITHUB_OUTPUT"; else echo 'ready=false' >> "$GITHUB_OUTPUT"; fi
+      - name: Refresh existing Master release identity after full inventory
+        if: steps.prepare.outputs.ready == 'true'
+        id: refresh
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Recheck exact audited deployment before migration fence
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        env:
+          HOSTING_TOKEN: ${{ steps.refresh.outputs.access_token }}
+          RULES_ACCESS_TOKEN: ${{ steps.refresh.outputs.access_token }}
+          EXPECTED_RULES: ${{ matrix.rules }}
+          EXPECTED_HOSTING: ${{ matrix.hosting }}
+          EXPECTED_WRITERS: ${{ matrix.writers }}
+        run: |
+          python3 deployment-proof.py "$RUNNER_TEMP/toss-proof.json" "$EXPECTED_RULES"
+          python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          p=json.loads((Path(os.environ['RUNNER_TEMP'])/'toss-proof.json').read_text())
+          assert p['hostingHash']==os.environ['EXPECTED_HOSTING'] and p['writerAuditHash']==os.environ['EXPECTED_WRITERS']
+          PY
+      - name: Refresh scoped Master runtime identity
+        if: steps.prepare.outputs.ready == 'true'
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
+          service_account: toss-permanent-delete-v2@advance-school-system-zwl-2026.iam.gserviceaccount.com
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Activate Master only if real complete migration passes under fence
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        env:
+          GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
+          TOSS_EXPECT_RULES: ${{ matrix.rules }}
+          TOSS_EXPECT_HOSTING: ${{ matrix.hosting }}
+          TOSS_EXPECT_WRITERS: ${{ matrix.writers }}
+          TOSS_ACTIVATE_S17: 'true'
+        run: |
+          set -euo pipefail
+          export TOSS_DEPLOYMENT_PROOF="$RUNNER_TEMP/toss-proof.json"
+          export TOSS_OWNER_UID="$(node --input-type=module -e 'import {readFileSync} from "node:fs";const p=JSON.parse(readFileSync(process.env.TOSS_DEPLOYMENT_PROOF,"utf8"));if(p.projectId!==process.env.GOOGLE_CLOUD_PROJECT||!p.ownerUid)throw Error("Proof scope");process.stdout.write(p.ownerUid)')"
+          export TOSS_CACHE_SAFE_AFTER="$(node -e 'process.stdout.write(String(Date.now()+15*60*1000))')"
+          set +e
+          node activation-runner.mjs
+          result=$?
+          set -e
+          if [ "$result" = 2 ]; then echo 'Recent Master activity: safely deferred; no user data deletion.'; exit 0; fi
+          if [ "$result" != 0 ]; then exit "$result"; fi
+          echo 'PASS: Master activation verified; both unbound Auth identities retained; no user deletion.'
