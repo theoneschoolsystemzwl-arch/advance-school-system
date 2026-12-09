@@ -78,6 +78,32 @@ jobs:
                   if e.code not in (403,404): raise
           print('PASS: no tested Auth/Firestore write access in Master or schools 1-16.')
           PY
+      - name: Check exact retention-audit permissions for dedicated preview identity
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PYCODE'
+          import os,json,urllib.request,urllib.error
+          perms=['storage.buckets.list','datastore.databases.list','datastore.databases.getMetadata','datastore.backups.list','datastore.backupSchedules.list']
+          url='https://cloudresourcemanager.googleapis.com/v1/projects/toss-school-seventeen:testIamPermissions'
+          req=urllib.request.Request(url,data=json.dumps({'permissions':perms}).encode(),headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'})
+          try:
+              with urllib.request.urlopen(req,timeout=20) as r:allowed=set(json.load(r).get('permissions',[]))
+          except urllib.error.HTTPError as e:
+              print('Dedicated metadata permission check HTTP:',e.code);allowed=set()
+          print('Dedicated identity missing retention metadata permissions:',','.join(sorted(set(perms)-allowed)) or 'none')
+          # Independently verify metadata endpoint responses even when testIamPermissions is inconclusive.
+          paths={
+              'bucket list':'https://storage.googleapis.com/storage/v1/b?project=toss-school-seventeen&maxResults=1&fields=nextPageToken,items(projectNumber)',
+              'database list':'https://firestore.googleapis.com/v1/projects/toss-school-seventeen/databases',
+              'backup list':'https://firestore.googleapis.com/v1/projects/toss-school-seventeen/locations/-/backups',
+              'schedule list':'https://firestore.googleapis.com/v1/projects/toss-school-seventeen/databases/(default)/backupSchedules'}
+          for label,url in paths.items():
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']}),timeout=15) as r:status=r.status
+              except urllib.error.HTTPError as e:status=e.code
+              print('Dedicated',label,'HTTP:',status)
+          PYCODE
       - name: Inventory only known root collection names; no records accessed
         env:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
