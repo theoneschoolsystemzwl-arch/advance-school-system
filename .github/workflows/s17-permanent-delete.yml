@@ -5,7 +5,7 @@ on:
     paths: ['.github/workflows/s17-permanent-delete.yml']
   workflow_dispatch:
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    - cron: "2-59/5 * * * *"
 permissions:
   contents: read
   id-token: write
@@ -420,8 +420,8 @@ jobs:
           export TOSS_DEPLOYMENT_PROOF="$RUNNER_TEMP/s17-deployment-proof.json"
           export TOSS_ACTIVATE_S17=true
           export TOSS_EXPECT_RULES=a427dc7eccd0637c0cac75e062f602824ad565757553326f6e38540db4123d20
-          export TOSS_EXPECT_HOSTING=c11eeb0de991432b07b7d263486a7fa01a4fb05c058cf8714ea9479aa275d1c4
-          export TOSS_EXPECT_WRITERS=c577e144ea92222a584cf1f4b2d3ef01c6abfe67ce677aa639b821428be143c5
+          export TOSS_EXPECT_HOSTING=ff588607c34cfc4697a2b576a8eafd3b727cb348a6ef56887dc9e48417d1a48c
+          export TOSS_EXPECT_WRITERS=4cd078c2d879902dda8538fdd1eaf58c92ea0759fecbde4eda4e6a24490c19d4
           export TOSS_CACHE_SAFE_AFTER=1796831483298
           set +e
           node activation-runner.mjs
@@ -435,6 +435,15 @@ jobs:
           # The user's Go live authorizes feature activation, not any
           # named person's deletion. Never run execution on this push.
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            python3 - <<'PY'
+            from pathlib import Path
+            q=Path('production-queue-runner.mjs');s=q.read_text()
+            old="   console.log('Preview queue:',p.status,'blocker count:',p.blockerCount??0);"
+            assert s.count(old)==1
+            extra="""\n   // Only wait briefly for an explicitly authenticated confirmation. Never auto-confirm.\n   if(p.status==='preview-ready'&&p.blockerCount===0){\n    for(let i=0;i<30;i++){\n     await new Promise(resolve=>setTimeout(resolve,3000));\n     const result=await q.executeOne();\n     if(result.status!=='idle'){console.log('Confirmed execution:',result.status);break;}\n    }\n   }"""
+            q.write_text(s.replace(old,old+extra))
+            PY
+            node --check production-queue-runner.mjs
             node production-queue-runner.mjs
           fi
 
