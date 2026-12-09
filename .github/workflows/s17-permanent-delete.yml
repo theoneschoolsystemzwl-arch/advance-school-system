@@ -345,6 +345,12 @@ jobs:
           rule=get(live['rulesetName'])['source']['files']
           if len(rule)!=1:raise SystemExit('Unexpected current rules structure')
           full=rule[0]['content']
+          import hashlib
+          if 'tossPermanentWriteGate' in full:
+              if hashlib.sha256(full.encode()).hexdigest()!='16b88407ac0be507ef27b343f75b913c0bbc71b80f02c097039c5caf50681c09':
+                  raise SystemExit('Live foundation rules differ from verified dormant release')
+              print('Exact verified School 17 dormant foundation rules confirmed.')
+              raise SystemExit(0)
           a=full.index('\n    // Owner-only preview request queue;')
           end='      allow list, update, delete: if false;\n    }\n'
           b=full.index(end,a)+len(end)
@@ -423,35 +429,18 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" != schedule ]; then node queue-runner.mjs --metadata-only; node allocation-preflight.mjs; fi
           node queue-runner.mjs
 
-  foundation-deploy:
-    needs: preview-worker
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.preview-worker.result == 'success'
-    concurrency:
-      group: advance-customer-updates-ten-seventeen
-      cancel-in-progress: false
+  audit-live-writers:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           ref: 4e99e682f2ca817714a61d89e1262a5dc6976fb6
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install test-only dependencies
-        working-directory: .github/permanent-delete-pilot
-        run: npm install --no-save --package-lock=false --no-audit --no-fund firebase-tools@15.38.1
-      - name: Run local unit tests
-        working-directory: .github/permanent-delete-pilot
-        run: npm test
-      - name: Read actual School 17 rules through existing deploy identity
-        id: auth
+      - name: Obtain existing scoped Hosting metadata identity
+        id: hosting
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
@@ -459,88 +448,31 @@ jobs:
           token_format: access_token
           access_token_lifetime: 300s
           create_credentials_file: false
-      - name: Copy current School 17 rules and bootstrap locally only
+      - name: Audit all deployed public code assets without changing any data
         working-directory: .github/permanent-delete-pilot
         env:
-          RULES_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          HOSTING_TOKEN: ${{ steps.hosting.outputs.access_token }}
         run: |
           python3 - <<'PY'
-          import os,json,re,subprocess,urllib.request
-          from pathlib import Path
-          prefix='projects/toss-school-seventeen/'
-          def get(path):
-              if not path.startswith(prefix): raise RuntimeError('Project scope mismatch')
-              r=urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,headers={'Authorization':'Bearer '+os.environ['RULES_ACCESS_TOKEN']})
-              with urllib.request.urlopen(r,timeout=30) as f:return json.load(f)
-          current=get(prefix+'releases/cloud.firestore')
-          sources=get(current['rulesetName'])['source']['files']
-          if len(sources)!=1:raise SystemExit('Unexpected current rule structure')
-          source=sources[0]['content']
-          with urllib.request.urlopen('https://toss-school-seventeen.web.app/bootstrap.js',timeout=20) as f:boot=f.read().decode()
-          if not re.search(r'"projectId"\s*:\s*"toss-school-seventeen"',boot):raise SystemExit('Hosting project mismatch')
-          owner=re.findall(r"const OWNER_UID='([A-Za-z0-9_-]{10,128})';",boot)
-          if len(owner)!=1 or not re.search(r'function\s+owner\s*\(\)\s*\{[^}]*'+re.escape(owner[0]),source):raise SystemExit('Owner mismatch')
-          root=Path(os.environ['RUNNER_TEMP'])/'s17-atomic';root.mkdir()
-          (root/'bootstrap.js').write_text(boot)
-          with urllib.request.urlopen('https://toss-school-seventeen.web.app/developer-release.js',timeout=20) as f:release=f.read()
-          backup=root/'developer-release.js';backup.write_bytes(release)
-          subprocess.run(['python3','stage-backup-envelope.py',str(backup)],check=True)
-          subprocess.run(['node','--check',str(backup)],check=True)
-          subprocess.run(['node','backup-epoch-test.cjs',str(backup)],check=True)
-          subprocess.run(['python3','stage-epoch-ui.py',str(root),'toss-school-seventeen'],check=True)
-          subprocess.run(['node','--check',str(root/'bootstrap.js')],check=True)
-          for name in ('academic.js','employee.js'):
-              with urllib.request.urlopen('https://toss-school-seventeen.web.app/'+name,timeout=20) as f:(root/name).write_bytes(f.read())
-          subprocess.run(['python3','stage-client-allocation.py',str(root)],check=True)
-          subprocess.run(['python3','stage-visitor-allocation.py',str(root/'employee.js')],check=True)
-          for name in ('bootstrap.js','academic.js','employee.js'):
-              subprocess.run(['node','--check',str(root/name)],check=True)
-          (root/'original.rules').write_text(source.replace(owner[0],'synthetic-toss-owner'))
-          subprocess.run(['python3','patch-write-fence.py',str(root/'original.rules'),str(root/'firestore.rules'),'--atomic-stamp'],check=True)
-          subprocess.run(['python3','patch-client-allocator.py',str(root/'firestore.rules'),str(root/'pool.rules')],check=True)
-          subprocess.run(['python3','patch-visitor-allocator.py',str(root/'pool.rules'),str(root/'all-allocator.rules')],check=True)
-          (root/'firestore.rules').write_bytes((root/'all-allocator.rules').read_bytes())
-          (root/'firebase.json').write_text(json.dumps({'emulators':{'firestore':{'host':'127.0.0.1','port':8988},'auth':{'host':'127.0.0.1','port':8999},'ui':{'enabled':False}},'firestore':{'rules':'firestore.rules'}}))
-          print('School 17 actual rules and Hosting bootstrap staged; no live changes.')
+          import importlib.util,re,hashlib,json
+          from concurrent.futures import ThreadPoolExecutor
+          spec=importlib.util.spec_from_file_location('hosting','preview-hosting-deploy.py')
+          h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
+          v=h.current();inv=h.inventory(v)
+          assets=sorted(p.lstrip('/') for p in inv if p.endswith(('.js','.mjs','.html')));assert len(assets)<=200
+          def inspect(p):
+              b=h.fetch(p);s=b.decode('utf-8')
+              return (p,hashlib.sha256(b).hexdigest(),{
+                  'firebaseSdk':bool(re.search(r'firebase-firestore(?:\\.js)?|firebase/firestore',s)),
+                  'firestoreRest': 'firestore.googleapis.com' in s,
+                  'sdkWrites':len(re.findall(r'\\b(?:setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction)\\s*\\(',s)),
+                  'legacyStorage':bool(re.search(r'\\b(?:localStorage|sessionStorage|indexedDB)\\b',s)),
+                  'workerCaches':bool(re.search(r'\\bcaches\\.(?:open|match|put)',s)),
+                  'epochWrapper':'pinClientEpoch' in s or 'tossPinnedEpoch' in s
+              })
+          with ThreadPoolExecutor(max_workers=5) as pool:rows=list(pool.map(inspect,assets))
+          assert h.current()==v
+          for p,d,flags in rows: print('Public writer audit:',json.dumps({'asset':p,**flags},sort_keys=True))
+          print('Public asset inventory count:',len(assets),'manifest SHA256:',hashlib.sha256(json.dumps([(p,d) for p,d,_ in rows]).encode()).hexdigest())
+          print('PASS: exact School 17 asset inventory audit; no application data read or written.')
           PY
-      - name: Run exact School 17 rules candidate with disposable local accounts
-        env:
-          TOSS_EMULATOR_PROJECT: toss-school-seventeen
-        run: |
-          set -euo pipefail
-          BASE="$GITHUB_WORKSPACE/.github/permanent-delete-pilot"
-          cd "$RUNNER_TEMP/s17-atomic"
-          "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/atomic-epoch-emulator-test.mjs"
-      - name: Integrated synthetic permanent deletion through actual reviewed rules
-        env:
-          TOSS_EMULATOR_PROJECT: toss-school-seventeen
-        run: |
-          set -euo pipefail
-          BASE="$GITHUB_WORKSPACE/.github/permanent-delete-pilot"
-          cd "$RUNNER_TEMP/s17-atomic"
-          "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/integrated-worker-emulator-test.mjs"
-      - name: Exact School 17 rules - migration and allocation
-        run: |
-          set -euo pipefail
-          BASE="$GITHUB_WORKSPACE/.github/permanent-delete-pilot"
-          cd "$RUNNER_TEMP/s17-atomic"
-          for case in migration-commit-emulator-test.mjs client-allocator-emulator-test.mjs visitor-allocator-emulator-test.mjs; do
-            "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/$case"
-          done
-
-      - name: Obtain scoped School 17 rules and Hosting release credentials
-        id: publish
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
-        with:
-          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
-          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
-          token_format: access_token
-          access_token_lifetime: 300s
-          create_credentials_file: false
-      - name: Publish verified dormant deletion-protection foundation only
-        working-directory: .github/permanent-delete-pilot
-        env:
-          RULES_ACCESS_TOKEN: ${{ steps.publish.outputs.access_token }}
-          HOSTING_TOKEN: ${{ steps.publish.outputs.access_token }}
-          TOSS_DORMANT_CONFIRMED: 'true'
-        run: python3 deploy-dormant-foundation.py "$RUNNER_TEMP/s17-atomic"
