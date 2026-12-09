@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Fit syllabus previews to screen and keep monthly cells fixed",
-  "notesUr": "سلیبس کا مکمل A4 پریویو موبائل اور کمپیوٹر کی سکرین میں فٹ؛ زیادہ متن پر باکس کا سائز برقرار اور پریویو ونڈو میں کلوز بٹن۔",
+  "title": "Compact family dashboard, account ledger and student reports",
+  "notesUr": "فیملی کارڈ مختصر، مشترکہ ماہانہ فیس ہسٹری، بچوں کی آج کی ڈائری اور مکمل رزلٹ، فرائیڈے ٹیسٹ، حاضری اور سکول میسجز۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []

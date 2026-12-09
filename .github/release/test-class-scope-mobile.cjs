@@ -71,5 +71,28 @@ assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashbo
   await page.getByText('My personal overview',{exact:true}).waitFor();
   await page.getByText('My assigned classes',{exact:true}).waitFor();
   console.log('PASS mobile T2 Play class: edit and save marks, Friday tests, attendance, monthly self attendance; Owner navigation unchanged');
+  const familyPage=await browser.newPage({viewport:{width:360,height:800}});
+  await familyPage.setContent('<html data-app="1"><head><style>'+css+'</style></head><body><main id="advance-member-page"><div id="family-box"></div></main></body></html>');
+  const familyTools=role.slice(role.indexOf('function memberDashboardPortrait('),role.indexOf('function memberFamilyOverview('));
+  const familyLayout=role.slice(role.indexOf('function familyMonthKeys('),role.indexOf('window.AdvanceFamilyStaffChat='));
+  await familyPage.addScriptTag({content:`
+   const E=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
+   const B=(text,fn)=>{const e=E('button',text);e.onclick=fn;return e};
+   const teacherSchoolDay=()=>({date:'2026-12-09'}),teacherPayMoney=n=>n==null?'—':'PKR '+n/100;window.AdvanceVersionBadge=()=>E('small','Anjum.V.17.2');
+   const portalEpoch=1;let portalTimer;const familyDashboardCollection='advanceFamilyDashboards',familyRef=()=>({}),logout=()=>{},familyChat=host=>host.append(E('p','Family thread')),familyPerson=(host,c)=>host.append(E('p',c.name)),familyEditProfile=async host=>host.replaceChildren(E('p','Parent editor')),diaryIdentity=async()=>{},diaryEditor=(host,x,s,c)=>host.append(E('p','Diary for '+c.id));
+   const data={parents:[{kind:'father',name:'Father'},{kind:'mother',name:'Mother'}],children:['Ahmad','Ahad','Muntaha'].map((name,i)=>({id:'ST'+(i+1),classId:'class'+i,className:'Class '+i,name,roll:1})),sessionName:'2026',sessionId:'s1',start:'2026-01-01',end:'2026-12-31',fees:[{month:'2026-12',due:5380000,paid:10000,balance:5370000}]};
+   ${portal.slice(portal.indexOf('function scopeTable('),portal.indexOf('function scopeCanEdit('))}
+   ${familyTools}
+   ${familyLayout}
+   familyDashboard(document.querySelector('#family-box'),{auth:{currentUser:{uid:'family'}},f:{db:{getDocFromServer:async()=>({data:()=>({payload:JSON.stringify(data)})})}}},{id:'AC1',name:'Family'},1);
+  `});
+  await familyPage.getByText('Family fee account',{exact:true}).waitFor();
+  const dims=await familyPage.evaluate(()=>{const card=document.querySelector('.family-compact-card'),tabs=document.querySelector('.family-folder-tabs');return {height:card.getBoundingClientRect().height,cardWidth:card.clientWidth,scroll:card.scrollWidth,tabWidth:tabs.clientWidth,tabScroll:tabs.scrollWidth,count:tabs.children.length}});
+  assert.ok(dims.height<=350,'Compact family card should fit around half a mobile screen: '+JSON.stringify(dims));assert.ok(dims.scroll<=dims.cardWidth+2&&dims.tabScroll<=dims.tabWidth+2,'Family card and folders must fit on mobile: '+JSON.stringify(dims));assert.equal(dims.count,4);
+  await familyPage.locator('.family-folder-tabs button').nth(2).click();await familyPage.getByText('Diary for class1',{exact:true}).waitFor();assert.equal(await familyPage.locator('.family-report-tabs').getByRole('button',{name:'Fees',exact:true}).count(),0);
+  await familyPage.getByRole('button',{name:'Contact School',exact:true}).click();await familyPage.getByText('Family thread',{exact:true}).waitFor();
+  await familyPage.getByRole('button',{name:'Dashboard',exact:true}).click();await familyPage.getByText('Family fee account',{exact:true}).waitFor();
+  console.log('PASS compact mobile family top card '+dims.height+'px, all three child folders fit, child diary and school contact tabs');
+
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

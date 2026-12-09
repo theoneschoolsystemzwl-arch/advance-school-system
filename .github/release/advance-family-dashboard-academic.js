@@ -1,6 +1,16 @@
 // Canonical shared AC dashboard. Never project classmates or other families.
 const familyEditKeys=['name','phone','residence','qualification','occupation'];
 const familyEditFields=q=>Object.fromEntries(['father','mother'].flatMap(k=>familyEditKeys.map(f=>[k+'_'+f,String(q?.[k]?.[f]??'')])));
+// Preserve the canonical active-session fee row; fill only missing months from this same account in earlier sessions.
+function familyLedgerRows(x,id){const l=advanceLedgerPreview(x,id);return (l?.months||[]).map(m=>({month:String(m.monthKey||''),due:Number(m.totalDue??m.total??0),paid:Number(m.totalPaid??m.paid??0),balance:Number(m.balance||0),discount:Number(m.discount||0),advance:Number(m.advance||0),items:ledgerHeads.map(([due,paid,label])=>[label,Number(m[due]||0),Number(m[paid]||0)])}))}
+function familyLedgerHistory(x,id,fees,now){
+ const month=now.slice(0,7),[year,m]=month.split('-').map(Number),min=new Date(Date.UTC(year,m-13,1)).toISOString().slice(0,7),known=new Map();
+ const add=rs=>{for(const r of rs)if(r.month>=min&&r.month<=month&&!known.has(r.month))known.set(r.month,r)};
+ add(fees);
+ const sessions=(typeof A!=='undefined'?A.sessions||[]:[]).filter(s=>s.id!==x.id&&s.familyAccounts?.[id]&&s.start?.slice(0,7)<=month&&s.end?.slice(0,7)>=min&&s.status!=='Upcoming').sort((a,b)=>String(b.start).localeCompare(String(a.start)));
+ for(const s of sessions)add(familyLedgerRows(s,id));
+ return [...known.values()].sort((a,b)=>b.month.localeCompare(a.month));
+}
 window.AdvanceFamilyDashboardRecords=function(x){
  if(!advanceSchoolOwnerAuthority())throw Error('Full Owner Authority required');
  const old=window.AdvanceRoleFamilyRecords(x),out={},projections=new Map();
@@ -12,15 +22,14 @@ window.AdvanceFamilyDashboardRecords=function(x){
   for(const [sid,e] of Object.entries(x.familyEnrollments||{})){
    const s=registry.students[sid],v=e.profile||s||{};
    if(!/^ST[1-9][0-9]{0,8}$/.test(sid)||e.account!==id||(s?.account&&s.account!==id)||/leave|inactive|deleted|blocked/i.test(e.status||''))continue;
-   const c=(x.classes||[]).find(k=>k.id===e.classId&&k.active!==false),person=people.find(k=>k.id===sid),prior=base.children?.find(k=>k.id===sid)||{};
+   const c=(x.classes||[]).find(k=>k.id===e.classId&&k.active!==false),person=people.find(k=>k.id===sid),{feeReferences:unusedFeeReferences,...prior}=base.children?.find(k=>k.id===sid)||{};
    if(c&&!projections.has(c.id))projections.set(c.id,window.AdvanceClassScopeProjection(x,c,['books','syllabus'],''));
    const d=projections.get(c?.id)||{};
-   children.push({...prior,id:sid,name:String(v.name||sid),photo:v.photo||s?.photo||'',classId:c?.id||'',className:c?.name||'Unassigned',roll:String(e.roll||''),section:String(e.sectionId||''),rows:person?.rows||profileRows([['Student ID',sid],['Name',v.name],['Date of birth',v.dob],['Gender',v.gender],['Class',c?.name]]),books:d.books||[],syllabus:d.syllabus||[],feeReferences:Object.entries(e.feeReferences||{}).filter(([k,v])=>typeof v==='number')});
+   children.push({...prior,exams:(prior.exams||[]).map((marks,i)=>marks.map(m=>{const max=Number((x.yearResults?.[sid]?.[i]||[]).find(r=>String(r.subject)===m.subject)?.maximum);return Number.isFinite(max)&&max>0?{...m,maximum:max}:m})),id:sid,name:String(v.name||sid),photo:v.photo||s?.photo||'',classId:c?.id||'',className:c?.name||'Unassigned',roll:String(e.roll||''),section:String(e.sectionId||''),rows:(person?.rows||profileRows([['Student ID',sid],['Name',v.name],['Date of birth',v.dob],['Gender',v.gender],['Class',c?.name]])).filter(([label])=>!(typeof feeFields!=='undefined'?feeFields.map(([,l])=>l):['Monthly Fee','Transport','Exam / Test Fund','Friday Test Fund','Security','Books','Uniform']).includes(label)),books:d.books||[],syllabus:d.syllabus||[]});
   }
   children.sort((a,b)=>Number(a.id.slice(2))-Number(b.id.slice(2)));
-  const l=advanceLedgerPreview(x,id);
-  const fees=(l?.months||[]).map(m=>({month:String(m.monthKey||''),due:Number(m.totalDue??m.total??0),paid:Number(m.totalPaid??m.paid??0),balance:Number(m.balance||0),discount:Number(m.discount||0),advance:Number(m.advance||0),items:ledgerHeads.map(([due,paid,label])=>[label,Number(m[due]||0),Number(m[paid]||0)])}));
-  out[id]={sessionId:String(x.id),sessionName:String(x.name||x.year||x.id),start:x.start,end:x.end,school:String(S.school?.name||'The One School System'),parents,children,fees,calendar:base.calendar||[],news:base.news||[],editable:familyEditFields(q)};
+  const fees=familyLedgerRows(x,id),now=typeof taToday==='function'?taToday():new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),feeHistory=familyLedgerHistory(x,id,fees,now);
+  out[id]={sessionId:String(x.id),sessionName:String(x.name||x.year||x.id),start:x.start,end:x.end,school:String(S.school?.name||'The One School System'),parents,children,fees,feeHistory,calendar:base.calendar||[],news:base.news||[],editable:familyEditFields(q)};
  }
  return out;
 };

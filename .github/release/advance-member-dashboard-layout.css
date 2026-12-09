@@ -16,3 +16,47 @@
 #advance-member-page .teacher-bottom-nav [hidden],#advance-member-page .teacher-private-tab[hidden],#advance-member-page .teacher-personal-dashboard[hidden],#advance-member-page section[hidden],#advance-member-page .member-family-card~section [hidden]{display:none!important}
 #advance-member-page .teacher-bottom-nav .member-main-tabs button{flex:1 0 auto!important}
 #advance-member-page .teacher-bottom-nav .member-main-tabs{border-bottom:1px solid var(--appearance-edge,#b4cce1);padding-bottom:4px}
+
+/* Compact parent-only shell, one family fee account and a folder row without horizontal scrolling. */
+#advance-member-page .family-compact-card{padding:7px!important;margin:4px 0!important;gap:4px!important}
+#advance-member-page .family-compact-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;margin:0 0 4px}
+#advance-member-page .family-compact-heading h2{margin:0!important;font-size:clamp(14px,4vw,19px)!important;line-height:1.15!important}
+#advance-member-page .family-compact-heading small{font-size:11px!important;line-height:1.2!important}
+#advance-member-page .family-compact-card .family-profile-grid{gap:5px!important;margin:0!important}
+#advance-member-page .family-compact-card .family-compact-parent{display:grid!important;grid-template-columns:auto minmax(0,1fr);gap:4px!important;align-items:center;padding:4px!important;border-radius:8px;min-height:0!important;text-align:start}
+#advance-member-page .family-compact-card .member-dashboard-portrait{gap:1px!important}
+#advance-member-page .family-compact-card .member-dashboard-portrait img,#advance-member-page .family-compact-card .member-dashboard-placeholder{width:35px!important;height:35px!important;border-width:1px!important;font-size:16px!important}
+#advance-member-page .family-compact-card .family-compact-parent .member-dashboard-portrait img,#advance-member-page .family-compact-card .family-compact-parent .member-dashboard-placeholder{width:50px!important;height:50px!important}
+#advance-member-page .family-compact-card .member-dashboard-portrait small,#advance-member-page .family-compact-card .member-dashboard-portrait .advance-version-badge{font:600 8px/1.15 system-ui,sans-serif!important;max-width:100%;white-space:nowrap}
+#advance-member-page .family-compact-card .family-parent-info{min-width:0;display:grid;gap:2px;line-height:1.1}
+#advance-member-page .family-compact-card .family-parent-info strong,#advance-member-page .family-compact-card .member-family-child-tile strong{font-size:12px!important;line-height:1.15!important;overflow-wrap:anywhere}
+#advance-member-page .family-compact-card small{font-size:10px!important;line-height:1.15!important}
+#advance-member-page .family-compact-card .family-contact{padding:3px!important;min-height:22px!important;font-size:9px!important;white-space:normal!important;line-height:1.1!important}
+#advance-member-page .family-compact-card .member-family-portraits{grid-template-columns:repeat(auto-fit,minmax(min(100%,68px),1fr));gap:4px!important}
+#advance-member-page .family-compact-card .member-family-child-tile{padding:3px!important;gap:2px!important;min-height:0!important;border-radius:8px;line-height:1.05!important}
+#advance-member-page .family-compact-card .family-compact-toolbar{display:flex!important;flex-wrap:wrap!important;gap:3px!important;margin:5px 0!important}
+#advance-member-page .family-compact-card .family-compact-toolbar button{flex:1 1 auto;min-height:29px!important;font-size:10px!important;line-height:1.1!important;padding:4px!important;white-space:normal!important}
+#advance-member-page .family-fee-summary{border:1px solid var(--appearance-edge,currentColor);border-radius:9px;padding:6px!important;margin:4px 0!important;text-align:center}
+#advance-member-page .family-fee-mini-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+#advance-member-page .family-fee-mini-grid>div{display:grid;min-width:0;gap:1px;padding:3px}
+#advance-member-page .family-fee-mini-grid strong{font-size:clamp(11px,3vw,17px)!important;line-height:1.15!important;overflow-wrap:anywhere}
+#advance-member-page .family-folder-panel{padding:8px!important;margin-top:5px!important}
+#advance-member-page .family-folder-tabs{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,69px),1fr));gap:4px!important;margin:0 0 8px!important;padding:0!important;overflow:visible!important}
+#advance-member-page .family-folder-tabs>button{min-width:0!important;max-width:none!important;min-height:38px!important;white-space:normal!important;padding:4px!important;display:grid;align-content:center;gap:1px;line-height:1.15!important;font-size:12px!important;overflow-wrap:anywhere}
+#advance-member-page .family-folder-tabs small{font-size:10px!important}
+#advance-member-page .family-report-tabs{gap:4px!important;margin:6px 0!important}
+#advance-member-page .family-report-tabs button{padding:5px 7px!important;min-height:30px!important;font-size:11px!important}
+#advance-member-page .family-report-card{border:1px solid var(--appearance-edge,currentColor);border-radius:9px;padding:7px;margin:5px 0;min-width:0}
+#advance-member-page .family-report-card h4,#advance-member-page .family-folder-panel h3,#advance-member-page .family-folder-panel h4{margin:7px 0!important;line-height:1.2}
+#advance-member-page .family-child-quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#advance-member-page .family-child-quick-grid button{display:grid;gap:4px;min-width:0;padding:8px!important;white-space:normal!important}
+#advance-member-page .family-report-scroll{max-width:100%;overflow-x:auto}
+#advance-member-page .family-report-scroll table{width:100%;font-size:clamp(10px,2.7vw,14px)!important;table-layout:auto}
+#advance-member-page .family-report-scroll td,#advance-member-page .family-report-scroll th{padding:5px 2px!important;white-space:nowrap;font-size:inherit!important}
+#advance-member-page .family-edit-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px}
+#advance-member-page .family-edit-groups fieldset{min-width:0;padding:8px;border-radius:10px;border:1px solid var(--appearance-edge,currentColor)}
+#advance-member-page .family-conversation .family-chat-list{height:min(50vh,420px);padding:6px;border:1px solid var(--appearance-edge,currentColor);border-radius:10px}
+#advance-member-page .family-conversation .family-message{max-width:88%;border-radius:12px;padding:7px 9px}
+#advance-member-page .family-conversation .family-message.from-family{border-inline-start:3px solid #1eaf75}
+#advance-member-page .family-conversation .family-message.from-school{border-inline-start:3px solid #6495ed}
+@media(min-width:700px){#advance-member-page .family-compact-card .family-compact-parent .member-dashboard-portrait img,#advance-member-page .family-compact-card .family-compact-parent .member-dashboard-placeholder{width:64px!important;height:64px!important}#advance-member-page .family-compact-card .member-dashboard-portrait img,#advance-member-page .family-compact-card .member-dashboard-placeholder{width:44px!important;height:44px!important}}

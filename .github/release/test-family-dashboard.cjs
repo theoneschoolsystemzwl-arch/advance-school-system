@@ -7,3 +7,10 @@ const d=ctx.window.AdvanceFamilyDashboardRecords({id:'s1',name:'2026',familyAcco
 assert.equal(d.AC1.parents.length,2);assert.equal(d.AC1.children.length,2);assert.equal(d.AC1.children[0].id,'ST1');assert.equal(d.AC1.children[1].className,'Unassigned');assert.equal(d.AC1.children[0].books[0].name,'Math');assert.equal(d.AC1.children[0].attendance['2026-01-01'],'P');assert(!JSON.stringify(d.AC1).includes('Private'));
 assert.match(p,/if\(p.role==='Parent'&&familyId\(p.id\)\)return familyDashboard/);assert.match(p,/advanceFamilyMessages/);assert.match(p,/Edit Profile/);assert.match(p,/familyPublish\(r.id\)/);assert.match(a,/ad-family-chat/);assert.match(css,/family-profile-grid/);
 console.log('PASS family isolation, all active siblings including unassigned, profile, class books/attendance, dashboard routing and owner messaging entry');
+// Verify rolling history across sessions without reading any other account.
+ctx.A={sessions:[{id:'old',start:'2025-10-01',end:'2026-02-01',status:'Closed',familyAccounts:{AC1:{}}},{id:'other',start:'2025-12-01',end:'2025-12-31',status:'Closed',familyAccounts:{AC2:{}}},{id:'future',start:'2026-12-01',end:'2027-12-31',status:'Upcoming',familyAccounts:{AC1:{}}}]};
+const looked=[];ctx.advanceLedgerPreview=(s,id)=>{looked.push([s.id,id]);return {months:[{monthKey:'2025-11',total:111},{monthKey:'2025-12',total:200,paid:100,balance:100},{monthKey:'2026-01',total:900},{monthKey:'2027-01',total:900}]}};
+const history=ctx.familyLedgerHistory({id:'s1'},'AC1',[{month:'2026-01',due:500},{month:'2026-12',due:600}], '2026-12-09');
+assert.deepEqual(JSON.parse(JSON.stringify(history.map(r=>[r.month,r.due]))),[['2026-12',600],['2026-01',500],['2025-12',200]]);
+assert.deepEqual(looked,[['old','AC1']]);
+console.log('PASS trailing twelve months, active session precedence, no other-family or future-session data');

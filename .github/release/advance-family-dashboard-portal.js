@@ -56,7 +56,10 @@ async function familyEditProfile(host,x,p,d){
  const f=x.f.db,ref=familyRef(x,familyEditCollection,p.id),base=d?.editable;if(!base){host.append(E('p','Profile has not synchronized yet.'));return}
  const previous=(await f.getDocFromServer(ref)).data();if(!host.contains(h))return;
  const status=E('p',previous?.status==='pending'?'Changes awaiting school synchronization.':previous?.status==='rejected'?'Needs review: '+previous.reason:previous?.status==='applied'?'Profile synchronized.':'');host.append(status);
- const inputs=[];for(const [key,value] of Object.entries(base)){const label=E('label',key.replace('_',' · ')),i=E('input');i.value=previous?.status==='pending'?previous.fields[key]:value;i.maxLength=250;i.disabled=previous?.status==='pending';label.append(i);host.append(label);inputs.push([key,i])}
+ const inputs=[],groups=E('div');groups.className='family-edit-groups';host.append(groups);
+ for(const person of ['father','mother']){const card=E('fieldset');card.append(E('legend',person==='father'?'Father profile':'Mother profile'));groups.append(card);
+  for(const [key,value] of Object.entries(base).filter(([key])=>key.startsWith(person+'_'))){const label=E('label',key.slice(person.length+1)),i=E('input');i.value=previous?.status==='pending'?previous.fields[key]:value;i.maxLength=250;i.disabled=previous?.status==='pending';label.append(i);card.append(label);inputs.push([key,i])}
+ }
  const b=B('Save profile',async()=>{b.disabled=true;try{const fields=Object.fromEntries(inputs.map(([k,i])=>[k,i.value.trim()]));if(JSON.stringify(fields)===JSON.stringify(base)){status.textContent='No changes.';b.disabled=false;return}await f.runTransaction(familyDb(x),async tx=>{const old=await tx.get(ref);if(old.data()?.status==='pending')throw Error('Previous changes awaiting school synchronization.');tx.set(ref,{uid:x.auth.currentUser.uid,revision:crypto.randomUUID().replaceAll('-',''),expected:base,fields,status:'pending',createdAt:f.serverTimestamp()})});status.textContent='Saved · awaiting school synchronization.';inputs.forEach(([,i])=>i.disabled=true)}catch(e){status.textContent=e.message||e.code;b.disabled=false}});b.disabled=previous?.status==='pending';host.append(b);
 }
 function familyChat(host,x,id,staff){
