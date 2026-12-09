@@ -1124,12 +1124,54 @@ jobs:
       max-parallel: 5
       matrix:
         include:
-          - project: advance-school-system-zwl-2026
-            number: "175725072379"
-            school: MASTER
-            rules: d3975c55d0f260502f978e9640d08facc71f90febbce3a768fabd66a90e03269
-            hosting: fe0c6fef1317d656ef834cd3c6e5ad156f8f204ac7fb463c376550187225378b
-            writers: 1aac623c9a61455f1641bd7e1d95dff551b53a0ee49006e3a4b9f7fb524aeb25
+          - project: toss-school-seven
+            number: "1000210090294"
+            school: S07
+            rules: 8011a3e8e889f9c1b1eabd51a898d3793cdd6c2cd93a0e6050b0885a8efef5f5
+            hosting: e9901ba98999519a9c6fb33dbf427b1547776fb9a79b4c35a6a3ecc27f3bbe34
+            writers: 46b20a7d09ab2dea73b9bb4cef78b1795d40c34f6c19bed751872287922c4de8
+          - project: toss-school-five
+            number: "1045908019122"
+            school: S05
+            rules: b46f43888290a1953f6028879d831481cc51ba601668d922a462e4f79e551a99
+            hosting: a0f1dccca27a7c6cdfe7aee2f1cbe11bd7796a6458f31441781bf6e7a2805ebc
+            writers: 95b70ea93fc3c4cabc185eb92afaca6ab34a32db394a22466036108a563944f0
+          - project: toss-school-one
+            number: "989688132571"
+            school: S01
+            rules: b1f9367ff9b43be35645d5f9785df1c294180dd7b5b05c492a8651d1a2f8072b
+            hosting: 967de7054cfefc1cd0ad6a27f8e42738b404e3b644e7e6b8a2e5329e6c80f3e8
+            writers: 2daa5a1d03f47f2bcfb80a14e91d209c7a3e111358dfdc54546982fccf6a6888
+          - project: toss-school-six
+            number: "244532203384"
+            school: S06
+            rules: 177fd1249985bf5011f2bc2f7cba0e0c499061759c68c0dc6432ffc86b2bc0e8
+            hosting: 4d6dd6520767c8b685f15f8e318d9aa2c24e584eb86d268375bcd3e00d23c79e
+            writers: 159efb9b184903eacaf82ac07150a5ab834bd33792d7fb456010eb412629a35f
+          - project: toss-school-two
+            number: "377404364077"
+            school: S02
+            rules: 9b01714c5f5c5788e6f108cdd5b8ba342914acf58ecd3bbd8cbd0b78c7e74e22
+            hosting: b7c013a21bab430f2024dd5f8d148511c6da93907619ea27fddb26937b357e86
+            writers: 69dc52628c6d56f36862a4be55157464fb35b59e1b852e84c44b773905dfe37b
+          - project: toss-school-four
+            number: "1008602959342"
+            school: S04
+            rules: 3213b48afc3cac6e652d023bbda6b99c5399f0e9329677c61a6875a51bc160cd
+            hosting: 4ffea5fe501934c1069e82cc113698ec475baee8ed762de530c0675f6d165ac2
+            writers: c7872cb337592d56fd1ede860e92fcdda232803807df16209d5c333de79fa679
+          - project: toss-school-three
+            number: "456392479999"
+            school: S03
+            rules: 993e1facc70dd21dc1b5b8a530c3404c63cec39234d21d1c8fe9a487fcae7595
+            hosting: 29a923709e37767f27b69419a0978faa71d14d1337ebcae8ad7c613decc4009b
+            writers: f56196bc779e276125e1f8db76c0ecafc734262d28249b329b5dbe39d867fb65
+          - project: toss-school-nine
+            number: "442839454580"
+            school: S09
+            rules: 64238c10aa44054f9396435eda95e0df2e935bb9162bdb6fb14884dea7a009aa
+            hosting: 4ed38d00cafe7ae794abf7d3642620dd0a27e926582e46d1da055bb4ef16dfb6
+            writers: 47983d980c4f59738e952bf6f19598cad5fb70ec95be5946b0f9d665565e958b
     steps:
       - uses: actions/checkout@v4
         with:
