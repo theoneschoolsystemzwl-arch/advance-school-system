@@ -62,3 +62,5 @@ Actual local Firebase Auth/Firestore emulator regression passed with the staged 
 
 ## School 17 real runtime smoke probe
 Added `live-schema-probe.mjs`: reads the school-local workspace and whole content-addressed manifest with actual Admin SDK ADC, verifies configured Owner UID via Auth SDK, outputs fixed recognized structural schema names, unknown-field counts and aggregate counts only. It never emits record data, credentials, exact document paths, member IDs, or any mutation. The probe is intended to be invoked by the existing trusted WIF audit workflow, before any live queue state is enabled.
+
+The live read-only SDK smoke probe passed (run 48316974904), with the actual Owner UID Auth lookup and content-addressed workspace reconstruction; it reported 3 sessions, 20 parents, 120 students, 24 staff and 22 chunk positions. No queue state provisioned and no records modified. Live source review added exact transfer-leave maps, historical-only pupils and parent records, transfer journals and teacher punch receipt keys to the workspace plan; child/parent and conflicting historical ownership safeguards tested. 37 local tests pass.

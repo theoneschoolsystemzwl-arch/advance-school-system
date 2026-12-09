@@ -147,3 +147,30 @@ test('partial purge or failed independent proof quarantines and never releases s
     assert.equal(a.released,false);assert.equal(a.quarantined,true);
   }
 });
+
+test('historical-only student and transfer journal references purged without removing sibling or parent',()=>{
+ const s=fixture(); delete s.academic.familyRegistry.students.ST1;
+ s.academic.sessions[0].transferLeaves={parents:{},students:{ST1:{account:'AC1'},ST2:{account:'AC1'}}};
+ s.academic.familyRegistry.transfers[0].children=['ST1','ST2'];s.academic.familyRegistry.transfers[0].leaves=['ST1'];
+ const p=planWorkspace(s,req('Student','ST1'));assert.deepEqual(p.blockers,[]);
+ assert.deepEqual(p.nextWorkspace.academic.familyRegistry.transfers[0].children,['ST2']);
+ assert.deepEqual(p.nextWorkspace.academic.familyRegistry.transfers[0].leaves,[]);
+ assert.ok(p.nextWorkspace.academic.sessions[0].transferLeaves.students.ST2);
+ assert.ok(p.nextWorkspace.academic.familyRegistry.parents.AC1);
+});
+test('parent cascade covers historical-only transfer leaves and blocks different ownership',()=>{
+ const s=fixture();delete s.academic.familyRegistry.parents.AC1;
+ s.academic.sessions[0].transferLeaves={parents:{AC1:{date:'2023-01-01'},AC10:{}},students:{ST19:{account:'AC1'},ST10:{account:'AC10'}}};
+ s.academic.familyRegistry.transfers[0].children=['ST19'];
+ const p=planWorkspace(s,req('Parent','AC1',{cascadeChildren:true}));
+ assert.ok(p.ids.includes('ST19'));assert.equal(p.blockers.length,0);
+ assert.ok(p.nextWorkspace.academic.sessions[0].transferLeaves.parents.AC10);
+ s.academic.archivedSessions[0].transferLeaves={students:{ST19:{account:'AC10'}}};
+ assert.throws(()=>planWorkspace(s,req('Parent','AC1',{cascadeChildren:true})),/Conflicting/);
+});
+test('teacher punch receipt exact delimiter and unknown reference blocker',()=>{
+ const s=fixture();s.academic.sessions[0].advanceTeacherPunchReceipts={'T2|2023-01-01':{},'T20|2023-01-01':{}};
+ s.academic.sessions[0].unreviewed={description:'former T2 reference'};
+ const p=planWorkspace(s,req('Teacher','T2'));assert.deepEqual(Object.keys(p.nextWorkspace.academic.sessions[0].advanceTeacherPunchReceipts),['T20|2023-01-01']);
+ assert.ok(p.blockers.includes('academic.sessions.0.unreviewed.description'));
+});

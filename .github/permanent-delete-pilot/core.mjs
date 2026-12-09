@@ -28,8 +28,7 @@ const digest = data=>createHash('sha256').update(JSON.stringify(data)).digest('h
 const pathGet=(o,p)=>p.reduce((v,k)=>v?.[k],o);
 function sameRef(value,ids){
   if(typeof value!=='string')return false;
-  return ids.has(value)||ids.has(value.toUpperCase())||
-    [...ids].some(id=>value.startsWith(id+'_')||value.startsWith(id+'-'));
+  return [...ids].some(id=>{const token=id.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^A-Za-z0-9])'+token+'($|[^A-Za-z0-9])','i').test(value)});
 }
 function scan(root,ids,max=1000000){
   const hits=[];let seen=0;
@@ -61,20 +60,21 @@ export function planWorkspace(state,request,boundProject=PILOT_PROJECT) {
   const {role,id}=request,ids=new Set([id]),studentIds=new Set(),staffIds=new Set();
   const sessions=[...(a.sessions||[]),...(a.archivedSessions||[])];
   if(role==='Parent'){
-    if(!own(r.parents,id))fail('Parent is not present in registry.');
+    if(!own(r.parents,id)&&!sessions.some(s=>own(s.familyAccounts,id)||own(s.transferLeaves?.parents,id))&&!(r.transfers||[]).some(x=>x.account===id))fail('Parent is not present in current or reviewed historical registry.');
     for(const [k,v] of entries(r.students))if(v.account===id)studentIds.add(k);
-    for(const s of sessions)for(const [k,v] of entries(s.familyEnrollments))if(v.account===id)studentIds.add(k);
+    for(const s of sessions){for(const [k,v] of entries(s.familyEnrollments))if(v.account===id)studentIds.add(k);for(const [k,v] of entries(s.transferLeaves?.students))if(v.account===id)studentIds.add(k);}
+    for(const row of r.transfers||[])if(row.account===id)for(const k of [...(row.children||[]),...(row.leaves||[])])studentIds.add(k);
     if(studentIds.size&&!request.cascadeChildren)fail('Explicit child-deletion confirmation is required.');
     for(const k of studentIds){
       if(!rolePatterns.Student.test(k))fail('Unexpected child identifier.');
-      const parentIds=new Set([r.students?.[k]?.account,...sessions.map(s=>s.familyEnrollments?.[k]?.account)].filter(Boolean));
+      const parentIds=new Set([r.students?.[k]?.account,...sessions.flatMap(s=>[s.familyEnrollments?.[k]?.account,s.transferLeaves?.students?.[k]?.account]),...(r.transfers||[]).filter(row=>[...(row.children||[]),...(row.leaves||[])].includes(k)).map(row=>row.account)].filter(Boolean));
       if(parentIds.size!==1||!parentIds.has(id))fail('Conflicting family ownership; no deletion.');
       ids.add(k);
     }
     ids.add(id+'-F');ids.add(id+'-M');
     delete r.parents[id];
   }else if(role==='Student'){
-    if(!own(r.students,id))fail('Student is not present in registry.');
+    if(!own(r.students,id)&&!sessions.some(s=>own(s.familyEnrollments,id)||own(s.transferLeaves?.students,id))&&!(r.transfers||[]).some(row=>[...(row.children||[]),...(row.leaves||[])].includes(id)))fail('Student is not present in current or reviewed historical registry.');
     studentIds.add(id);
   }else if(['Admin','Teacher','Employee','Worker'].includes(role)){
     const candidates=entries(staff).filter(([k,v])=>role==='Employee'?v.employeeId===id:k===id);
@@ -90,19 +90,25 @@ export function planWorkspace(state,request,boundProject=PILOT_PROJECT) {
   for(const s of sessions){
     const previous=digest(s);
     if(role==='Parent'&&s.familyAccounts)delete s.familyAccounts[id];
+    if(role==='Parent'&&s.transferLeaves?.parents)delete s.transferLeaves.parents[id];
     for(const k of studentIds){
+      if(s.transferLeaves?.students)delete s.transferLeaves.students[k];
       for(const map of studentMaps)if(s[map])delete s[map][k];
       for(const rows of Object.values(s.fridayExamResults||{}))if(rows&&typeof rows==='object')delete rows[k];
       for(const map of nestedAttendance)if(s[map]?.student)delete s[map].student[k];
     }
     for(const k of staffIds){
+      if(s.advanceTeacherPunchReceipts)for(const receipt of Object.keys(s.advanceTeacherPunchReceipts))if(receipt.startsWith(k+'|')&&/^\d{4}-\d{2}-\d{2}$/.test(receipt.slice(k.length+1)))delete s.advanceTeacherPunchReceipts[receipt];
       for(const map of staffMaps)if(s[map])delete s[map][k];
       for(const map of nestedAttendance)for(const sub of ['teacher','admin','employee','worker'])if(s[map]?.[sub])delete s[map][sub][k];
     }
     if(role==='Parent'&&Array.isArray(s.openingLedger))s.openingLedger=s.openingLedger.filter(row=>row.account!==id);
     if(previous!==digest(s))sessionsAffected++;
   }
-  if(role==='Parent'&&Array.isArray(r.transfers))r.transfers=r.transfers.filter(row=>row.account!==id);
+  if(Array.isArray(r.transfers)){
+    if(role==='Parent')r.transfers=r.transfers.filter(row=>row.account!==id);
+    if(role==='Student')for(const row of r.transfers)for(const field of ['children','leaves'])if(Array.isArray(row[field]))row[field]=row[field].filter(k=>k!==id);
+  }
   // Workspace links for a visitor or any historical fields not yet reviewed
   // are intentionally not removed here. They block serial release.
   const residual=scan(input,ids);
