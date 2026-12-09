@@ -28,7 +28,7 @@ else:
  # and pool for the active branch. Existing legacy visitor logins stay readable.
  import re
  oldtx="await f.db.runTransaction(db,async tx=>{const route=avRoute(f,db,id),old=await tx.get(route);if(old.exists())throw Error('This username was taken. Please submit again.');tx.set(route,{alias});tx.set(avProfile(f,db,id),profile);tx.set(avUid(f,db,user.uid),{id});});"
- pattern=r"const base=avKey\(n\);id=base;for\(let tries=0;tries<15;tries\+\+\)\{[^\n]+?Unable to allocate a unique ID\. Retry\.'\);\}"
+ pattern=r"const base=avKey\(n\);id=base;for\(let tries=0;tries<15;tries\+\+\)\{[^\n]+?Unable to allocate a unique ID\. Retry\.'\);?\}"
  matches=list(re.finditer(pattern,s))
  if len(matches)!=1 or s.count(oldtx)!=1:raise SystemExit('Unreviewed registration source; no patch')
  m=matches[0];s=s[:m.start()]+"const active=Number.isSafeInteger(f.db.tossPinnedEpoch);if(!active){"+m.group(0)+"}"+s[m.end():]
