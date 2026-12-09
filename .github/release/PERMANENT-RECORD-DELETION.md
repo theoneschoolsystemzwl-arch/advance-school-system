@@ -149,3 +149,19 @@ and generation evidence; finishing the maintenance fence now requires that
 atomic release marker. Existing new-admission, staff and visitor number
 allocators have not yet been switched to consume this journal, and client
 security rules have not been deployed. Eight synthetic suites pass.
+
+## School 17 masked production metadata verification
+Read-only workflow run 48274833192 succeeded: dedicated identity has all
+expected read permissions and none of the tested write/elevated permissions.
+Five reviewed root collections: 180 diary-family documents, 1 owner workspace
+manifest (format 3, 22 referenced chunk positions), 5 public school documents,
+51 account documents and 51 route documents. No document IDs, snapshot
+contents, user data or credentials logged; zero writes. Counts are not a
+complete deletion inventory or proof of account ownership.
+
+`cloud-record-maintenance.cjs` now prepares exact classified paths with precise
+Firestore update-time versions, requires the complete plan hash and reserved
+set in the active lock, preflights descendants and versions, deletes children
+before parents, verifies absence, and refuses unrelated or unreviewed paths.
+It is not connected to a production execution endpoint. Nine synthetic suites
+pass; actual live deletion remains disabled.

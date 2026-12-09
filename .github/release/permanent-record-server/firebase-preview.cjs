@@ -37,7 +37,7 @@ async function scanSchoolDocuments(db,{max=25000}={}){
    // Workspace chunks are read through the verified manifest. Old chunks are separately fenced for purge.
    if(ref.path.startsWith('advanceOwnerWorkspace/')&&ref.path.split('/').length===2)continue;
    const snapshot=await ref.get();
-   if(snapshot.exists)documents.push({path:ref.path,data:snapshot.data()});
+   if(snapshot.exists)documents.push({path:ref.path,data:snapshot.data(),updateTime:snapshot.updateTime});
    for(const child of await ref.listCollections())await scanCollection(child);
   }
  }
