@@ -40,11 +40,21 @@ for m in reversed(matches):
     # Only the exact legacy unauthenticated preliminary application is special.
     # It cannot mutate existing records; the client must explicitly pin epoch
     # in its create document. Unknown anonymous writers remain fail-closed.
-    if atomic and expr.startswith('request.auth == null && applicantKey(id) &&'):
-        if w!=['create'] or expr.count("hasOnly(['type','name','email','phone','details','status','createdAt'])")!=1:
-            raise SystemExit('Unreviewed public applicant rule')
-        expr=expr.replace("hasOnly(['type','name','email','phone','details','status','createdAt'])","hasOnly(['type','name','email','phone','details','status','createdAt','tossEpoch'])")
-        gate='tossPermanentPublicIntakeGate()'
+    if atomic and w==['create']:
+        # Determine the exact reviewed collection rather than relying on
+        # whitespace or the name of the project's helper predicate.
+        pre=masked[:m.start()]
+        matches_path=list(re.finditer(r'\bmatch\s+/advanceApplicantIntake/\{[A-Za-z_][A-Za-z0-9_]*\}\s*\{',pre))
+        latest=list(re.finditer(r'\bmatch\s+[^\n]+',pre))
+        if w==['create'] and matches_path and latest and latest[-1].start()==matches_path[-1].start():
+            allowed={'type','name','email','phone','details','status','createdAt'}
+            shapes=list(re.finditer(r"hasOnly\s*\(\s*\[([^\]]+)\]\s*\)",expr))
+            reviewed=[x for x in shapes if set(re.findall(r"['\"]([A-Za-z]+)['\"]",x.group(1)))==allowed]
+            if len(reviewed)!=1:raise SystemExit('Unreviewed public applicant schema')
+            x=reviewed[0]
+            expr=expr[:x.start()]+"hasOnly(['type','name','email','phone','details','status','createdAt','tossEpoch'])"+expr[x.end():]
+            gate='(request.auth == null ? tossPermanentPublicIntakeGate() : tossPermanentWriteGate())'
+            print('Recognized exact public applicant intake create; old schema checks retained.')
     new=('allow '+', '.join(r)+': if '+expr+';\n'+indent if r else '')+'allow '+', '.join(w)+': if '+gate+' && ('+expr+');'
     s=s[:m.start()]+new+s[m.end():]
     count+=1
