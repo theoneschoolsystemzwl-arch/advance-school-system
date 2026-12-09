@@ -1469,3 +1469,353 @@ jobs:
           EXPECTED_WRITERS: ${{ matrix.writers }}
           TOSS_VISITOR_PHASE: certify
         run: node visitor-proof-certification.mjs
+
+  reconcile-dormant-schools:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[reconcile-S10-S16]')
+    concurrency:
+      group: toss-permanent-delete-toss-school-${{ matrix.school }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      SCHOOL_ID: ${{ matrix.slot }}
+      PROJECT: toss-school-${{ matrix.school }}
+      EXPECTED_RULES: ${{ matrix.rules }}
+      EXPECTED_HOSTING: ${{ matrix.hosting }}
+      EXPECTED_WRITERS: ${{ matrix.writers }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include:
+          - school: fourteen
+            number: "806615463273"
+            slot: S14
+            rules: 76162f0436f51fb8be046801fa1f3e31662f3b3b237bdde3f513ea2726381b2b
+            hosting: 5fd3c8542799216b71857a610e3f64853e7911bc1d7153d4b249a5a1a21a152f
+            writers: 144b133236a769b9ed270e170e6dd27af13615cc1203c0d0b82fa2106a4c5c80
+          - school: twelve
+            number: "873152124300"
+            slot: S12
+            rules: 5f61d93dddcbfcb5ff23b1a5f1c6f1cc1acee569312bf151b4b472b92f56d932
+            hosting: 5ada83e25c1763da7d9ac59e176540134b5a010d590f33eff7967d956fecc6c6
+            writers: 322a68532c8dd0a760f059696b9f7ab7753299a5047f0e914fdb990f814d5c42
+          - school: thirteen
+            number: "395497832548"
+            slot: S13
+            rules: 728a7fd11baeae71e08ff16aef668066be223b42a8f6eeda781f5a7fb499d54b
+            hosting: 88062bd8b6e6f812cc02eb65da6d8857352ee0e44f31736e8671220684cff6cc
+            writers: 2ce912e1202358e8ede51ea5213049861cc21f4ec243058516854960b523617b
+          - school: sixteen
+            number: "233433053566"
+            slot: S16
+            rules: e41e49586268e8184ff44ba7aebb09c75bc7717dedebecda3cb913ef003e1545
+            hosting: 00efe910d6e861812ede9965176d13cc4d90c42556d93583542b382cd32cf9c7
+            writers: 25c423d12b91a4bb12c0346ff772f55ca87c90b89f2a732cec2a93a2479fce5f
+          - school: eleven
+            number: "1006539370515"
+            slot: S11
+            rules: 9464e5a26b50b71634485e60533fc343dd010fe486a4c5d3f98a11491a2d6f69
+            hosting: 65cc0d71a8686028fdea5e809223608ce32ce1dd5d12af5825a67bb0af147301
+            writers: 5af8daaf410609f76ee6ee027f73ce1bd3292f7e5f37e64c4aa329d2012a60e4
+          - school: fifteen
+            number: "600948047025"
+            slot: S15
+            rules: 134e8892e2d119ecb329e47c9dc4e0a9bbc9aa4b189286ccb8110a6a77e57aed
+            hosting: 58d191801e67fee95bbe266f838246e118ebc09e9afe77ad7c9f60fcda506bf9
+            writers: ea0941a03afa0da274e4080a720e673c47a05d6a438574873fb1a3a79501ea73
+          - school: ten
+            number: "652992255227"
+            slot: S10
+            rules: 62089ee363211b4876192e08f121eed3ce9f5b7110132312ffe0098042a89bbf
+            hosting: 9a381477a82dea77b6fa2847186d04e7c4ba12ae00efa31af4b330ce4022a519
+            writers: a151862632f5224eedcf3f8d0cc1b4a4e9ec8231af3804b99d8db0425a085679
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 42571cecfd09f4c9b511b8da3030bd9cf1fea010
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
+          path: pilot
+          sparse-checkout: .github/permanent-delete-pilot
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 595b2b5880c481953e02d776bc768bedab8e06d3
+          path: master-release
+          sparse-checkout: .github/release
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Stage exact verified Master artifact with isolated school configuration and permanent-delete guards
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHOOL_WORD: ${{ matrix.school }}
+          MASTER_SHA: 595b2b5880c481953e02d776bc768bedab8e06d3
+          SCHOOL_GROUP: second
+        run: |
+          set -euo pipefail
+          gh run download 48247795130 -R "$GITHUB_REPOSITORY" -n advance-reviewed-master -D reviewed
+          python3 - <<'PY'
+          import os,re,json,runpy,subprocess,shutil,sys,urllib.request
+          from pathlib import Path
+          words='one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen'.split()
+          word=os.environ['SCHOOL_WORD']; assert word in words[7:]
+          project='toss-school-'+word; slot='S%02d'%(words.index(word)+1)
+          base=Path.cwd(); release=base/'reviewed'; scripts=base/'pilot/.github/permanent-delete-pilot'; builder=base/'.github/release'
+          c=runpy.run_path(str(builder/'bootstrap-school-owners.py'))
+          migration=runpy.run_path(str(base/'master-release/.github/release/advance-public-school-rules.py'))
+          guard=runpy.run_path(str(builder/'school-control-rules.py'))['apply']
+          def get(project,asset):
+              with urllib.request.urlopen('https://'+project+'.web.app/'+asset,timeout=30) as response:
+                  return response.read().decode()
+          meta=json.loads((release/'hosting-public/release-version.json').read_text())
+          assert meta==json.loads(get('advance-school-system-zwl-2026','release-version.json'))
+          assert meta['releaseNumber']==177 and meta['version']==os.environ['MASTER_SHA']
+          live=json.loads(get(project,'release-version.json')); assert live['schoolId']==slot
+          s=get(project,'bootstrap.js')
+          config=json.loads(re.search(r'const config=(\{[^\n]+\});',s).group(1))
+          uid=re.search(r"const OWNER_UID='([^']+)';",s).group(1)
+          assert config['projectId']==project
+          old=c['target'].__globals__['uid'];c['target'].__globals__['uid']=lambda p:uid if p==project else old(p)
+          school=c['target'](dict(id=slot,name='TOSS-SCHOOL-'+word.upper(),projectId=project,site=project,firebase=config),meta)
+          root=base/'candidate';root.mkdir();site=root/'site'
+          c['c'].prepare(release,school,site)
+          baseline=guard(migration['baseline']((root/'previous-customer.rules').read_text()))
+          desired=migration['add'](baseline)
+          (root/'baseline.rules').write_text(desired)
+          for f in ('stage-client-allocation.py','stage-cache-epoch.py','patch-execution-queue.py','cache-epoch-test.cjs'):
+              q=scripts/f;q.write_text(q.read_text().replace('toss-school-seventeen',project))
+          q=scripts/'patch-visitor-allocator.py';s=q.read_text()
+          old="if s.count(old)!=1:raise SystemExit('Unreviewed visitor counter rule')"
+          assert s.count(old)==1
+          s=s.replace(old,"if s.count(old)!=1:\n   guarded=old.replace('&& (counterValid()', '&& (schoolWritable() && (counterValid()').replace(');','));')\n   if s.count(guarded)!=1:raise SystemExit('Unreviewed visitor counter rule')\n   old=guarded")
+          old='s=s.replace(old,new)\n for old';assert s.count(old)==1
+          s=s.replace(old,'s=s.replace(old,new.replace("visitorPoolActor() && tossPermanentWriteGate() && visitorPoolConsume()", "visitorPoolActor() && tossPermanentWriteGate() && schoolWritable() && visitorPoolConsume()") if "function schoolWritable()" in s else new)\n for old')
+          q.write_text(s)
+          def run(n,*args):subprocess.run([sys.executable,str(scripts/n),*map(str,args)],check=True)
+          run('patch-preview-queue.py',root/'baseline.rules',root/'preview.rules',project)
+          run('patch-write-fence.py',root/'preview.rules',root/'atomic.rules','--atomic-stamp')
+          run('patch-client-allocator.py',root/'atomic.rules',root/'pool.rules')
+          run('patch-visitor-allocator.py',root/'pool.rules',root/'visitor.rules')
+          run('patch-execution-queue.py',root/'visitor.rules',root/'confirm.rules',project)
+          run('patch-family-allocator-access.py',root/'confirm.rules',root/'candidate.rules')
+          run('stage-ui.py',site,slot,'--preview-queue')
+          run('stage-backup-envelope.py',site/'developer-release.js')
+          run('stage-epoch-ui.py',site,project)
+          run('stage-client-allocation.py',site)
+          run('stage-visitor-allocation.py',site/'employee.js')
+          run('stage-cache-epoch.py',site)
+          for f in site.iterdir():
+              if f.suffix in ('.js','.mjs'):subprocess.run(['node','--check',str(f)],check=True)
+          for n in ('confirmation-ui-test.cjs','cache-epoch-test.cjs'):subprocess.run(['node',str(scripts/n),str(site)],check=True)
+          shutil.copytree(release/'hosting-public/ocr',site/'ocr')
+          rules=(root/'candidate.rules').read_text()
+          assert 'schoolWritable() && visitorPoolConsume()' in rules
+          # Preserve the customer's subscription state on newly added writes too.
+          for old,new in (
+              ('tossPermanentWriteGate() && safeConsume();','tossPermanentWriteGate() && schoolWritable() && safeConsume();'),
+              ('allow create: if validConfirmation(request.resource.data);','allow create: if schoolWritable() && validConfirmation(request.resource.data);'),
+              ('allow create: if tossPermanentWriteGate() && (validQueueRequest(request.resource.data));','allow create: if schoolWritable() && tossPermanentWriteGate() && (validQueueRequest(request.resource.data));'),
+          ):
+              assert rules.count(old)==1
+              rules=rules.replace(old,new,1)
+          (root/'candidate.rules').write_text(rules)
+          (root/'tested-rule-digest.txt').write_text(__import__('hashlib').sha256(rules.encode()).hexdigest())
+          # On read-only schools the exact previously valid operation must fail;
+          # reopen the synthetic policy and the identical operation must pass.
+          for file,anchor,denied in (
+              ('visitor-allocator-emulator-test.mjs'," assert.equal(await commit(a,registration(a,'TV',1,8,[3])),200,'reused TV1');"," assert.equal(await commit(a,registration(a,'TV',1,8,[3])),403,'read-only subscription denies TV reuse');"),
+              ('client-allocator-emulator-test.mjs'," assert.equal(await commit(t,[pool('A',10,[3]),pool('EMP',20,[]),stamp(ownerUid,2)]),200,'A1 + EMP2');"," assert.equal(await commit(t,[pool('A',10,[3]),pool('EMP',20,[]),stamp(ownerUid,2)]),403,'read-only subscription denies staff allocation');"),
+              ('execution-queue-emulator-test.mjs'," assert.equal(await create(path,confirm),200);"," assert.equal(await create(path,confirm),403,'read-only subscription denies confirmation');"),
+          ):
+              q=scripts/file; source=q.read_text(); assert source.count(anchor)==1
+              source=source.replace(anchor," await db.doc('tossSubscription/access').set({readOnly:true});\n"+denied+"\n await db.doc('tossSubscription/access').delete();\n"+anchor,1)
+              q.write_text(source)
+          # Only synthetic owner/project bindings reach the emulator.
+          emu=base/'synthetic';emu.mkdir()
+          (emu/'firestore.rules').write_text(rules.replace(uid,'synthetic-toss-owner').replace(project,'toss-school-seventeen'))
+          (emu/'firebase.json').write_text(json.dumps({'emulators':{'firestore':{'host':'127.0.0.1','port':8988},'auth':{'host':'127.0.0.1','port':8999},'ui':{'enabled':False}},'firestore':{'rules':'firestore.rules'}}))
+          print('PASS: '+slot+' Master 177 staged with school-scoped deletion and subscription guards; no live updates or data writes.')
+          PY
+      - name: Install pinned emulator-only tools
+        working-directory: pilot/.github/permanent-delete-pilot
+        run: npm install --no-save --package-lock=false --no-audit --no-fund firebase-tools@15.38.1
+      - name: Synthetic rule and ID recycling regression
+        working-directory: synthetic
+        env:
+          TOSS_EMULATOR_PROJECT: toss-school-seventeen
+        run: |
+          set -euo pipefail
+          BASE="$GITHUB_WORKSPACE/pilot/.github/permanent-delete-pilot"
+          for case in atomic-epoch-emulator-test.mjs client-allocator-emulator-test.mjs visitor-allocator-emulator-test.mjs execution-queue-emulator-test.mjs family-allocator-access-emulator-test.mjs integrated-worker-emulator-test.mjs; do
+            "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/$case" > "$RUNNER_TEMP/$case.log" 2>&1 || { echo "Synthetic rule test blocked: $case"; grep -E '(^AssertionError|^Error:|^FAIL|Error compiling|Script exited)' "$RUNNER_TEMP/$case.log" | head -10 || true; exit 1; }
+            echo "PASS: $case"
+          done
+          echo 'PASS: staged candidate tests; no cloud credentials, rules publication or data mutation.'
+      - name: Check update entitlement and pause switch before requesting release access
+        env:
+          ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
+          MASTER_SHA: 595b2b5880c481953e02d776bc768bedab8e06d3
+        run: |
+          set -euo pipefail
+          python3 master-release/.github/release/school-update-gate.py "$SCHOOL_ID"
+          python3 - <<'PY'
+          import runpy,json,os
+          from pathlib import Path
+          ctx=runpy.run_path('.github/release/bootstrap-school-owners.py')
+          r=ctx['c'].m.registry()
+          s=next(s for s in r['schools'] if s['id']==os.environ['SCHOOL_ID'])
+          assert s['state']=='unprovisioned' and not s.get('approved') and not s.get('projectId'),'Explicit registry approval or pause takes precedence'
+          m=json.loads(Path('reviewed/hosting-public/release-version.json').read_text())
+          assert not m['requiredFeatures'] and not m.get('optionalFeatures') and not m.get('masterOnly')
+          print('PASS: free update and school-specific policy allow the selected school.')
+          PY
+      - name: Obtain school-local read-only deployment preflight token
+        id: school
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
+          service_account: toss-permanent-delete-v2@toss-school-${{ matrix.school }}.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Obtain existing scoped release identity
+        id: deploy
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Publish only the verified uninitialized school candidate; rollback both releases if readback differs
+        env:
+          HOSTING_TOKEN: ${{ steps.deploy.outputs.access_token }}
+          RULES_ACCESS_TOKEN: ${{ steps.deploy.outputs.access_token }}
+          DATA_READ_TOKEN: ${{ steps.school.outputs.access_token }}
+          MASTER_SHA: 595b2b5880c481953e02d776bc768bedab8e06d3
+        run: |
+          python3 - <<'PY'
+          import gzip,hashlib,json,os,re,sys,time,urllib.request,urllib.error,importlib.util
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+          project=os.environ['PROJECT'];slot=os.environ['SCHOOL_ID'];prefix='projects/'+project+'/'
+          expected_rules=os.environ['EXPECTED_RULES']
+          expected_hosting=os.environ['EXPECTED_HOSTING']
+          expected_writers=os.environ['EXPECTED_WRITERS']
+          root=Path('candidate');site=root/'site'
+          def sha(x):return hashlib.sha256(x).hexdigest()
+          def canonical(x):return json.dumps(x,sort_keys=True,separators=(',',':')).encode()
+          helper=Path('pilot/.github/permanent-delete-pilot/preview-hosting-deploy.py')
+          helper.write_text(helper.read_text().replace('toss-school-seventeen',project))
+          spec=importlib.util.spec_from_file_location('hosting',helper);h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
+          def rules_req(path,method='GET',body=None):
+              assert path.startswith(prefix)
+              r=urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,headers={'Authorization':'Bearer '+os.environ['RULES_ACCESS_TOKEN'],'Content-Type':'application/json'},data=None if body is None else json.dumps(body).encode(),method=method)
+              with urllib.request.urlopen(r,timeout=35) as p:return json.load(p)
+          release=prefix+'releases/cloud.firestore'
+          def live_rules():
+              name=rules_req(release)['rulesetName'];assert name.startswith(prefix+'rulesets/')
+              files=rules_req(name)['source']['files'];assert len(files)==1
+              return name,files[0]['content']
+          def set_rules(name):rules_req(release+'?updateMask=rulesetName','PATCH',{'release':{'name':release,'rulesetName':name}})
+          def absence(owner):
+              for path in ('advanceOwnerWorkspace/'+owner,'advancePermanentDeleteControl/state','advancePermanentDeleteEpoch/state','advancePermanentDeleteQueue/state'):
+                  url='https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents/'+path+'?mask.fieldPaths=revision'
+                  # Only an existence check; response body is never read or logged.
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['DATA_READ_TOKEN']}),timeout=20):
+                          raise RuntimeError('School already has initialized state; pilot refused')
+                  except urllib.error.HTTPError as e:
+                      if e.code!=404:raise RuntimeError('School state existence could not be verified')
+          def master_current():
+              with urllib.request.urlopen('https://advance-school-system-zwl-2026.web.app/release-version.json',timeout=15) as r:
+                  assert json.load(r)==json.loads(Path('reviewed/hosting-public/release-version.json').read_text())
+          def policy_current():
+              import subprocess
+              subprocess.run(['python3','master-release/.github/release/school-update-gate.py',slot],check=True)
+          old_rules,base=live_rules();old_host=h.current();meta=h.api(old_host);inv=h.inventory(old_host)
+          assert sha(base.encode())==expected_rules,'Unreviewed live rules; no change'
+          assert meta['status']=='FINALIZED' and len(inv)==int(meta['fileCount'])
+          assert sha(canonical({'files':inv,'config':meta.get('config',{})}))==expected_hosting,'Unreviewed live Hosting; no change'
+          assets=sorted(p.lstrip('/') for p in inv if p.endswith(('.js','.mjs','.html')))
+          with ThreadPoolExecutor(max_workers=5) as pool:old_bytes=dict(zip(assets,pool.map(h.fetch,assets)))
+          assert sha(json.dumps([(p,sha(old_bytes[p])) for p in assets]).encode())==expected_writers,'Unreviewed live code'
+          old_owner=re.findall(r"const OWNER_UID='([A-Za-z0-9_-]{10,128})';",old_bytes['bootstrap.js'].decode())
+          new_owner=re.findall(r"const OWNER_UID='([A-Za-z0-9_-]{10,128})';",(site/'bootstrap.js').read_text())
+          assert len(old_owner)==1 and old_owner==new_owner and old_owner[0] in base
+          owner=old_owner[0]
+          assert json.loads(h.fetch('release-version.json'))['releaseNumber']==174
+          new_manifest=json.loads((site/'release-version.json').read_text());assert new_manifest['schoolId']==slot and new_manifest['releaseNumber']==177
+          desired=(root/'candidate.rules').read_text()
+          assert sha(desired.encode())==(root/'tested-rule-digest.txt').read_text() and owner in desired
+          assert all(x in desired for x in ('tossPermanentWriteGate','advancePermanentDeleteConfirmations/','schoolWritable() && visitorPoolConsume()'))
+          old_paths=set(re.findall(r'(?m)^\s*match\s+(.+?)\s+\{\s*$',base))
+          new_paths=set(re.findall(r'(?m)^\s*match\s+(.+?)\s+\{\s*$',desired))
+          assert not old_paths-new_paths,'A prior rules path is absent in candidate; review required'
+          absence(owner);master_current();policy_current()
+          # Preserve the entire existing Hosting configuration and all site-local
+          # gallery/logo/style assets. Replace reviewed application files, not data.
+          wanted=dict(inv);uploads={};changed={}
+          for f in site.rglob('*'):
+              if not f.is_file():continue
+              p=f.relative_to(site).as_posix()
+              if p.startswith('school-gallery/') or p in ('icon.svg','school-theme.css','manifest.webmanifest'):continue
+              raw=f.read_bytes();z=gzip.compress(raw,compresslevel=9,mtime=0);digest=sha(z)
+              wanted['/'+p]=digest;uploads[digest]=z;changed[p]=raw
+          assert all('/'+p in wanted for p in assets)
+          assert all(wanted[p]==inv[p] for p in inv if p.lstrip('/') not in changed)
+          assert h.current()==old_host and live_rules()==(old_rules,base)
+          new_host=h.api(h.SP+'/versions','POST',{'config':meta.get('config',{})})['name']
+          assert new_host.startswith(h.SP+'/versions/') and new_host!=old_host
+          rows=list(wanted.items())
+          for i in range(0,len(rows),1000):
+              response=h.api(new_host+':populateFiles','POST',{'files':dict(rows[i:i+1000])})
+              for digest in response.get('uploadRequiredHashes',[]):
+                  assert digest in uploads
+                  h.upload(new_host,digest,response['uploadUrl'],uploads[digest])
+          final=h.api(new_host,'PATCH',{'status':'FINALIZED'},updateMask='status')
+          assert final['status']=='FINALIZED' and h.inventory(new_host)==wanted and final.get('config',{})==meta.get('config',{})
+          new_rules=rules_req(prefix+'rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})['name']
+          assert new_rules.startswith(prefix+'rulesets/') and new_rules!=old_rules
+          absence(owner);master_current();policy_current()
+          assert h.current()==old_host and live_rules()==(old_rules,base)
+          try:
+              set_rules(new_rules)
+              assert live_rules()==(new_rules,desired)
+              assert h.current()==old_host
+              h.api(h.SP+'/releases','POST',{},versionName=new_host)
+              for i in range(15):
+                  try:
+                      assert h.current()==new_host
+                      for p in ('release-version.json','bootstrap.js','app.js','employee.js','owner-permanent-delete-queue.js'):
+                          assert h.fetch(p)==changed[p]
+                      break
+                  except Exception:
+                      if i==14:raise
+                      time.sleep(3)
+              assert live_rules()==(new_rules,desired) and h.inventory(new_host)==wanted
+              new_assets=sorted(p.lstrip('/') for p in wanted if p.endswith(('.js','.mjs','.html')))
+              with ThreadPoolExecutor(max_workers=5) as pool:new_bytes=dict(zip(new_assets,pool.map(h.fetch,new_assets)))
+              for p in new_assets:
+                  assert new_bytes[p]==(changed[p] if p in changed else old_bytes[p])
+              assert h.current()==new_host and live_rules()==(new_rules,desired)
+          except BaseException:
+              if h.current()==new_host:h.api(h.SP+'/releases','POST',{},versionName=old_host)
+              if live_rules()[0]==new_rules:set_rules(old_rules)
+              raise
+          print('PASS: selected school verified release 177, all guarded code assets read back; no school data written.')
+          print('RELEASE ATTESTATION:',json.dumps({'school':slot,'rulesHash':sha(desired.encode()),'hostingHash':sha(canonical({'files':wanted,'config':final.get('config',{})})),'writerAuditHash':sha(json.dumps([(p,sha(new_bytes[p])) for p in new_assets]).encode())}))
+          PY
