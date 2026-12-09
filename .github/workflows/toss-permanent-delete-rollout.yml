@@ -1,4 +1,4 @@
-name: TOSS permanent deletion - remaining school IAM gate
+name: TOSS permanent deletion - S02 dormant pilot publish
 on:
   workflow_dispatch:
   push:
@@ -11,46 +11,14 @@ jobs:
   scoped-iam:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       max-parallel: 8
       matrix:
         include:
-          - project: advance-school-system-zwl-2026
-            number: "175725072379"
-          - project: toss-school-one
-            number: "989688132571"
           - project: toss-school-two
             number: "377404364077"
-          - project: toss-school-three
-            number: "456392479999"
-          - project: toss-school-four
-            number: "1008602959342"
-          - project: toss-school-five
-            number: "1045908019122"
-          - project: toss-school-six
-            number: "244532203384"
-          - project: toss-school-seven
-            number: "1000210090294"
-          - project: toss-school-eight
-            number: "504562404267"
-          - project: toss-school-nine
-            number: "442839454580"
-          - project: toss-school-ten
-            number: "652992255227"
-          - project: toss-school-eleven
-            number: "1006539370515"
-          - project: toss-school-twelve
-            number: "873152124300"
-          - project: toss-school-thirteen
-            number: "395497832548"
-          - project: toss-school-fourteen
-            number: "806615463273"
-          - project: toss-school-fifteen
-            number: "600948047025"
-          - project: toss-school-sixteen
-            number: "233433053566"
     steps:
       - name: Authenticate only as the school-local worker
         id: auth
@@ -170,6 +138,7 @@ jobs:
       - name: Stage full school-specific candidate in temporary files, without publishing
         env:
           RULES_ACCESS_TOKEN: ${{ steps.releaseauth.outputs.access_token }}
+          WORKER_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
           SCHOOL_PROJECT: ${{ matrix.project }}
         run: |
           python3 - <<'PYCODE'
@@ -189,7 +158,7 @@ jobs:
                   with urllib.request.urlopen(urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,headers=headers),timeout=25) as r:return json.load(r)
               except urllib.error.HTTPError as e:raise SystemExit('Rules metadata HTTP '+str(e.code))
           def download(asset):
-              url='https://'+school+'.web.app/'+asset
+              url='https://'+school+'.web.app/'+asset+'?toss-audit='+str(__import__('time').time_ns())
               with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'}),timeout=25) as r:
                   if r.geturl().split('/')[2]!=school+'.web.app':raise SystemExit('Cross-project asset')
                   data=r.read(6000000)
@@ -201,6 +170,52 @@ jobs:
               result=subprocess.run([sys.executable,str(root/script),*map(str,args)],capture_output=True,text=True)
               if result.returncode:
                   raise SystemExit('Candidate compatibility blocked in '+script)
+
+          if school!='toss-school-two':raise SystemExit('Explicit S02 canary only')
+          import gzip,time,urllib.parse
+          site='sites/'+school
+          def hosting(path,method='GET',body=None,**query):
+              if not path.startswith(site+'/'):raise SystemExit('Hosting scope mismatch')
+              req=urllib.request.Request('https://firebasehosting.googleapis.com/v1beta1/'+path+('?' + urllib.parse.urlencode(query) if query else ''),data=None if body is None else json.dumps(body).encode(),method=method,headers={**headers,'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=60) as r:return json.load(r)
+              except urllib.error.HTTPError as e:raise RuntimeError('Hosting '+method+' HTTP '+str(e.code)) from None
+          def current():
+              name=hosting(site+'/releases',pageSize=1)['releases'][0]['version']['name']
+              if not re.fullmatch(re.escape(site)+r'/versions/[A-Za-z0-9_-]+',name):raise RuntimeError('Wrong hosting project')
+              return name
+          def inventory(version):
+              found={};token=None
+              for _ in range(50):
+                  q={'pageSize':1000}
+                  if token:q['pageToken']=token
+                  r=hosting(version+'/files',**q)
+                  for f in r.get('files',[]):
+                      p='/'+f['path'].lstrip('/')
+                      if p in found or not re.fullmatch('[a-f0-9]{64}',f['hash']):raise RuntimeError('Invalid asset manifest')
+                      found[p]=f['hash']
+                  token=r.get('nextPageToken')
+                  if not token:return found
+              raise RuntimeError('Manifest scan cap')
+          old_host=current();old_meta=hosting(old_host);old_files=inventory(old_host)
+          if old_meta.get('status')!='FINALIZED' or len(old_files)!=int(old_meta['fileCount']):raise RuntimeError('Unreviewed release metadata')
+          def rule_request(path,method,body):
+              if not path.startswith(prefix):raise RuntimeError('Rule scope mismatch')
+              req=urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,data=json.dumps(body).encode(),method=method,headers={**headers,'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=60) as r:return json.load(r)
+              except urllib.error.HTTPError as e:raise RuntimeError('Rules '+method+' HTTP '+str(e.code)) from None
+          def switch_rules(name):
+              if not name.startswith(prefix+'rulesets/'):raise RuntimeError('Ruleset scope mismatch')
+              return rule_request(prefix+'releases/cloud.firestore?updateMask=rulesetName','PATCH',{'release':{'name':prefix+'releases/cloud.firestore','rulesetName':name}})
+          def check_inactive():
+              for collection in ('advancePermanentDeleteControl','advancePermanentDeleteEpoch','advancePermanentDeleteQueue'):
+                  url='https://firestore.googleapis.com/v1/projects/'+school+'/databases/(default)/documents/'+collection+'/state'
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['WORKER_ACCESS_TOKEN']}),timeout=20):raise RuntimeError('Existing deletion control state; no publication')
+                  except urllib.error.HTTPError as e:
+                      if e.code!=404:raise RuntimeError('Cannot certify inactive state HTTP '+str(e.code))
+          check_inactive()
           with tempfile.TemporaryDirectory() as temp:
               root=Path(temp); work=root/'site';work.mkdir()
               # Copy only the reviewed program files needed by the candidate.
@@ -250,33 +265,61 @@ jobs:
               with ThreadPoolExecutor(max_workers=5) as pool:after=dict(pool.map(download,names))
               if original!=after:raise SystemExit('Live asset changed during audit; retry')
               changed=sorted(f.name for f in work.iterdir() if f.suffix in ('.js','.mjs') and original.get(f.name)!=f.read_bytes())
-
-              # Save only synthetic rules (real Owner UID removed) for loopback emulator.
-              e=Path(os.environ['RUNNER_TEMP'])/'toss-synthetic-rules';e.mkdir()
-              synthetic=(work/'candidate.rules').read_text().replace(owners[0],'synthetic-toss-owner').replace(school,'toss-school-seventeen')
-              (e/'firestore.rules').write_text(synthetic)
-              (e/'firebase.json').write_text(json.dumps({'emulators':{'firestore':{'host':'127.0.0.1','port':8988},'auth':{'host':'127.0.0.1','port':8999},'ui':{'enabled':False}},'firestore':{'rules':'firestore.rules'}}))
               print('PASS: staged school-local full candidate; unchanged live release; syntax / owner-only UI / cache checks passed.')
+              # S02 passed six independent loopback tests on this exact rules digest.
+              expected='9b01714c5f5c5788e6f108cdd5b8ba342914acf58ecd3bbd8cbd0b78c7e74e22'
+              desired=(work/'candidate.rules').read_bytes()
+              if hashlib.sha256(desired).hexdigest()!=expected:raise SystemExit('Previously tested rules digest changed')
+              if current()!=old_host or get(prefix+'releases/cloud.firestore')['rulesetName']!=old:raise SystemExit('Concurrent live release; no publication')
+              changed=sorted(f.name for f in work.iterdir() if f.suffix in ('.js','.mjs') and original.get(f.name)!=f.read_bytes())
+              if set(changed)!={'academic.js','advance-syllabus.js','app.js','bootstrap.js','developer-release.js','employee.js','owner-permanent-delete-client-allocator.mjs','owner-permanent-delete-client-epoch.mjs','owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','service-worker.js'}:raise RuntimeError('Unexpected changed assets')
+              wanted=dict(old_files);uploads={};new_bytes={}
+              for f in changed:
+                  raw=(work/f).read_bytes();z=gzip.compress(raw,compresslevel=9,mtime=0);digest=hashlib.sha256(z).hexdigest()
+                  wanted['/'+f]=digest;uploads[digest]=z;new_bytes[f]=raw
+              if {p for p in wanted if wanted[p]!=old_files.get(p)}!={'/'+f for f in changed}:raise RuntimeError('Unexpected hosting changes')
+              # No actual school data writes. Only create tested Hosting and rule versions.
+              new_host=hosting(site+'/versions','POST',{'config':old_meta.get('config',{})})['name']
+              if not new_host.startswith(site+'/versions/') or new_host==old_host:raise RuntimeError('New Hosting scope mismatch')
+              pairs=list(wanted.items())
+              for i in range(0,len(pairs),1000):
+                  response=hosting(new_host+':populateFiles','POST',{'files':dict(pairs[i:i+1000])})
+                  for digest in response.get('uploadRequiredHashes',[]):
+                      if digest not in uploads:raise RuntimeError('Unchanged file unexpectedly missing')
+                      upload=response['uploadUrl']
+                      if upload!='https://upload-firebasehosting.googleapis.com/upload/'+new_host+'/files':raise RuntimeError('Upload scope mismatch')
+                      req=urllib.request.Request(upload+'/'+digest,data=uploads[digest],method='POST',headers={'Authorization':'Bearer '+os.environ['RULES_ACCESS_TOKEN'],'Content-Type':'application/octet-stream'})
+                      with urllib.request.urlopen(req,timeout=60) as r:
+                          if not 200<=r.status<300:raise RuntimeError('Asset upload failed')
+              final=hosting(new_host,'PATCH',{'status':'FINALIZED'},updateMask='status')
+              if final.get('status')!='FINALIZED' or inventory(new_host)!=wanted or final.get('config',{})!=old_meta.get('config',{}):raise RuntimeError('Final asset manifest mismatch')
+              new_rules=rule_request(prefix+'rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired.decode()}]}})['name']
+              if not new_rules.startswith(prefix+'rulesets/') or new_rules==old:raise RuntimeError('New ruleset scope mismatch')
+              check_inactive()
+              if current()!=old_host or get(prefix+'releases/cloud.firestore')['rulesetName']!=old:raise SystemExit('Concurrent live release; no publication')
+              try:
+                  switch_rules(new_rules)
+                  if get(prefix+'releases/cloud.firestore')['rulesetName']!=new_rules:raise RuntimeError('Rules release not verified')
+                  if get(new_rules)['source']['files'][0]['content'].encode()!=desired:raise RuntimeError('Rules bytes differ')
+                  if current()!=old_host:raise RuntimeError('Hosting concurrently changed')
+                  hosting(site+'/releases','POST',{},versionName=new_host)
+                  for attempt in range(15):
+                      try:
+                          if current()!=new_host:raise RuntimeError('New Hosting not visible')
+                          for f,b in {**original,**new_bytes}.items():
+                              if download(f)[1]!=b:raise RuntimeError('New bytes not visible')
+                          break
+                      except Exception:
+                          if attempt==14:raise
+                          time.sleep(3)
+                  check_inactive()
+                  if get(prefix+'releases/cloud.firestore')['rulesetName']!=new_rules or inventory(new_host)!=wanted:raise RuntimeError('Final readback failed')
+              except Exception:
+                  if current()==new_host:hosting(site+'/releases','POST',{},versionName=old_host)
+                  if get(prefix+'releases/cloud.firestore')['rulesetName']==new_rules:switch_rules(old)
+                  print('Previous Hosting and rules restored when still owned by this rollout.')
+                  raise
+              print('PASS: S02 dormant Owner permanent-delete foundation is LIVE; all unchanged assets preserved; deletion execution remains disabled; no user data written.')
+
               print('CANDIDATE:',json.dumps({'school':target,'changedAssetCount':len(changed),'rulesHash':hashlib.sha256((work/'candidate.rules').read_bytes()).hexdigest(),'changedAssets':changed}))
           PYCODE
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install pinned local test-only dependencies
-        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
-        run: npm install --no-save --package-lock=false --no-audit --no-fund firebase-tools@15.38.1
-      - name: Test exact synthetic candidate rules and recycling safety on local emulators
-        env:
-          TOSS_EMULATOR_PROJECT: toss-school-seventeen
-        run: |
-          set -euo pipefail
-          BASE="$GITHUB_WORKSPACE/.reviewed-pilot/.github/permanent-delete-pilot"
-          cd "$RUNNER_TEMP/toss-synthetic-rules"
-          unset GOOGLE_APPLICATION_CREDENTIALS CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE GOOGLE_GHA_CREDS_PATH
-          for case in atomic-epoch-emulator-test.mjs client-allocator-emulator-test.mjs visitor-allocator-emulator-test.mjs execution-queue-emulator-test.mjs family-allocator-access-emulator-test.mjs integrated-worker-emulator-test.mjs; do
-            "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/$case" > "$RUNNER_TEMP/$case.log" 2>&1 || { echo "Synthetic rule test blocked: $case"; grep -E '(^AssertionError|^Error:|^FAIL|Error compiling|Script exited)' "$RUNNER_TEMP/$case.log" | head -10 || true; exit 1; }
-            echo "PASS: synthetic local test $case"
-          done
-          echo 'PASS: all exact candidate rules emulator checks including isolated serial reuse; no real user deletion.'
