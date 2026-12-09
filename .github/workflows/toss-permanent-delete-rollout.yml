@@ -15,7 +15,7 @@ jobs:
     concurrency:
       group: toss-permanent-delete-${{ matrix.project }}
       cancel-in-progress: false
-    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]')))
+    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -510,7 +510,7 @@ jobs:
     concurrency:
       group: toss-permanent-delete-${{ matrix.project }}
       cancel-in-progress: false
-    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]')))
+    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -3516,3 +3516,74 @@ jobs:
           EXPECTED_WRITERS: ${{ matrix.writers }}
           TOSS_VISITOR_PHASE: certify
         run: node visitor-proof-certification.mjs
+
+  instant-delete-capability-audit:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[instant-delete-audit]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        include:
+          - project: toss-school-seven
+            number: "1000210090294"
+          - project: toss-school-fourteen
+            number: "806615463273"
+          - project: toss-school-five
+            number: "1045908019122"
+          - project: toss-school-twelve
+            number: "873152124300"
+          - project: toss-school-thirteen
+            number: "395497832548"
+          - project: toss-school-one
+            number: "989688132571"
+          - project: toss-school-sixteen
+            number: "233433053566"
+          - project: toss-school-eleven
+            number: "1006539370515"
+          - project: toss-school-six
+            number: "244532203384"
+          - project: toss-school-fifteen
+            number: "600948047025"
+          - project: toss-school-two
+            number: "377404364077"
+          - project: toss-school-four
+            number: "1008602959342"
+          - project: toss-school-three
+            number: "456392479999"
+          - project: toss-school-nine
+            number: "442839454580"
+          - project: toss-school-ten
+            number: "652992255227"
+          - project: toss-school-eight
+            number: "504562404267"
+          - project: advance-school-system-zwl-2026
+            number: "175725072379"
+          - project: toss-school-seventeen
+            number: "635024874257"
+    steps:
+      - name: Read existing school-local capability only
+        id: capability
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
+          service_account: toss-permanent-delete-v2@${{ matrix.project }}.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Report whether the current project already has billing enabled
+        env:
+          ACCESS_TOKEN: ${{ steps.capability.outputs.access_token }}
+          SCHOOL: ${{ matrix.project }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          p=os.environ['SCHOOL']
+          req=urllib.request.Request('https://cloudbilling.googleapis.com/v1/projects/'+p+'/billingInfo',headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']})
+          try:
+            with urllib.request.urlopen(req,timeout=25) as f: data=json.load(f)
+            print('INSTANT_CAPABILITY:',json.dumps({'project':p,'billingEnabled':data.get('billingEnabled') is True}))
+          except urllib.error.HTTPError as e:
+            print('INSTANT_CAPABILITY:',json.dumps({'project':p,'billingStatus':'not accessible','http':e.code}))
+          PY
