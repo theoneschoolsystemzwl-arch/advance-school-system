@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths: ['.github/workflows/s17-permanent-delete.yml']
   workflow_dispatch:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
 permissions:
   contents: read
   id-token: write
@@ -12,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   iam-only:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -236,3 +238,110 @@ jobs:
           JS
           )"
           node live-schema-probe.mjs
+
+  preview-worker:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c2c1b7b5931d3daffe4ab772a915ccfeb0e2830f
+          path: .preview-worker
+          persist-credentials: false
+          sparse-checkout: .github/permanent-delete-pilot
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated preview dependencies
+        working-directory: .preview-worker/.github/permanent-delete-pilot
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Verify preview-only rules are still live before provision
+        if: github.event_name != 'schedule'
+        id: previewrules
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Confirm exact additive rules before initializing private preview state
+        if: github.event_name != 'schedule'
+        working-directory: .preview-worker/.github/permanent-delete-pilot
+        env:
+          RULES_ACCESS_TOKEN: ${{ steps.previewrules.outputs.access_token }}
+        run: |
+          python3 - <<'PYCODE'
+          import os,json,urllib.request,re,subprocess,tempfile
+          from pathlib import Path
+          prefix='projects/toss-school-seventeen/'
+          def get(path):
+              if not path.startswith(prefix): raise SystemExit('Wrong project scope')
+              r=urllib.request.Request('https://firebaserules.googleapis.com/v1/'+path,headers={'Authorization':'Bearer '+os.environ['RULES_ACCESS_TOKEN']})
+              with urllib.request.urlopen(r,timeout=30) as f:return json.load(f)
+          live=get(prefix+'releases/cloud.firestore')
+          rule=get(live['rulesetName'])['source']['files']
+          if len(rule)!=1:raise SystemExit('Unexpected current rules structure')
+          full=rule[0]['content']
+          a=full.index('\n    // Owner-only preview request queue;')
+          end='      allow list, update, delete: if false;\n    }\n'
+          b=full.index(end,a)+len(end)
+          base=full[:a]+full[b:]
+          with tempfile.TemporaryDirectory() as d:
+              orig=Path(d)/'base.rules';out=Path(d)/'verified.rules';orig.write_text(base)
+              subprocess.run(['python3','patch-preview-queue.py',str(orig),str(out),'toss-school-seventeen'],check=True)
+              if out.read_text()!=full:raise SystemExit('Live preview rules differ from reviewed additive patch')
+          print('Exact live preview-only rule patch verified.')
+          PYCODE
+      - name: Obtain School 17 project-local preview identity
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/635024874257/locations/global/workloadIdentityPools/toss-school-17/providers/github
+          service_account: toss-permanent-delete@toss-school-seventeen.iam.gserviceaccount.com
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Verify actual Owner and process one preview only (never delete)
+        working-directory: .preview-worker/.github/permanent-delete-pilot
+        env:
+          GOOGLE_CLOUD_PROJECT: toss-school-seventeen
+        run: |
+          set -euo pipefail
+          export TOSS_OWNER_UID="$(node --input-type=module - <<'JS'
+          const r=await fetch('https://toss-school-seventeen.web.app/bootstrap.js',{cache:'no-store'});
+          if(!r.ok)throw Error('Cannot verify live school configuration');
+          const s=await r.text();
+          if(!/"projectId"\s*:\s*"toss-school-seventeen"/.test(s))throw Error('Project mismatch');
+          const m=s.match(/const OWNER_UID='([A-Za-z0-9_-]{10,128})';/g);
+          if(m?.length!==1)throw Error('School Owner UID not verified');
+          process.stdout.write(m[0].split("'")[1]);
+          JS
+          )"
+          if [ "$GITHUB_EVENT_NAME" != schedule ]; then
+            node --input-type=module - <<'JS'
+          import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
+          import {getFirestore,FieldValue} from 'firebase-admin/firestore';
+          import {getAuth} from 'firebase-admin/auth';
+          const projectId='toss-school-seventeen',ownerUid=process.env.TOSS_OWNER_UID;
+          if(process.env.GOOGLE_CLOUD_PROJECT!==projectId||!ownerUid)throw Error('Invalid project scope');
+          const app=initializeApp({projectId,credential:applicationDefault()});
+          try{
+            const owner=await getAuth(app).getUser(ownerUid);
+            if(owner.uid!==ownerUid||owner.disabled)throw Error('Actual school Owner unavailable');
+            const db=getFirestore(app),ref=db.doc('advancePermanentDeleteQueue/state');
+            await db.runTransaction(async tx=>{
+              const snap=await tx.get(ref);
+              if(snap.exists){
+                const c=snap.data();
+                if(c.projectId!==projectId||c.ownerUid!==ownerUid||c.executionEnabled!==false||c.previewEnabled!==true)throw Error('Existing queue state requires explicit review');
+                return;
+              }
+              tx.create(ref,{projectId,ownerUid,previewEnabled:true,executionEnabled:false,createdAt:FieldValue.serverTimestamp()});
+            });
+            const c=(await ref.get()).data();
+            if(c?.projectId!==projectId||c?.ownerUid!==ownerUid||c?.previewEnabled!==true||c?.executionEnabled!==false)throw Error('Queue state readback failed');
+            console.log('PASS: private Owner-only preview state provisioned; deletion disabled.');
+          }finally{await deleteApp(app)}
+          JS
+          fi
+          node queue-runner.mjs
