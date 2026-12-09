@@ -28,7 +28,7 @@ function createDeletionCoordinator({db,auth,projectId,ownerUid,authorize,plan,ce
   if(extra||!raw||!(/^[a-f0-9]{64}$/.test(sig||''))||!timingSafeEqual(Buffer.from(sig,'hex'),Buffer.from(mac(raw),'hex')))fail('Invalid confirmation');
   const p=JSON.parse(Buffer.from(raw,'base64url'));if(!Number.isSafeInteger(p.expires)||p.expires<now())fail('Confirmation expired');return p;
  }
- function checkActor(actor){if(!actor||actor.projectId!==projectId||!actor.uid||!['Owner','Admin'].includes(actor.role))fail('Verified Owner authority required')}
+ function checkActor(actor){if(!actor||actor.projectId!==projectId||actor.uid!==ownerUid||actor.role!=='Owner')fail('Verified Owner authority required')}
  function checkPlan(p,actor,id){
   if(!p||p.projectId!==projectId||p.ownerUid!==ownerUid||p.id!==id||!Number.isSafeInteger(p.revision)||!Array.isArray(p.linkedIds)||!p.linkedIds.includes(id)||!Array.isArray(p.uids))fail('Invalid school plan');
   if(p.linkedIds.includes('O1')||p.linkedIds.includes('EMP1')||p.linkedIds.includes(actor.id)||p.uids.includes(ownerUid)||p.uids.includes(actor.uid))fail('Protected identity');
