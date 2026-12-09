@@ -1,4 +1,4 @@
-name: School 17 permanent delete - read-only IAM verification
+name: School 17 permanent delete - scoped IAM verification
 on:
   push:
     branches: [main]
@@ -43,9 +43,10 @@ jobs:
         run: |
           python3 - <<'PY'
           import os,json,urllib.request,urllib.error
-          read={'datastore.entities.get','datastore.entities.list','firebaseauth.users.get'}
-          denied={'datastore.entities.create','datastore.entities.update','datastore.entities.delete','firebaseauth.users.create','firebaseauth.users.update','firebaseauth.users.delete','storage.objects.create','storage.objects.delete','resourcemanager.projects.setIamPolicy','iam.serviceAccounts.setIamPolicy','iam.serviceAccountKeys.create','firebaserules.rulesets.create','firebaserules.releases.update'}
-          body=json.dumps({'permissions':sorted(read|denied)}).encode()
+          required={'datastore.entities.get','datastore.entities.list','datastore.entities.create','datastore.entities.update','datastore.entities.delete','firebaseauth.users.get','firebaseauth.users.update','firebaseauth.users.delete'}
+          denied={'firebaseauth.users.create','storage.objects.create','storage.objects.delete','resourcemanager.projects.setIamPolicy','iam.serviceAccounts.setIamPolicy','iam.serviceAccountKeys.create','iam.roles.create','iam.roles.update','firebaserules.rulesets.create','firebaserules.releases.update'}
+          storage={'storage.objects.list','storage.objects.get'}
+          body=json.dumps({'permissions':sorted(required|denied|storage)}).encode()
           headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
           url='https://cloudresourcemanager.googleapis.com/v1/projects/toss-school-seventeen:testIamPermissions'
           try:
@@ -55,11 +56,25 @@ jobs:
               raise SystemExit('IAM verification failed: HTTP '+str(e.code))
           except Exception:
               raise SystemExit('IAM verification unavailable')
-          print('School 17 read-only permissions missing:',','.join(sorted(read-allowed)) or 'none')
-          print('Unexpected write or privileged permissions:',','.join(sorted(denied&allowed)) or 'none')
-          if read-allowed or denied&allowed:
-              raise SystemExit('Read-only permissions gate failed.')
-          print('PASS: dedicated School 17 read-only identity. No school records read or modified.')
+          print('School 17 required Auth/Firestore permissions missing:',','.join(sorted(required-allowed)) or 'none')
+          print('Unexpected privileged permissions:',','.join(sorted(denied&allowed)) or 'none')
+          print('Storage inventory permissions missing:',','.join(sorted(storage-allowed)) or 'none')
+          if required-allowed or denied&allowed:
+              raise SystemExit('Scoped IAM permissions gate failed.')
+          print('PASS: dedicated School 17 Auth/Firestore capability. This audit does not perform deletion.')
+          # Prove the same identity cannot mutate other projects. Permission
+          # metadata requests only; no real records retrieved or changed.
+          mutation=required-{'datastore.entities.get','datastore.entities.list','firebaseauth.users.get'}
+          others=['advance-school-system-zwl-2026']+['toss-school-'+w for w in ('one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen')]
+          for project in others:
+              target='https://cloudresourcemanager.googleapis.com/v1/projects/'+project+':testIamPermissions'
+              try:
+                  body=json.dumps({'permissions':sorted(mutation)}).encode()
+                  with urllib.request.urlopen(urllib.request.Request(target,data=body,headers=headers),timeout=15) as resp:
+                      if json.load(resp).get('permissions'): raise SystemExit('Cross-school write capability found: '+project)
+              except urllib.error.HTTPError as e:
+                  if e.code not in (403,404): raise
+          print('PASS: no tested Auth/Firestore write access in Master or schools 1-16.')
           PY
       - name: Inventory only known root collection names; no records accessed
         env:
