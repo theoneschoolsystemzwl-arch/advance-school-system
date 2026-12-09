@@ -436,13 +436,13 @@ jobs:
           # named person's deletion. Never run execution on this push.
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
             python3 - <<'PY'
-            from pathlib import Path
-            q=Path('production-queue-runner.mjs');s=q.read_text()
-            old="   console.log('Preview queue:',p.status,'blocker count:',p.blockerCount??0);"
-            assert s.count(old)==1
-            extra="""\n   // Only wait briefly for an explicitly authenticated confirmation. Never auto-confirm.\n   if(p.status==='preview-ready'&&p.blockerCount===0){\n    for(let i=0;i<30;i++){\n     await new Promise(resolve=>setTimeout(resolve,3000));\n     const result=await q.executeOne();\n     if(result.status!=='idle'){console.log('Confirmed execution:',result.status);break;}\n    }\n   }"""
-            q.write_text(s.replace(old,old+extra))
-            PY
+          from pathlib import Path
+          q=Path('production-queue-runner.mjs');s=q.read_text()
+          old="   console.log('Preview queue:',p.status,'blocker count:',p.blockerCount??0);"
+          assert s.count(old)==1
+          extra="""\n   // Only wait briefly for an explicitly authenticated confirmation. Never auto-confirm.\n   if(p.status==='preview-ready'&&p.blockerCount===0){\n    for(let i=0;i<30;i++){\n     await new Promise(resolve=>setTimeout(resolve,3000));\n     const result=await q.executeOne();\n     if(result.status!=='idle'){console.log('Confirmed execution:',result.status);break;}\n    }\n   }"""
+          q.write_text(s.replace(old,old+extra))
+          PY
             node --check production-queue-runner.mjs
             node production-queue-runner.mjs
           fi
