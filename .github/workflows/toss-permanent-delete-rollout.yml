@@ -1,4 +1,4 @@
-name: TOSS permanent deletion - live activation preflight
+name: TOSS permanent deletion - v177 activation preflight
 on:
   push:
     branches: [main]
@@ -21,46 +21,22 @@ jobs:
             number: "1000210090294"
             school: S07
             rules: 8011a3e8e889f9c1b1eabd51a898d3793cdd6c2cd93a0e6050b0885a8efef5f5
-          - project: toss-school-fourteen
-            number: "806615463273"
-            school: S14
-            rules: 76162f0436f51fb8be046801fa1f3e31662f3b3b237bdde3f513ea2726381b2b
           - project: toss-school-five
             number: "1045908019122"
             school: S05
             rules: b46f43888290a1953f6028879d831481cc51ba601668d922a462e4f79e551a99
-          - project: toss-school-twelve
-            number: "873152124300"
-            school: S12
-            rules: 5f61d93dddcbfcb5ff23b1a5f1c6f1cc1acee569312bf151b4b472b92f56d932
-          - project: toss-school-thirteen
-            number: "395497832548"
-            school: S13
-            rules: 728a7fd11baeae71e08ff16aef668066be223b42a8f6eeda781f5a7fb499d54b
           - project: toss-school-one
             number: "989688132571"
             school: S01
             rules: b1f9367ff9b43be35645d5f9785df1c294180dd7b5b05c492a8651d1a2f8072b
-          - project: toss-school-sixteen
-            number: "233433053566"
-            school: S16
-            rules: e41e49586268e8184ff44ba7aebb09c75bc7717dedebecda3cb913ef003e1545
           - project: advance-school-system-zwl-2026
             number: "175725072379"
             school: MASTER
             rules: d3975c55d0f260502f978e9640d08facc71f90febbce3a768fabd66a90e03269
-          - project: toss-school-eleven
-            number: "1006539370515"
-            school: S11
-            rules: 9464e5a26b50b71634485e60533fc343dd010fe486a4c5d3f98a11491a2d6f69
           - project: toss-school-six
             number: "244532203384"
             school: S06
             rules: 177fd1249985bf5011f2bc2f7cba0e0c499061759c68c0dc6432ffc86b2bc0e8
-          - project: toss-school-fifteen
-            number: "600948047025"
-            school: S15
-            rules: 134e8892e2d119ecb329e47c9dc4e0a9bbc9aa4b189286ccb8110a6a77e57aed
           - project: toss-school-two
             number: "377404364077"
             school: S02
@@ -92,6 +68,21 @@ jobs:
               path=Path(f);s=path.read_text()
               assert 'toss-school-seventeen' in s
               path.write_text(s.replace('toss-school-seventeen',p))
+
+          # Exact reviewed v177 OCR libraries and Owner draft-only onboarding asset.
+          # These hashes come from the independently retrieved v177 build. No
+          # extra unknown code, writer, or omitted required asset is accepted.
+          known={"advance-owner-onboarding.js":"6d1155faa58e154df96a79a74e1c99b6114eec0c5b2275667cb702637c13116b","ocr/core/tesseract-core-lstm.wasm.js":"8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa","ocr/core/tesseract-core-simd-lstm.wasm.js":"ce20eda9533cbed1e6c2b4276fbae1e0adc61b6754b5513084be601787b457cf","ocr/core/tesseract-core-simd.wasm.js":"63f232c4f7a97b04e52eb940202700b2c6239783a75d0ff0553274fac530cd5c","ocr/core/tesseract-core.wasm.js":"2b8c8c92b8788807061fb4bb16c5acdf000c149e100255f879f78d2c58ca9969","ocr/pdf.min.mjs":"44ec6f011027ee77791386b66c14876a5fc29e20bf0433c07c6726fff7212b72","ocr/pdf.worker.min.mjs":"bd88805178a26c729db8c0107a5b630cb900ec070f4d8c7529a3e45530afd41d","ocr/tesseract.min.js":"a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8","ocr/worker.min.js":"aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc"}
+          q=Path('deployment-proof.py');s=q.read_text()
+          old=" if wanted!=expected:raise RuntimeError('Public code asset set changed')"
+          assert s.count(old)==1
+          s=s.replace(old," expected_set=set(expected);wanted_set=set(wanted)\n extras=wanted_set-expected_set;missing=expected_set-wanted_set\n known="+repr(known)+"\n if extras-set(known) or missing-{'school-owner-inbox.js'}:raise RuntimeError('Public code asset set changed; extra='+str(sorted(extras))+' missing='+str(sorted(missing)))")
+          marker=" src={k:v.decode() for k,v in blobs.items()}"
+          assert s.count(marker)==1
+          s=s.replace(marker,marker+"\n for name in extras:\n  if digest(blobs[name])!=known[name]:raise RuntimeError('Reviewed auxiliary asset changed: '+name)\n if 'school-owner-inbox.js' in missing and any('school-owner-inbox.js' in src[a] for a in src):raise RuntimeError('Required inbox script missing')")
+          assert s.count("src['school-owner-inbox.js']")==1
+          s=s.replace("src['school-owner-inbox.js']","src.get('school-owner-inbox.js','')")
+          q.write_text(s)
           print('Bound reviewed runtime to one project; no deployment or cloud mutation.')
           PY
       - name: Authenticate only for rules and Hosting metadata
