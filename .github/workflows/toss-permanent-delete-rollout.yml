@@ -11,7 +11,7 @@ jobs:
   scoped-iam:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -250,6 +250,33 @@ jobs:
               with ThreadPoolExecutor(max_workers=5) as pool:after=dict(pool.map(download,names))
               if original!=after:raise SystemExit('Live asset changed during audit; retry')
               changed=sorted(f.name for f in work.iterdir() if f.suffix in ('.js','.mjs') and original.get(f.name)!=f.read_bytes())
+
+              # Save only synthetic rules (real Owner UID removed) for loopback emulator.
+              e=Path(os.environ['RUNNER_TEMP'])/'toss-synthetic-rules';e.mkdir()
+              synthetic=(work/'candidate.rules').read_text().replace(owners[0],'synthetic-toss-owner').replace(school,'toss-school-seventeen')
+              (e/'firestore.rules').write_text(synthetic)
+              (e/'firebase.json').write_text(json.dumps({'emulators':{'firestore':{'host':'127.0.0.1','port':8988},'auth':{'host':'127.0.0.1','port':8999},'ui':{'enabled':False}},'firestore':{'rules':'firestore.rules'}}))
               print('PASS: staged school-local full candidate; unchanged live release; syntax / owner-only UI / cache checks passed.')
               print('CANDIDATE:',json.dumps({'school':target,'changedAssetCount':len(changed),'rulesHash':hashlib.sha256((work/'candidate.rules').read_bytes()).hexdigest(),'changedAssets':changed}))
           PYCODE
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install pinned local test-only dependencies
+        working-directory: .reviewed-pilot/.github/permanent-delete-pilot
+        run: npm install --no-save --package-lock=false --no-audit --no-fund firebase-tools@15.38.1
+      - name: Test exact synthetic candidate rules and recycling safety on local emulators
+        env:
+          TOSS_EMULATOR_PROJECT: toss-school-seventeen
+        run: |
+          set -euo pipefail
+          BASE="$GITHUB_WORKSPACE/.reviewed-pilot/.github/permanent-delete-pilot"
+          cd "$RUNNER_TEMP/toss-synthetic-rules"
+          unset GOOGLE_APPLICATION_CREDENTIALS CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE GOOGLE_GHA_CREDS_PATH
+          for case in atomic-epoch-emulator-test.mjs client-allocator-emulator-test.mjs visitor-allocator-emulator-test.mjs execution-queue-emulator-test.mjs family-allocator-access-emulator-test.mjs integrated-worker-emulator-test.mjs; do
+            "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/$case" > "$RUNNER_TEMP/$case.log" 2>&1 || { echo "Synthetic rule test blocked: $case"; grep -E '(^AssertionError|^Error:|^FAIL|Error compiling|Script exited)' "$RUNNER_TEMP/$case.log" | head -10 || true; exit 1; }
+            echo "PASS: synthetic local test $case"
+          done
+          echo 'PASS: all exact candidate rules emulator checks including isolated serial reuse; no real user deletion.'
