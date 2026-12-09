@@ -1,0 +1,51 @@
+name: School 17 permanent delete - read-only IAM verification
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/s17-permanent-delete.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: s17-permanent-delete-permissions
+  cancel-in-progress: false
+jobs:
+  iam-only:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the independently scoped School 17 identity
+        id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/635024874257/locations/global/workloadIdentityPools/toss-school-17/providers/github
+          service_account: toss-permanent-delete@toss-school-seventeen.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Check only IAM permissions; no records or credentials in logs
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          read={'datastore.entities.get','datastore.entities.list','firebaseauth.users.get'}
+          denied={'datastore.entities.create','datastore.entities.update','datastore.entities.delete','firebaseauth.users.create','firebaseauth.users.update','firebaseauth.users.delete','storage.objects.create','storage.objects.delete','resourcemanager.projects.setIamPolicy','iam.serviceAccounts.setIamPolicy','iam.serviceAccountKeys.create','firebaserules.rulesets.create','firebaserules.releases.update'}
+          body=json.dumps({'permissions':sorted(read|denied)}).encode()
+          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
+          url='https://cloudresourcemanager.googleapis.com/v1/projects/toss-school-seventeen:testIamPermissions'
+          try:
+              with urllib.request.urlopen(urllib.request.Request(url,data=body,headers=headers),timeout=20) as response:
+                  allowed=set(json.load(response).get('permissions',[]))
+          except urllib.error.HTTPError as e:
+              raise SystemExit('IAM verification failed: HTTP '+str(e.code))
+          except Exception:
+              raise SystemExit('IAM verification unavailable')
+          print('School 17 read-only permissions missing:',','.join(sorted(read-allowed)) or 'none')
+          print('Unexpected write or privileged permissions:',','.join(sorted(denied&allowed)) or 'none')
+          if read-allowed or denied&allowed:
+              raise SystemExit('Read-only permissions gate failed.')
+          print('PASS: dedicated School 17 read-only identity. No school records read or modified.')
+          PY
