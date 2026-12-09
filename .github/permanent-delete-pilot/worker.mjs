@@ -73,7 +73,7 @@ export function createWorker(adapter,{executionEnabled=false}={}){
       // Every phase is scoped by the server-owned lock and immutable identity.
       // The adapter must be idempotent and retain the fence on failure.
       await adapter.revokeTargetAccess(lock,locked.target);
-      await adapter.commitWorkspace(lock,{expectedRevision:locked.revision,workspace:current.p.nextWorkspace});
+      await adapter.commitWorkspace(lock,{expectedRevision:locked.revision,workspace:current.p.nextWorkspace,expectedHash:locked.workspaceHash||current.p.originalHash});
       await adapter.purgeExternalRecords(lock,locked.target,current.p.ids);
       await adapter.purgeUnreferencedHistoricalChunks(lock,locked.target,current.p.ids);
       const proof=await adapter.independentlyVerifyPurge(lock,locked.target,current.p.ids);

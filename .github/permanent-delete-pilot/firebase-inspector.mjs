@@ -156,7 +156,7 @@ export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDoc
     // These proofs remain false until a separate mutation adapter and rules
     // enforce all writers, storage, backups, old snapshots, and key quarantine.
     // This adapter cannot manufacture a complete purge certification.
-    return {workspace:loaded.workspace,revision:loaded.revision,ownerUid,
+    return {workspace:loaded.workspace,revision:loaded.revision,workspaceHash:loaded.manifestHash,ownerUid,
       target:{id:request.id,role:request.role,generation:hash(JSON.stringify([p.originalHash,evidence,authEvidence.sort(),foundVisitor])),uid:uids.size===1?[...uids][0]:undefined},
       inventoryHash:hash(JSON.stringify([loaded.manifestHash,visited.sort((a,b)=>a[0].localeCompare(b[0])),authEvidence.sort(),externalHits,historicalHits])),
       ambiguousReferences:ambiguous+unknownRoots.length,
