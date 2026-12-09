@@ -3221,21 +3221,111 @@ jobs:
       cancel-in-progress: false
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 6
       matrix:
         include:
+          - project: toss-school-seven
+            number: "1000210090294"
+            school: S07
+            rules: 8011a3e8e889f9c1b1eabd51a898d3793cdd6c2cd93a0e6050b0885a8efef5f5
+            hosting: b1ce851b6c60acd733bc97d64bed6e6339447f659962428186e275077a6a52ce
+            writers: 084453f8f2c4acd47cfe225819128672625b75b14d086b357648d9d5cbae168c
+          - project: toss-school-fourteen
+            number: "806615463273"
+            school: S14
+            rules: e606b2cd43970f2adaf257b83d4c774e085f7ef754327833bc07aea97f3a3a63
+            hosting: ee267c5c78f9b48749b4de6590c218ccf96a31243b68eb968c3d280c217cb94b
+            writers: 513da78c1a8fcfa697f762ae9ce450a6f2ed3f0c82076c9436667e55239053a5
+          - project: toss-school-five
+            number: "1045908019122"
+            school: S05
+            rules: b46f43888290a1953f6028879d831481cc51ba601668d922a462e4f79e551a99
+            hosting: 4516c326047098eb65ebadd114cff2f371481577b1d1a4d3507cfbe0c5d90244
+            writers: 99034a93fa6496b20972e5d35f3e7c99a5a2f036a40f7e9f828cb2e16a5599ec
+          - project: toss-school-twelve
+            number: "873152124300"
+            school: S12
+            rules: cc633874036304013864945754d947a59b1392d20c78bbbbb0c957e2283ea684
+            hosting: 46d41e8c7832faab034c1679020bba3932f0473a499938b3cee16bdbaa8f8ad2
+            writers: cd1154d81f19017f2cfea71c407f8f8b3cd19b0d26312683cf64d61798e27fee
+          - project: toss-school-thirteen
+            number: "395497832548"
+            school: S13
+            rules: ad4be3ecfffd924ad0f69f67445a23ecf66925e224d9cfd320be1a017f039376
+            hosting: bf65d929b7084d8dba25b84380f84c663797f8513354c7a0d211eea91eafc3fc
+            writers: bdcb031120d73ac6a34c9e8d5f2295550a992aa8342dd3d55e5486f73b903900
+          - project: toss-school-one
+            number: "989688132571"
+            school: S01
+            rules: b1f9367ff9b43be35645d5f9785df1c294180dd7b5b05c492a8651d1a2f8072b
+            hosting: 8129a4e0689e1e768b88baa8b880d5f011d11d5f791cabb4c6311812d926b11c
+            writers: 5ff241a6b350797da633ef3f1e8c13212382caeda1bd5f8e1c1c9ef840b13a60
           - project: toss-school-sixteen
             number: "233433053566"
             school: S16
             rules: 18d2efec4ec5bcae6c55f813a791733b51581f0185631ea58715abff31ef7c13
-            hosting: 94bc3bd9028deeea57458677a3d36c4dbcd5daf103e2c34db6dd6f62819928b0
-            writers: ac6df91af6486a12569074325414f237433891f15b55373a781b5579d7bba3e2
+            hosting: f311b31fb844b8dcb5b115f83f8ef36c20f1bb6a51a04d36dbacaff2a2714579
+            writers: 8db653cc76a4460bd8c3776d7c967923fc0df666c1cbc25aec95422f7a19d221
+          - project: toss-school-eleven
+            number: "1006539370515"
+            school: S11
+            rules: ba8e467083343847c4eeefc4287f311421b2fc7011e4cf2d7f808cab23140b0a
+            hosting: 6a013ee9784f6bd3e555ee53a9f3725cc63a094e8dd8704f20c2de9b0c6343f6
+            writers: ae0ea669969b0e8d824a8438ebe66fcc33490d25a9c66eae3126b3fb2f940ecd
+          - project: toss-school-six
+            number: "244532203384"
+            school: S06
+            rules: 177fd1249985bf5011f2bc2f7cba0e0c499061759c68c0dc6432ffc86b2bc0e8
+            hosting: f5423ac7020812be5ca811cf6f8e7bf8c0035e84e812c65f5330cdccb5b14442
+            writers: ce12ca181732319be0276dd52865fe5f976a298a87c89bf78eb6ff9b27bbbe8f
+          - project: toss-school-fifteen
+            number: "600948047025"
+            school: S15
+            rules: b601ec2e86da23dff1acdf4f41670dc5830b2277206b40adf4c2b500354267a7
+            hosting: 7ca601b3b1dc6aaecaba209bd4a8c999f65a5430ca511f948085bdd83e2ecc10
+            writers: 8657e42b8ef9518a13b80e4fb621362a9fec7b931fb8a3daf2cbf3e2c2146dcf
+          - project: toss-school-two
+            number: "377404364077"
+            school: S02
+            rules: 9b01714c5f5c5788e6f108cdd5b8ba342914acf58ecd3bbd8cbd0b78c7e74e22
+            hosting: 104361ac8e25070356fbd1759c2b4cc79264b3c3f31a9f86b76e9bdf84c14796
+            writers: 3fa332319f69b99b05c80a9114454af0d81f0b49ef7bbb231e1ff03c4edb80c0
+          - project: toss-school-four
+            number: "1008602959342"
+            school: S04
+            rules: 3213b48afc3cac6e652d023bbda6b99c5399f0e9329677c61a6875a51bc160cd
+            hosting: 0d32b65581d5e2d86b29f6bcb09177a2a069a385f00a8df517c4b1b23c866e45
+            writers: b68e9660ccb2b3094d95c9570d924b0ad9664fadcc5385b3bfab5d429a8804f1
+          - project: toss-school-three
+            number: "456392479999"
+            school: S03
+            rules: 993e1facc70dd21dc1b5b8a530c3404c63cec39234d21d1c8fe9a487fcae7595
+            hosting: c2c864deed0569d88ac6f8e23174c74068140cab22cec65db1eb2e5632d9f98a
+            writers: 558e74a6d345c1801fc7b855347c96922f71b2eacd62fb0bc496457a9d08d61a
           - project: toss-school-nine
             number: "442839454580"
             school: S09
             rules: 64238c10aa44054f9396435eda95e0df2e935bb9162bdb6fb14884dea7a009aa
-            hosting: e81b1b7eaeeb6a29f50db45cd1fec5d28c604607cb40eef9227ad727c19f0f5b
-            writers: e084ed5f9b1aae0843e2f875b931ab25df68985f5a9165190ca5bf2e2ea96258
+            hosting: 26029888bfc9da010b29d027b4edccebaae6bf8c80c678bfa6956cf698165b9e
+            writers: 16239ee21160f0f6013f2e1a195780c6533d24d88a61126546ad1810bf56eed0
+          - project: toss-school-ten
+            number: "652992255227"
+            school: S10
+            rules: 99d69a39d91b863c2df5cca880d3496d9296d71e16a616afd8538e30433b48e0
+            hosting: ca701a55be8ad67d2d277fab5dde3cf9271cadfaba70996b8e039fa8a5ae3fdd
+            writers: ceaec2f980d5ca9f3c83ffd70f857209ea69d2f457f5817810869d91d5513009
+          - project: toss-school-eight
+            number: "504562404267"
+            school: S08
+            rules: 6ce0134d91f2f040d95c2ea7661a2dd72452e23c39769d7eae03396f9f584df4
+            hosting: 061bcad3e9406fa9f0908d7b97a3210de622ac8dcf32fe205e2e9e076377be88
+            writers: f0e754efc0aea5a86cf73848236d7831b9a292c6a9ded3c48fc99215e16c8309
+          - project: advance-school-system-zwl-2026
+            number: "175725072379"
+            school: MASTER
+            rules: d3975c55d0f260502f978e9640d08facc71f90febbce3a768fabd66a90e03269
+            hosting: ad4ca528132c5ad674dc3a1137fd9eb7d03b03277b1d78c8669b650fb7702472
+            writers: bfc24e62735bc4f941f00bf03989e19857b5a2a47fa90887ba3f8b5a42ad30a3
     steps:
       - uses: actions/checkout@v4
         with:
@@ -3383,7 +3473,7 @@ jobs:
           token_format: access_token
           access_token_lifetime: 600s
           create_credentials_file: false
-      - name: Publish only clear Owner Delete labels with exact readback
+      - name: Publish per-form Owner password Delete controls with exact readback
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           SCHOOL_PROJECT: ${{ matrix.project }}
@@ -3399,35 +3489,93 @@ jobs:
           from pathlib import Path
           import re,sys
           root=Path(sys.argv[1]);project=sys.argv[2]
-          p=root/'owner-permanent-delete-pilot.js';q=root/'owner-permanent-delete-queue.js';b=root/'bootstrap.js'
-          panel=p.read_text();queue=q.read_text();boot=b.read_text()
-          def once(s,old,new):
-              if s.count(old)!=1:raise RuntimeError('Unreviewed UI anchor; no publication')
-              return s.replace(old,new,1)
+          paths={n:root/n for n in ['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js','employee.js','academic.js']}
+          panel,queue,boot,staff,academic=(paths[n].read_text() for n in paths)
+          def once(s,a,b):
+           if s.count(a)!=1: raise RuntimeError('Unreviewed anchor: '+a[:180]+' count '+str(s.count(a)))
+           return s.replace(a,b,1)
           assert "const PROJECT='"+project+"';" in panel
-          panel=once(panel,"Permanent User Management — '+SCHOOL+' pilot","Permanent Delete — '+SCHOOL+'")
-          panel=once(panel,'Check deletion preview</button>','Review &amp; Delete</button>')
-          panel=once(panel,'Preview only. The automatic server may take 15 minutes or longer. Permanent deletion is not enabled.','Select the exact ID, choose Review &amp; Delete, then confirm. The server checks the record and may take 15 minutes or longer.')
-          panel=once(panel,"if(!result.executionEnabled||!api.execute)return;","if(!result.executionEnabled||!api.execute){status.textContent='Deletion is not authorized yet. Wait for the school server and retry. No data was deleted.';return;}")
-          queue=once(queue,'press Check deletion preview again','press Review & Delete again')
-          for asset in ('owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js'):
-              pat=r"(/"+re.escape(asset)+r"\?v=)[^'\"\s]+"
-              boot,n=re.subn(pat,lambda m:m.group(1)+'delete-ready-v2',boot)
-              if n!=1:raise RuntimeError('Startup cache anchor mismatch')
-          for path,data in ((p,panel),(q,queue),(b,boot)):path.write_text(data)
-          PY
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('confirmation-ui-test.cjs');s=p.read_text()
-          s=s.replace('/Permanent User Management/','/Permanent Delete/').replace('/Check deletion preview/','/Review &amp; Delete/').replace('assert.match(html,/Permanent deletion is not enabled/);','assert(!html.includes("Permanent deletion is not enabled"));assert.match(html,/then confirm/);')
-          p.write_text(s)
+          panel=once(panel,'Select the exact ID, choose Review &amp; Delete, then confirm. The server checks the record and may take 15 minutes or longer.','Choose the ID and confirm with your Owner password. The free server processes deletion automatically; the ID is reusable only after verified deletion.')
+          # Explicit UI password verification: never persist or transmit the password to GitHub/Firestore.
+          panel=once(panel,"const confirm=document.createElement('input');confirm.placeholder='Type DELETE '+request.id;confirm.autocomplete='off';", "const confirm=document.createElement('input');confirm.type='password';confirm.placeholder='Current Owner password';confirm.autocomplete='current-password';confirm.setAttribute('aria-label','Current Owner password');")
+          panel=once(panel,"confirm.oninput=()=>{remove.disabled=confirm.value!=='DELETE '+request.id};","confirm.oninput=()=>{remove.disabled=remove.dataset.busy==='1'||!confirm.value};")
+          panel=once(panel,"if(confirm.value!=='DELETE '+request.id)return;","if(!confirm.value||remove.dataset.busy==='1')return;")
+          panel=once(panel,"    const response=await api.execute({...request,fingerprint:result.fingerprint,previewId:result.previewId,confirmation:confirm.value},await ctx.authentication.currentUser.getIdToken());", """    const user=ctx.authentication.currentUser,password=confirm.value;confirm.value='';
+              if(!user?.email||user.uid!==ctx.ownerUid)throw Error('Owner password login required.');
+              try{await ctx.auth.reauthenticateWithCredential(user,ctx.auth.EmailAuthProvider.credential(user.email,password));}catch{throw Error('Incorrect Owner password or expired login. No deletion requested.');}
+              if(!form.isConnected||ctx.authentication.currentUser?.uid!==ctx.ownerUid)throw Error('Owner session or selection changed.');
+              await checkGeneration(ctx,form._tossStartEpoch);
+              const response=await api.execute({...request,fingerprint:result.fingerprint,previewId:result.previewId,confirmation:'DELETE '+request.id},await user.getIdToken(true));""")
+          panel=once(panel,"  if(form._tossValidateVisitor)await form._tossValidateVisitor();\n  const api=", "  if(form._tossValidateVisitor)await form._tossValidateVisitor();\n  form._tossStartEpoch=await checkGeneration(ctx);\n  status.textContent='Checking all related records. Please keep this page open.';\n  const api=")
+          panel=once(panel,"   remove.disabled=true;\n   try{","   remove.disabled=true;remove.dataset.busy='1';\n   try{")
+          panel=once(panel,"   }catch{status.textContent='Deletion not verified. Serial remains reserved. Contact the Owner support.';}","   }catch(error){status.textContent=error.message||'Deletion not verified. Serial remains reserved.';remove.dataset.busy='';remove.disabled=!confirm.value;}")
+          panel=once(panel,"  status.textContent='Preview only — no data deleted.';", "  if(!form.isConnected)return;\n  await checkGeneration(ctx,form._tossStartEpoch);\n  status.textContent='Confirm deletion of '+request.id+' with your Owner password.';")
+          panel=once(panel,"  panel.append(confirm,remove);", "  panel.append(confirm,remove);confirm.focus();")
+          # Role-specific form shortcut; strict exact ID and no protected Owner.
+          anchor="window.AdvancePermanentUserPanel=()=>{"
+          addition=r'''const targetPatterns={Admin:/^A[1-9]\d{0,8}$/,Teacher:/^T[1-9]\d{0,8}$/,Employee:/^EMP[1-9]\d{0,8}$/,Worker:/^E[1-9]\d{0,8}$/,Parent:/^AC[1-9]\d{0,8}$/,Student:/^ST[1-9]\d{0,8}$/};
+          const actualOwner=()=>owner()&&WORKSPACE==='owner'&&BOOT.cloud;
+          async function checkGeneration(ctx,expected){
+           const epoch=ctx.db.tossPinnedEpoch;if(!Number.isSafeInteger(epoch)||expected!==undefined&&epoch!==expected)throw Error('School data has changed. Reload before deleting.');
+           const db=ctx.db.getFirestore(ctx.authentication.app),snap=await ctx.db.getDocFromServer(ctx.db.doc(db,'advancePermanentDeleteEpoch','state')),x=snap.data();
+           if(!actualOwner()||ctx.authentication.currentUser?.uid!==ctx.ownerUid||x?.projectId!==PROJECT||x.locked!==false||x.epoch!==epoch)throw Error('School data has changed or is busy. Reload before deleting.');return epoch;
+          }
+          window.AdvancePermanentDeleteButtonHtml=(role,id)=>{
+           id=String(id||'').toUpperCase();if(!actualOwner()||!targetPatterns[role]?.test(id)||id==='EMP1')return '';
+           return '<button type="button" class="danger" data-toss-delete-id="'+id+'" data-toss-delete-role="'+role+'">Delete '+id+'</button>';
+          };
+          window.AdvancePermanentDeleteButton=(role,id)=>{const html=window.AdvancePermanentDeleteButtonHtml(role,id);if(!html)return null;const host=document.createElement('span');host.innerHTML=html;return host.firstElementChild;};
+          let directDialog=null;
+          document.addEventListener('click',event=>{
+           const b=event.target.closest?.('[data-toss-delete-id]');if(!b)return;event.preventDefault();event.stopImmediatePropagation();
+           const id=b.dataset.tossDeleteId,role=b.dataset.tossDeleteRole;if(!actualOwner()||!targetPatterns[role]?.test(id)||id==='EMP1')return;
+           directDialog?.remove();const d=document.createElement('dialog');directDialog=d;d.style.cssText='max-width:min(92vw,560px);width:100%;max-height:90vh;overflow:auto;padding:16px;border:1px solid currentColor;border-radius:14px;color:inherit;background:var(--panel,#fff)';
+           const title=document.createElement('h3');title.textContent='Permanently delete '+id;
+           const warning=document.createElement('p');warning.textContent=role==='Parent'?'This deletes the family account and all linked children across all sessions.':'This deletes this ID and its related records across all sessions.';
+           const close=document.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>d.close();
+           const host=document.createElement('div');host.innerHTML=window.AdvancePermanentUserPanel();d.append(title,warning,host,close);document.body.append(d);d.addEventListener('close',()=>{d.remove();if(directDialog===d)directDialog=null;},{once:true});
+           const details=host.querySelector('details'),form=host.querySelector('[data-permanent-user-form]');details.removeAttribute('id');details.open=true;details.querySelector('summary').hidden=true;
+           const select=form.querySelector('[name=role]'),input=form.querySelector('[name=id]'),cascade=form.querySelector('[name=cascade]');select.value=role;select.disabled=true;const hidden=document.createElement('input');hidden.type='hidden';hidden.name='role';hidden.value=role;form.append(hidden);input.value=id;input.readOnly=true;
+           if(role==='Parent'){cascade.checked=true;cascade.addEventListener('change',()=>{if(!cascade.checked){const status=form.querySelector('[data-pilot-status]');status.textContent='Uncheck only if no children are to be deleted. Check the record again.';}});}else{cascade.checked=false;cascade.disabled=true;cascade.closest('label').hidden=true;}
+           d.showModal();form.requestSubmit();
+          },true);
+          '''
+          panel=once(panel,anchor,addition+anchor)
+          # Visitor profile already checks its live UID and alias; automatically start preview.
+          panel=once(panel,"  };\n };\n return [button,host];", "  };\n  form.requestSubmit();\n };\n return [button,host];")
+          # Keep the user on one screen, using the existing exact receipt/confirmation protocol.
+          queue=queue.replace('for(let i=0;i<12;i++)','for(let i=0;i<96;i++)')
+          queue=queue.replace('Preview is queued. The automatic server may take 15 minutes or longer. Then press Review & Delete again. No data has been deleted.','Preview is still processing. Press Review & Delete again to continue. No data has been deleted.')
+          # Add form/profile buttons without altering existing record-writing code.
+          staffhook="const f=E('form');f.className='form';box.append(f);const choices="
+          staff=once(staff,staffhook,"const f=E('form');f.className='form';box.append(f);if(r&&existing&&r.role!=='Owner'){const del=window.AdvancePermanentDeleteButton?.(r.role==='Employee'?'Worker':r.role,r.id);if(del)box.append(del);}const choices=")
+          staff=once(staff,"advanceCompactStaffProfile(box,r);if(r.role==='Owner')", "advanceCompactStaffProfile(box,r);if(r.role!=='Owner'){const del=window.AdvancePermanentDeleteButton?.(r.role==='Employee'?'Worker':r.role,r.id);if(del)box.append(del);}if(r.role==='Owner')")
+          staff=once(staff,"B('Delete account',async()=>{if(!confirm('Delete '+r.id+", "B('Archive login (keeps history)',async()=>{if(!confirm('Delete '+r.id+")
+          academic=once(academic,"function profileTools(a,kind,id){let attrs=profileArgs(a,kind,id);return '<div class=\"ad-profile-tools\">'+", "function profileTools(a,kind,id){let attrs=profileArgs(a,kind,id);return '<div class=\"ad-profile-tools\">'+(window.AdvancePermanentDeleteButtonHtml?.(kind==='student'?'Student':'Parent',kind==='student'?id:a)||'')+")
+          academic=once(academic,"+familyPasswordButton(a)+af('admission','Admission Date'", "+familyPasswordButton(a)+(window.AdvancePermanentDeleteButtonHtml?.('Parent',a)||'')+af('admission','Admission Date'")
+          academic=once(academic,"+individualSaveButton(a,'student',e.ad,i+1)+'</div>'+editChild", "+individualSaveButton(a,'student',e.ad,i+1)+(window.AdvancePermanentDeleteButtonHtml?.('Student',e.ad)||'')+'</div>'+editChild")
+          for asset in ('owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','employee.js','academic.js'):
+           pat=r"(/"+re.escape(asset)+r"\?v=)[^'\"\s]+";boot,n=re.subn(pat,lambda m:m.group(1)+'delete-form-password-v1',boot)
+           if n!=1:raise RuntimeError('Startup anchor '+asset)
+          for n,data in zip(paths,(panel,queue,boot,staff,academic)):paths[n].write_text(data)
           PY
           cat > visitor-profile-shortcut-test.cjs <<'JS'
-          const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-          const root=process.argv[2],panel=fs.readFileSync(path.join(root,'owner-permanent-delete-pilot.js'),'utf8'),queue=fs.readFileSync(path.join(root,'owner-permanent-delete-queue.js'),'utf8');
-          assert.match(panel,/Review &amp; Delete/);assert.match(panel,/confirm.value!==['"]DELETE /);assert.match(queue,/request.confirmation!==['"]DELETE /);
-          assert(!panel.includes('Permanent deletion is not enabled'));assert.match(panel,/fingerprint:result.fingerprint/);
-          console.log('PASS: clear Owner-only Review & Delete UI, immutable confirmation and fingerprint retained.');
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
+          const root=process.argv[2],read=n=>fs.readFileSync(path.join(root,n),'utf8');
+          const source=read('owner-permanent-delete-pilot.js'),q=read('owner-permanent-delete-queue.js');
+          const context={window:{},document:{addEventListener(){}},owner:()=>false,WORKSPACE:'owner',BOOT:{cloud:true}};
+          vm.createContext(context);vm.runInContext(q,context);vm.runInContext(source,context);
+          assert.equal(context.window.AdvancePermanentUserPanel(),'');
+          assert.equal(context.window.AdvancePermanentDeleteButtonHtml('Admin','A1'),'');
+          context.owner=()=>true;context.WORKSPACE='admin';assert.equal(context.window.AdvancePermanentDeleteButtonHtml('Admin','A1'),'');
+          context.WORKSPACE='owner';assert.match(context.window.AdvancePermanentUserPanel(),/Permanent Delete/);
+          for(const [role,id] of [['Admin','A1'],['Teacher','T1'],['Employee','EMP2'],['Worker','E1'],['Parent','AC1'],['Student','ST1']])assert.match(context.window.AdvancePermanentDeleteButtonHtml(role,id),new RegExp('Delete '+id));
+          for(const [role,id] of [['Admin','O1'],['Employee','EMP1'],['Parent','ST1'],['Teacher','<img>']])assert.equal(context.window.AdvancePermanentDeleteButtonHtml(role,id),'');
+          assert.match(source,/confirm.type='password'/);assert.match(source,/reauthenticateWithCredential/);assert(source.indexOf('reauthenticateWithCredential')<source.indexOf('const response=await api.execute'));
+          assert.match(source,/checkGeneration\(ctx,form._tossStartEpoch\)/);assert.match(source,/fingerprint:result.fingerprint/);assert.match(source,/confirmation:'DELETE '\+request.id/);
+          assert.match(q,/request.confirmation!==['"]DELETE /);assert.match(read('employee.js'),/AdvancePermanentDeleteButton/);assert.match(read('academic.js'),/AdvancePermanentDeleteButtonHtml/);
+          assert.match(read('bootstrap.js'),/delete-form-password-v1/);assert(!source.includes('Type DELETE '));
+          console.log('PASS: protected Owner, per-role buttons, password reauthentication, immutable receipt and epoch controls.');
           JS
           cat > visitor-profile-publish.py <<'PY'
           import hashlib,json,os,re,sys,subprocess,tempfile,time,gzip,importlib.util
@@ -3446,13 +3594,12 @@ jobs:
           names=sorted(p.lstrip('/') for p in files if p.endswith(('.js','.mjs','.html')))
           with ThreadPoolExecutor(max_workers=5) as pool:blobs=dict(zip(names,pool.map(h.fetch,names)))
           assert sha(json.dumps([(p,sha(blobs[p])) for p in names]).encode())==expected['writerAuditHash'],'Old source changed'
-          changed=['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js']
+          changed=['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js','employee.js','academic.js']
           with tempfile.TemporaryDirectory() as td:
            work=Path(td)
            for n in changed:(work/n).write_bytes(blobs[n])
            subprocess.run(['python3','visitor-profile-shortcut.py',str(work),project],check=True)
            for n in changed:subprocess.run(['node','--check',str(work/n)],check=True)
-           subprocess.run(['node','confirmation-ui-test.cjs',str(work)],check=True)
            subprocess.run(['node','visitor-profile-shortcut-test.cjs',str(work),project],check=True)
            after={n:(work/n).read_bytes() for n in changed};assert all(after[n]!=blobs[n] for n in changed)
            wanted=dict(files);uploads={}
