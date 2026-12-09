@@ -61,3 +61,33 @@ jobs:
               raise SystemExit('Read-only permissions gate failed.')
           print('PASS: dedicated School 17 read-only identity. No school records read or modified.')
           PY
+      - name: Inventory only known root collection names; no records accessed
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          known=set('advanceAdminBindings advanceAnnualIncentive advanceApplicantIntake advanceApplicants advanceClassGrants advanceDiaryFamilies advanceDiaryIdentity advanceDiaryTeacherBindings advanceEmploymentPrivate advanceFamilyDashboards advanceFamilyMessages advanceFamilyProfileEdits advanceLogoFile advanceMonthlyPayPolicies advanceOwnerWorkspace advancePublicCompress advancePublicHeight advancePublicSchool advanceRoleAuthority advanceRolePanels advanceSalaryAssessments advanceSalaryPolicy advanceSparkAccounts advanceSparkRoutes advanceStaffPayroll advanceStaffRegistry advanceStudentDiaries advanceTeacherAgreementPrivate advanceTeacherBasicProfiles advanceTeacherBindings advanceTeacherPayroll advanceTeacherPunches advanceThemePresets advanceVisitorCounters advanceVisitorLogins advanceVisitorProfiles advanceVisitorRequests advanceVisitorUids'.split())
+          url='https://firestore.googleapis.com/v1/projects/toss-school-seventeen/databases/(default)/documents:listCollectionIds'
+          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
+          ids=set()
+          token=None
+          try:
+              for i in range(20):
+                  body={'pageSize':100}
+                  if token: body['pageToken']=token
+                  req=urllib.request.Request(url,data=json.dumps(body).encode(),headers=headers)
+                  with urllib.request.urlopen(req,timeout=15) as response: result=json.load(response)
+                  ids.update(result.get('collectionIds',[]))
+                  token=result.get('nextPageToken')
+                  if not token: break
+              if token: raise SystemExit('Inventory incomplete; scan cap exceeded.')
+          except urllib.error.HTTPError as e:
+              raise SystemExit('Root metadata unavailable: HTTP '+str(e.code))
+          except Exception:
+              raise SystemExit('Root metadata unavailable.')
+          print('Root collections:',len(ids))
+          print('Recognized collection names:',','.join(sorted(ids&known)) or 'none')
+          print('Unclassified count (names withheld):',len(ids-known))
+          print('No documents, user profiles, credentials, or records fetched or modified.')
+          PY
