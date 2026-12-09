@@ -307,7 +307,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3c0dea085e2c446caace91108666c7e10f88abe4
+          ref: fc0e784bc5ebfaa3d7b52cd305808818dc533089
           path: .preview-worker
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
