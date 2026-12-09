@@ -165,3 +165,18 @@ set in the active lock, preflights descendants and versions, deletes children
 before parents, verifies absence, and refuses unrelated or unreviewed paths.
 It is not connected to a production execution endpoint. Nine synthetic suites
 pass; actual live deletion remains disabled.
+
+## Integrated execution coordinator (review only)
+`deletion-coordinator.cjs` composes freshly verified Owner authority, a signed
+confirmation, plan revalidation, the exclusive maintenance lock, encrypted
+operation journal, linked-ID reservation, confirmed historical workspace rewrite,
+Auth deletion, precise cloud-record removal, staff-registry cleanup, obsolete
+chunk purge, Storage cleanup, verified absence and atomic number release. The
+encryption adapter `encrypted-journal.cjs` uses AES-256-GCM and binds school,
+operation, epoch and full plan hash; it is not a client-readable credential store.
+The integrated synthetic test proves a complete family purge across 2023 and
+2026 plus a failed-verification path that leaves all IDs reserved. Eleven
+synthetic suites pass. The service strictly requires independently verified
+deployment certification, a complete planner, Storage coverage and generation
+verification. These conditions are not satisfied on School 17; no execution
+endpoint or client delete button is deployed.

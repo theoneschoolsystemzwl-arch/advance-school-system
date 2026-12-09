@@ -1,0 +1,20 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {randomBytes,randomUUID,createHash}=require('node:crypto');
+const {COLLECTION,createEncryptedJournal}=require('./encrypted-journal.cjs');
+const {PATH}=require('./maintenance-fence.cjs');
+(async()=>{
+ const projectId='school-test',ownerUid='owner-test',operation=randomUUID(),epoch=2,plan={id:'AC1',alias:'synthetic@example.invalid'},planHash=createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+ const entry={projectId,ownerUid,epoch,planHash,plan};
+ const rows=new Map([[PATH,{projectId,ownerUid,phase:'active',operation,epoch,planHash}]]);
+ const read=p=>({exists:rows.has(p),data:()=>structuredClone(rows.get(p))});
+ const db={projectId,doc:path=>({path,get:async()=>read(path)}),runTransaction:async fn=>{const writes=[];const out=await fn({get:async r=>read(r.path),create:(r,d)=>writes.push([r.path,d]),delete:r=>writes.push([r.path,null])});for(const [p,d] of writes){if(d===null)rows.delete(p);else rows.set(p,d)}return out}};
+ const journal=createEncryptedJournal({db,projectId,ownerUid,key:randomBytes(32),serverTimestamp:()=>0});
+ await assert.rejects(journal.put(operation,{...entry,planHash:'b'.repeat(64)}));await journal.put(operation,entry);
+ const path=COLLECTION+'/'+operation;assert(!JSON.stringify(rows.get(path)).includes(plan.alias));assert.deepEqual(await journal.read(operation),entry);
+ await assert.rejects(journal.remove(operation),/not completed/);
+ rows.get(PATH).phase='recovery';assert.deepEqual(await journal.read(operation),entry);
+ const original=rows.get(path).tag;rows.get(path).tag=randomBytes(16).toString('base64');await assert.rejects(journal.read(operation));rows.get(path).tag=original;
+ rows.set(PATH,{projectId,ownerUid,phase:'idle',operation:null,epoch});await journal.remove(operation);assert(!rows.has(path));
+ console.log('PASS encrypted recovery journal: operation/school binding, integrity authentication, no plaintext aliases, and no early removal.');
+})().catch(e=>{console.error(e);process.exitCode=1});
