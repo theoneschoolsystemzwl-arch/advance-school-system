@@ -569,8 +569,10 @@ jobs:
           config=set(re.findall(r"['\"]?projectId['\"]?\s*:\s*['\"]([^'\"]+)['\"]",b))
           owner=re.findall(r"const OWNER_UID='([A-Za-z0-9_-]{10,128})';",b)
           if config!={p} or len(owner)!=1:raise SystemExit('Workspace project scope invalid')
-          url='https://firestore.googleapis.com/v1/projects/'+p+'/databases/(default)/documents/advanceOwnerWorkspace/'+owner[0]+'?mask.fieldPaths=revision'
-          req=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']})
+          base='https://firestore.googleapis.com/v1/projects/'+p+'/databases/(default)/documents'
+          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
+          url=base+'/advanceOwnerWorkspace/'+owner[0]+'?mask.fieldPaths=revision'
+          req=urllib.request.Request(url,headers=headers)
           try:
               with urllib.request.urlopen(req,timeout=20):ready='true'
           except urllib.error.HTTPError as e:
@@ -591,11 +593,44 @@ jobs:
                   raise SystemExit('MASTER_FIRESTORE_PROBE: '+json.dumps(summary))
               if e.code!=404:raise SystemExit('Workspace metadata HTTP '+str(e.code))
               ready='false'
+          if ready=='false':
+              print('WAITING_OWNER_WORKSPACE: awaiting first real Owner save; no artificial records.')
+
+          def read_firestore(path,query=None):
+              payload=json.dumps(query).encode('utf-8') if query is not None else None
+              req=urllib.request.Request(base+path,data=payload,headers=headers)
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as error:
+                  if error.code==404 and query is None:
+                      return {}
+                  raise SystemExit('MASTER_IDLE_CHECK: Firestore HTTP '+str(error.code)) from None
+
+          def queued(collection,status):
+              query={'structuredQuery':{'select':{'fields':[{'fieldPath':'status'}]},
+                'from':[{'collectionId':collection}],'limit':1,'where':{'fieldFilter':
+                {'field':{'fieldPath':'status'},'op':'EQUAL','value':{'stringValue':status}}}}}
+              rows=read_firestore(':runQuery',query)
+              if not isinstance(rows,list) or not rows or any(not isinstance(row,dict) or
+                    ('document' not in row and 'readTime' not in row) for row in rows):
+                  raise SystemExit('MASTER_IDLE_CHECK: malformed Firestore query response')
+              return any('document' in row for row in rows)
+
           if os.environ.get('MASTER_QUOTA_PROBE_ONLY')=='true':
               print('MASTER_FIRESTORE_PROBE: '+json.dumps({'http':200 if ready=='true' else 404}))
               ready='false'
+          elif ready=='true' and os.environ['GITHUB_EVENT_NAME']=='schedule':
+              queue=read_firestore('/advancePermanentDeleteQueue/state?mask.fieldPaths=projectId&mask.fieldPaths=ownerUid&mask.fieldPaths=previewEnabled&mask.fieldPaths=executionEnabled').get('fields',{})
+              control=read_firestore('/advancePermanentDeleteControl/state?mask.fieldPaths=projectId&mask.fieldPaths=ownerUid&mask.fieldPaths=migrationReady&mask.fieldPaths=locked').get('fields',{})
+              scope={'projectId':{'stringValue':p},'ownerUid':{'stringValue':owner[0]}}
+              active=all(record.get(field)==value for record in (queue,control) for field,value in scope.items())
+              active=active and all(queue.get(field)=={'booleanValue':True} for field in ('previewEnabled','executionEnabled'))
+              idle=control.get('migrationReady')=={'booleanValue':True} and control.get('locked')=={'booleanValue':False}
+              if active and idle and not queued('advancePermanentDeleteConfirmations','execute-requested') and not queued('advancePermanentDeleteRequests','preview-requested'):
+                  print('MASTER_IDLE_CHECK: no queued work; skipped full inventory')
+                  ready='false'
           with open(os.environ['GITHUB_OUTPUT'],'a') as out:out.write('ready='+ready+'\n')
-          if ready=='false':print('WAITING_OWNER_WORKSPACE: awaiting first real Owner save; no artificial records.')
           PY
       - uses: actions/checkout@v4
         if: steps.workspace.outputs.ready == 'true'
