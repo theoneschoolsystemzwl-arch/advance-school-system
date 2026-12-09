@@ -199,3 +199,40 @@ jobs:
               print('Default bucket:',bucket,'object generations:',versions,'soft-deleted generations:',soft,'soft-delete retention seconds:',m.get('softDeletePolicy',{}).get('retentionDurationSeconds','not reported'))
           print('Storage probe done; no object contents, names, or credentials read into logs; zero writes. Custom buckets are not certified.')
           PY
+      - name: Check out pinned preview backend for a real read-only SDK smoke test
+        uses: actions/checkout@v4
+        with:
+          ref: 696c5b1a69d6a97341c951af5333bcd22e77075d
+          path: .preview-backend
+          persist-credentials: false
+          sparse-checkout: .github/permanent-delete-pilot
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned Firebase Admin SDK before obtaining runtime credentials
+        working-directory: .preview-backend/.github/permanent-delete-pilot
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Obtain isolated School 17 ADC runtime identity
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/635024874257/locations/global/workloadIdentityPools/toss-school-17/providers/github
+          service_account: toss-permanent-delete@toss-school-seventeen.iam.gserviceaccount.com
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Verify real SDK workspace and Owner Auth without changes
+        working-directory: .preview-backend/.github/permanent-delete-pilot
+        env:
+          GOOGLE_CLOUD_PROJECT: toss-school-seventeen
+        run: |
+          set -euo pipefail
+          export TOSS_OWNER_UID="$(node --input-type=module - <<'JS'
+          const r=await fetch('https://toss-school-seventeen.web.app/bootstrap.js',{cache:'no-store'});
+          if(!r.ok)throw Error('Cannot verify live school configuration');
+          const s=await r.text();
+          if(!/"projectId"\s*:\s*"toss-school-seventeen"/.test(s))throw Error('Project mismatch');
+          const m=s.match(/const OWNER_UID='([A-Za-z0-9_-]{10,128})';/g);
+          if(m?.length!==1)throw Error('School Owner UID not verified');
+          process.stdout.write(m[0].split("'")[1]);
+          JS
+          )"
+          node live-schema-probe.mjs
