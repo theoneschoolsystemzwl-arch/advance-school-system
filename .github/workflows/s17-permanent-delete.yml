@@ -158,3 +158,44 @@ jobs:
               raise SystemExit('Masked metadata check unavailable or scan cap exceeded')
           print('PASS: count and format metadata only; no document IDs, field contents, snapshots, authentication records or credentials logged; zero writes.')
           PY
+      - name: Inspect default Storage bucket and generations without downloading objects
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.parse,urllib.error
+          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']}
+          base='https://storage.googleapis.com/storage/v1/b/'
+          buckets=('toss-school-seventeen.firebasestorage.app','toss-school-seventeen.appspot.com')
+          def fetch(url,params):
+              req=urllib.request.Request(url+'?'+urllib.parse.urlencode(params),headers=headers)
+              with urllib.request.urlopen(req,timeout=15) as r:return json.load(r)
+          for bucket in buckets:
+              url=base+urllib.parse.quote(bucket,safe='')
+              try:
+                  m=fetch(url,{'fields':'name,versioning,softDeletePolicy,retentionPolicy'})
+              except urllib.error.HTTPError as e:
+                  print('Default bucket metadata:',bucket,'HTTP',e.code)
+                  if e.code not in (403,404):raise SystemExit('Storage metadata check failed')
+                  continue
+              if m.get('name')!=bucket:raise SystemExit('Bucket identity mismatch')
+              def count(soft):
+                  token=None
+                  total=0
+                  for _ in range(20):
+                      params={'maxResults':'500','fields':'items(generation),nextPageToken','softDeleted' if soft else 'versions':'true'}
+                      if token:params['pageToken']=token
+                      p=fetch(url+'/o',params)
+                      total+=len(p.get('items',[]))
+                      token=p.get('nextPageToken')
+                      if not token:return total
+                  raise SystemExit('Storage count exceeded scan cap')
+              try:
+                  versions=count(False)
+                  soft=count(True)
+              except urllib.error.HTTPError as e:
+                  print('Storage generation scan unavailable: HTTP',e.code)
+                  continue
+              print('Default bucket:',bucket,'object generations:',versions,'soft-deleted generations:',soft,'soft-delete retention seconds:',m.get('softDeletePolicy',{}).get('retentionDurationSeconds','not reported'))
+          print('Storage probe done; no object contents, names, or credentials read into logs; zero writes. Custom buckets are not certified.')
+          PY
