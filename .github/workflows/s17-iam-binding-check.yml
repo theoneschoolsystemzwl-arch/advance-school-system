@@ -1,0 +1,36 @@
+name: Check whether existing deployment can repair School 17 IAM
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/s17-iam-binding-check.yml']
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  read-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Check IAM permissions on only the new School 17 service account
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          url='https://iam.googleapis.com/v1/projects/toss-school-seventeen/serviceAccounts/toss-permanent-delete@toss-school-seventeen.iam.gserviceaccount.com:testIamPermissions'
+          req=urllib.request.Request(url,data=json.dumps({'permissions':['iam.serviceAccounts.getIamPolicy','iam.serviceAccounts.setIamPolicy']}).encode(),headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'})
+          try:
+              with urllib.request.urlopen(req,timeout=15) as r:
+                  allowed=json.load(r).get('permissions',[])
+              print('Existing deployment IAM policy permissions:',','.join(allowed) or 'none')
+          except urllib.error.HTTPError as e:
+              print('IAM scope check HTTP',e.code)
+          PY
