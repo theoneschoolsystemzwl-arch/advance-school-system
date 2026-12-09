@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fc0e784bc5ebfaa3d7b52cd305808818dc533089
+          ref: b1187823a53526452ef4ab7d09a3510982bac428
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
       - uses: actions/setup-node@v4
@@ -73,8 +73,17 @@ jobs:
           subprocess.run(['node','backup-epoch-test.cjs',str(backup)],check=True)
           subprocess.run(['python3','stage-epoch-ui.py',str(root),'toss-school-seventeen'],check=True)
           subprocess.run(['node','--check',str(root/'bootstrap.js')],check=True)
+          for name in ('academic.js','employee.js'):
+              with urllib.request.urlopen('https://toss-school-seventeen.web.app/'+name,timeout=20) as f:(root/name).write_bytes(f.read())
+          subprocess.run(['python3','stage-client-allocation.py',str(root)],check=True)
+          subprocess.run(['python3','stage-visitor-allocation.py',str(root/'employee.js')],check=True)
+          for name in ('bootstrap.js','academic.js','employee.js'):
+              subprocess.run(['node','--check',str(root/name)],check=True)
           (root/'original.rules').write_text(source.replace(owner[0],'synthetic-toss-owner'))
           subprocess.run(['python3','patch-write-fence.py',str(root/'original.rules'),str(root/'firestore.rules'),'--atomic-stamp'],check=True)
+          subprocess.run(['python3','patch-client-allocator.py',str(root/'firestore.rules'),str(root/'pool.rules')],check=True)
+          subprocess.run(['python3','patch-visitor-allocator.py',str(root/'pool.rules'),str(root/'all-allocator.rules')],check=True)
+          (root/'firestore.rules').write_bytes((root/'all-allocator.rules').read_bytes())
           (root/'firebase.json').write_text(json.dumps({'emulators':{'firestore':{'host':'127.0.0.1','port':8988},'auth':{'host':'127.0.0.1','port':8999},'ui':{'enabled':False}},'firestore':{'rules':'firestore.rules'}}))
           print('School 17 actual rules and Hosting bootstrap staged; no live changes.')
           PY
@@ -94,3 +103,11 @@ jobs:
           BASE="$GITHUB_WORKSPACE/.github/permanent-delete-pilot"
           cd "$RUNNER_TEMP/s17-atomic"
           "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/integrated-worker-emulator-test.mjs"
+      - name: Exact School 17 rules - migration and allocation
+        run: |
+          set -euo pipefail
+          BASE="$GITHUB_WORKSPACE/.github/permanent-delete-pilot"
+          cd "$RUNNER_TEMP/s17-atomic"
+          for case in migration-commit-emulator-test.mjs client-allocator-emulator-test.mjs visitor-allocator-emulator-test.mjs; do
+            "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/$case"
+          done
