@@ -45,3 +45,30 @@ It does not write, change passwords, or release IDs. Never deploy as a completed
   collisions A1/A10, project isolation, stale sessions, partial failures, concurrency,
   old APK compatibility, backup restore, full-owner Admin revocation and new admissions,
   and stage on school 17 with synthetic records before production rollout.
+
+## Backend core implementation (review only)
+`permanent-record-server/` now includes:
+- `authority.cjs`: revocation-aware ID token verification, school project and authenticated
+  Owner/full-owner Admin binding, and fresh authentication checks.
+- `workspace.cjs`: explicit cascade in family registry, archived/live sessions,
+  enrollment, grades, exams, attendance and staff directory; unresolved or pooled
+  financial paths block rather than risking unrelated records.
+- `cloud-plan.cjs`: known cloud path classification with immutable Auth alias/UID
+  verification, protected-UID checks, and Admin SDK-compatible disable/revoke/delete.
+- `engine.cjs`: authenticated signed short-lived preview, school/actor/revision binding,
+  typed exact-ID confirmation, exclusive fence contract, reservation and proof before reuse.
+- `free-id.cjs`: verified release and collision-safe, category-specific allocation.
+- `firebase-preview.cjs`: Admin SDK-shaped read-only server inventory, verified inline/
+  chunked snapshot and exact project check. The planner deliberately returns
+  `complete:false` until the historical aliases, storage inventory and write fence
+  have been certified; it cannot initiate permanent deletion.
+- Run the three `test*.cjs` files using Node. They use synthetic records and mocked
+  Admin SDK-shaped dependencies; they are not live Firebase Emulator integration tests.
+
+There is no callable production endpoint, deployed rules change, or enabled deletion
+button yet. The execution engine's storage adapter still needs a durable transaction
+and recovery implementation; the verified free-ID pool must be integrated with the
+existing allocators and rules; an individual ST with pooled paid receipts must be
+reconciled. An actual owner project needs appropriate Admin SDK credentials and enabled
+trusted backend. Do not switch a school to billable services without its explicit
+approval. No production data was read or modified by the backend tests.
