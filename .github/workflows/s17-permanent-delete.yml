@@ -16,6 +16,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Check public GitHub workflow identity metadata (never print the OIDC token)
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,base64
+          req=urllib.request.Request(os.environ['ACTIONS_ID_TOKEN_REQUEST_URL'],headers={'Authorization':'Bearer '+os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+          with urllib.request.urlopen(req,timeout=15) as response:
+              token=json.load(response)['value']
+          payload=token.split('.')[1]
+          claims=json.loads(base64.urlsafe_b64decode(payload+'='*((4-len(payload)%4)%4)))
+          for key in ('sub','repository_id','repository_owner_id','ref','workflow_ref','event_name'):
+              print(key+':',claims.get(key))
+          PY
       - name: Verify the independently scoped School 17 identity
         id: auth
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
