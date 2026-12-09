@@ -76,11 +76,13 @@ jobs:
           for name in ('academic.js','employee.js'):
               with urllib.request.urlopen('https://toss-school-seventeen.web.app/'+name,timeout=20) as f:(root/name).write_bytes(f.read())
           subprocess.run(['python3','stage-client-allocation.py',str(root)],check=True)
-          # Static public source only; expose the precise reviewed transaction shape
-          # when this release differs from the repository template.
-          visitor=(root/'employee.js').read_text()
-          for m in re.finditer(r'.{0,800}issuedId\s*:\s*id.{0,800}', visitor):
-              print('Public visitor transaction source:',m.group(0)[:1800])
+          for name in ('employee.js','academic.js','bootstrap.js','app.js','role-accounts.js','index.html'):
+              with urllib.request.urlopen('https://toss-school-seventeen.web.app/'+name,timeout=20) as f:public=f.read().decode()
+              print('Public asset:',name,'bytes',len(public),'visitorCounter',public.count('advanceVisitorCounters'),'issuedId',public.count('issuedId'),'avRegister',public.count('avRegister'))
+              if name=='index.html':
+                  print('Public script names:',re.findall(r'<script[^>]+src=["\']([^"\']+)["\']',public))
+              for m in list(re.finditer(r'.{0,300}(?:advanceVisitorCounters|issuedId|avCounter|async function avRegister).{0,650}',public))[:6]:
+                  print('Public registration source:',m.group(0)[:1000])
           subprocess.run(['python3','stage-visitor-allocation.py',str(root/'employee.js')],check=True)
           for name in ('bootstrap.js','academic.js','employee.js'):
               subprocess.run(['node','--check',str(root/name)],check=True)
