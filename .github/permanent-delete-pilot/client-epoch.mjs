@@ -11,6 +11,9 @@ export async function pinClientEpoch(sdk,authSdk,defaultApp,projectId,{nonce=()=
  if(data&&(data.projectId!==projectId||!Number.isSafeInteger(data.epoch)||data.epoch<1||typeof data.locked!=='boolean'))invalid();
  const epoch=data?.epoch??null;
  if(data?.locked)invalid();
+ // Dormant deployment must preserve the complete native SDK API, including
+ // overloads and existing offline behavior, until school activation.
+ if(epoch===null)return Object.freeze({...sdk,tossPinnedEpoch:null});
  const dbApps=new WeakMap([[raw,defaultApp]]);
  function getFirestore(app=defaultApp,...args){
   if(app.options?.projectId!==projectId)invalid();
