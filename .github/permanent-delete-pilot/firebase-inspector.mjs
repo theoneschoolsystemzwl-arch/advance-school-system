@@ -59,11 +59,18 @@ export async function loadWorkspace(db,ownerUid){
       activeChunks=manifest.chunkIds;
     }else fail('Unknown workspace manifest format.');
     const map=new Map();
-    for(const id of new Set(activeChunks)){
-      const chunk=data(await ref.collection('chunks').doc(id).get());
-      if(typeof chunk?.content!=='string')fail('Workspace chunk missing.');
-      if(manifest.format===3&&'g'+hash(chunk.content).slice(0,32)+'-0'!==id)fail('Workspace chunk integrity invalid.');
-      map.set(id,chunk.content);
+    const unique=[...new Set(activeChunks)];
+    for(let start=0;start<unique.length;start+=12){
+      const ids=unique.slice(start,start+12),refs=ids.map(id=>ref.collection('chunks').doc(id));
+      const snapshots=typeof db.getAll==='function'?await db.getAll(...refs):await Promise.all(refs.map(r=>r.get()));
+      if(snapshots.length!==ids.length)fail('Workspace chunk batch incomplete.');
+      for(let i=0;i<ids.length;i++){
+        const id=ids[i],snap=snapshots[i],chunk=data(snap);
+        if(snap.ref&&snap.ref.path!==refs[i].path)fail('Unexpected workspace chunk order.');
+        if(typeof chunk?.content!=='string')fail('Workspace chunk missing.');
+        if(manifest.format===3&&'g'+hash(chunk.content).slice(0,32)+'-0'!==id)fail('Workspace chunk integrity invalid.');
+        map.set(id,chunk.content);
+      }
     }
     contents=activeChunks.map(id=>map.get(id)).join('');
   }
@@ -139,9 +146,18 @@ export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDoc
     const externalRecords=[],historicalChunks=[];
     async function walk(collection){
       const list=await collection.listDocuments();
-      for(const ref of list){
-        if(++docs>maxDocs)fail('School inventory exceeds read-only pilot scan limit.');
-        const snap=await ref.get(),v=data(snap);
+      for(let start=0;start<list.length;start+=12){
+        const batch=list.slice(start,start+12);
+        // A workspace may contain hundreds of large historical chunks. Batch
+        // only 12 at a time to bound reply size and speed up exact inventory.
+        if(docs+batch.length>maxDocs)fail('School inventory exceeds read-only pilot scan limit.');
+        docs+=batch.length;
+        const snapshots=typeof db.getAll==='function'?await db.getAll(...batch):await Promise.all(batch.map(ref=>ref.get()));
+        const children=await Promise.all(batch.map(ref=>ref.listCollections()));
+        if(snapshots.length!==batch.length||children.length!==batch.length)fail('Incomplete collection inventory.');
+        for(let j=0;j<batch.length;j++){
+        const ref=batch[j],snap=snapshots[j],v=data(snap);
+        if(snap.ref&&snap.ref.path!==ref.path)fail('Unexpected batch document order.');
         if(v){
           // The operation lock and preview request state necessarily change
           // between preview and inspection under fence. Their authorization is
@@ -159,7 +175,8 @@ export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDoc
             if(['delete','patch'].includes(plan.action))externalRecords.push({path:ref.path,action:plan.action,updateTime:metaKey(snap)});
           }
         }
-        for(const c of await ref.listCollections())await walk(c);
+        for(const c of children[j])await walk(c);
+        }
       }
     }
     const collections=await db.listCollections();
