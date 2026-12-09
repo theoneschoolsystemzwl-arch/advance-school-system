@@ -1,0 +1,94 @@
+name: TOSS permanent deletion - remaining school IAM gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/toss-permanent-delete-rollout.yml']
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  scoped-iam:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include:
+          - project: advance-school-system-zwl-2026
+            number: "175725072379"
+          - project: toss-school-one
+            number: "989688132571"
+          - project: toss-school-two
+            number: "377404364077"
+          - project: toss-school-three
+            number: "456392479999"
+          - project: toss-school-four
+            number: "1008602959342"
+          - project: toss-school-five
+            number: "1045908019122"
+          - project: toss-school-six
+            number: "244532203384"
+          - project: toss-school-seven
+            number: "1000210090294"
+          - project: toss-school-eight
+            number: "504562404267"
+          - project: toss-school-nine
+            number: "442839454580"
+          - project: toss-school-ten
+            number: "652992255227"
+          - project: toss-school-eleven
+            number: "1006539370515"
+          - project: toss-school-twelve
+            number: "873152124300"
+          - project: toss-school-thirteen
+            number: "395497832548"
+          - project: toss-school-fourteen
+            number: "806615463273"
+          - project: toss-school-fifteen
+            number: "600948047025"
+          - project: toss-school-sixteen
+            number: "233433053566"
+    steps:
+      - name: Authenticate only as the school-local worker
+        id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/${{ matrix.number }}/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
+          service_account: toss-permanent-delete-v2@${{ matrix.project }}.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Verify scoped IAM; no school data touched
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          SCHOOL_PROJECT: ${{ matrix.project }}
+        run: |
+          python3 - <<'PYCODE'
+          import os,json,urllib.request,urllib.error
+          school=os.environ['SCHOOL_PROJECT']
+          projects=['advance-school-system-zwl-2026']+['toss-school-'+x for x in 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen'.split()]
+          assert school in projects[:-1]
+          required=set('datastore.entities.get datastore.entities.list datastore.entities.create datastore.entities.update datastore.entities.delete firebaseauth.users.get firebaseauth.users.update firebaseauth.users.delete storage.buckets.list storage.objects.list storage.objects.get datastore.databases.list datastore.databases.getMetadata datastore.backups.list datastore.backupSchedules.list'.split())
+          forbidden=set('firebaseauth.users.create storage.objects.create storage.objects.delete resourcemanager.projects.setIamPolicy iam.serviceAccounts.setIamPolicy iam.serviceAccountKeys.create iam.roles.create iam.roles.update firebaserules.rulesets.create firebaserules.releases.update firebasehosting.sites.update'.split())
+          mutation=set('datastore.entities.create datastore.entities.update datastore.entities.delete firebaseauth.users.update firebaseauth.users.delete storage.objects.create storage.objects.delete'.split())
+          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
+          def permissions(project,perms,other=False):
+              req=urllib.request.Request('https://cloudresourcemanager.googleapis.com/v1/projects/'+project+':testIamPermissions',data=json.dumps({'permissions':sorted(perms)}).encode(),headers=headers)
+              try:
+                  with urllib.request.urlopen(req,timeout=15) as r:return set(json.load(r).get('permissions',[]))
+              except urllib.error.HTTPError as e:
+                  if other and e.code in (403,404):return set()
+                  raise SystemExit(project+' IAM HTTP '+str(e.code))
+          actual=permissions(school,required|forbidden)
+          missing=required-actual
+          excess=forbidden&actual
+          print(school,'missing:',','.join(sorted(missing)) or 'none','unexpected:',','.join(sorted(excess)) or 'none',flush=True)
+          if missing or excess:raise SystemExit('Permission gate failed')
+          for other in projects:
+              if other!=school and permissions(other,mutation,True):
+                  raise SystemExit('Cross-project mutation access: '+other)
+          print('PASS: scoped project IAM, not application activation; no school records touched.')
+          PYCODE
