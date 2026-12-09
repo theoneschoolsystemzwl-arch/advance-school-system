@@ -1,4 +1,4 @@
-name: TOSS permanent deletion - v177 activation preflight
+name: TOSS permanent deletion - existing workspace migration diagnostics
 on:
   push:
     branches: [main]
@@ -17,30 +17,14 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - project: toss-school-seven
-            number: "1000210090294"
-            school: S07
-            rules: 8011a3e8e889f9c1b1eabd51a898d3793cdd6c2cd93a0e6050b0885a8efef5f5
-          - project: toss-school-five
-            number: "1045908019122"
-            school: S05
-            rules: b46f43888290a1953f6028879d831481cc51ba601668d922a462e4f79e551a99
-          - project: toss-school-one
-            number: "989688132571"
-            school: S01
-            rules: b1f9367ff9b43be35645d5f9785df1c294180dd7b5b05c492a8651d1a2f8072b
           - project: advance-school-system-zwl-2026
             number: "175725072379"
             school: MASTER
             rules: d3975c55d0f260502f978e9640d08facc71f90febbce3a768fabd66a90e03269
-          - project: toss-school-six
-            number: "244532203384"
-            school: S06
-            rules: 177fd1249985bf5011f2bc2f7cba0e0c499061759c68c0dc6432ffc86b2bc0e8
-          - project: toss-school-two
-            number: "377404364077"
-            school: S02
-            rules: 9b01714c5f5c5788e6f108cdd5b8ba342914acf58ecd3bbd8cbd0b78c7e74e22
+          - project: toss-school-one
+            number: "989688132571"
+            school: S01
+            rules: b1f9367ff9b43be35645d5f9785df1c294180dd7b5b05c492a8651d1a2f8072b
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,6 +66,9 @@ jobs:
           s=s.replace(marker,marker+"\n for name in extras:\n  if digest(blobs[name])!=known[name]:raise RuntimeError('Reviewed auxiliary asset changed: '+name)\n if 'school-owner-inbox.js' in missing and any('school-owner-inbox.js' in src[a] for a in src):raise RuntimeError('Required inbox script missing')")
           assert s.count("src['school-owner-inbox.js']")==1
           s=s.replace("src['school-owner-inbox.js']","src.get('school-owner-inbox.js','')")
+          old_line=next(line for line in s.splitlines() if "raise RuntimeError('School project mismatch')" in line)
+          pat=r"""['"]?projectId['"]?\s*:\s*['"]([^'"]+)['"]"""
+          s=s.replace(old_line," configs=set(re.findall("+repr(pat)+",b))\n if configs!={PROJECT}:raise RuntimeError('School project mismatch')")
           q.write_text(s)
           print('Bound reviewed runtime to one project; no deployment or cloud mutation.')
           PY
@@ -173,7 +160,8 @@ jobs:
               console.log('ACTIVATION_READY:',JSON.stringify({projectId,rulesHash:p.rulesHash,hostingHash:p.hostingHash,writerAuditHash:p.writerAuditHash}));
             }
           }catch(e){
-            console.error('Activation preflight blocked at '+phase+'; no writes.');
+            const known=new Set(['Initial legacy registry inventory required.','Unreviewed legacy staff identity shape.','Protected Owner employee identity mismatch.','Conflicting or unknown legacy EMP mapping.','Migration exceeds atomic write budget.','Complete reviewed migration inventory required.','Unrecognized historical ID; migration blocked.','Unverified visitor counter.','Verified school-local migration input required.','Workspace changed after inventory.','Existing staff registry does not exactly match existing staff identities.','Incomplete initial allocation inventory.','No verified Owner workspace revision.']);
+            console.error('Activation preflight blocked at '+phase+'; no writes; reason:',known.has(e.message)?e.message:'unclassified; do not bypass.');
             process.exitCode=1;
           }finally{await deleteApp(app)}
           JS
