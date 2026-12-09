@@ -6,6 +6,7 @@
  */
 import { createHash } from 'node:crypto';
 import { validateTarget, planWorkspace } from './core.mjs';
+import { classifyExternalRecord } from './external-cleanup.mjs';
 import { assertProject } from './project-scope.mjs';
 const fail=msg=>{throw new Error(msg)};
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -132,7 +133,8 @@ export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDoc
     const refs=new Set([...ids,...uids,...aliases]);
     // Never issue any write. Scan bounded inventory and return only counts/hashes;
     // raw snapshots, document paths, emails, UID values and personal data stay server-side.
-    let docs=0;const visited=[];
+    let docs=0;const visited=[],externalPlan={delete:0,patch:0,block:0,keep:0,separate:0};
+    const cleanupScope={ids:[...ids],uids:[...uids],aliases:[...aliases],ownerUid};
     async function walk(collection){
       const list=await collection.listDocuments();
       for(const ref of list){
@@ -143,7 +145,11 @@ export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDoc
           if(ref.path.startsWith(loaded.ref.path+'/chunks/')){
             const id=ref.id;
             if(!loaded.activeChunks.includes(id)&&containsReference(v.content,refs))historicalHits++;
-          }else if(ref.path!==loaded.ref.path&&(containsReference(ref.path,refs)||containsReference(v,refs)))externalHits++;
+          }else if(ref.path!==loaded.ref.path){
+            if(containsReference(ref.path,refs)||containsReference(v,refs))externalHits++;
+            const plan=classifyExternalRecord({path:ref.path,data:v,updateTime:metaKey(snap)},cleanupScope,containsReference);
+            externalPlan[plan.action]++;
+          }
         }
         for(const c of await ref.listCollections())await walk(c);
       }
@@ -159,9 +165,9 @@ export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDoc
     return {workspace:loaded.workspace,revision:loaded.revision,workspaceHash:loaded.manifestHash,ownerUid,
       target:{id:request.id,role:request.role,generation:hash(JSON.stringify([p.originalHash,evidence,authEvidence.sort(),foundVisitor])),uid:uids.size===1?[...uids][0]:undefined},
       inventoryHash:hash(JSON.stringify([loaded.manifestHash,visited.sort((a,b)=>a[0].localeCompare(b[0])),authEvidence.sort(),externalHits,historicalHits])),
-      ambiguousReferences:ambiguous+unknownRoots.length,
+      ambiguousReferences:ambiguous+unknownRoots.length+externalPlan.block,
       coverage:{workspace:true,legacyChunks:false,firestore:false,authentication:ambiguous===0,storage:false,cachesAndBackups:false,uidBindings:false,writeFence:false,serialAllocator:false},
-      counts:{documentsScanned:docs,matchedExternalDocuments:externalHits,matchedHistoricalChunks:historicalHits,authIdentities:uids.size,unknownRoots:unknownRoots.length}};
+      counts:{documentsScanned:docs,matchedExternalDocuments:externalHits,matchedHistoricalChunks:historicalHits,authIdentities:uids.size,unknownRoots:unknownRoots.length,externalCleanupCandidates:externalPlan.delete,sharedPatches:externalPlan.patch,unresolvedReferences:externalPlan.block}};
   }
   return Object.freeze({projectId,ownerUid,verifyOwner,inspect});
 }
