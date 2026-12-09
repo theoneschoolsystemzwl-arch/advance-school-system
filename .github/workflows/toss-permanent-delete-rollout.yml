@@ -22,7 +22,7 @@ on:
         type: boolean
         default: false
       master_parent_delete_card:
-        description: Publish the Owner Delete button on the Master parent card
+        description: Publish the Master parent card Delete button and readable dialog
         type: boolean
         default: false
   schedule:
@@ -3700,9 +3700,75 @@ jobs:
            button="(window.AdvancePermanentDeleteButtonHtml?.('Parent',p.number)||'')+"
            assert parent_list.count(anchor)==1 and button not in parent_list
            academic.write_text(source[:start]+parent_list.replace(anchor,button+anchor)+source[end:])
-           for file,asset in (('bootstrap.js','academic.js'),('index.html','bootstrap.js')):
+           panel=root/'owner-permanent-delete-pilot.js'
+           source=panel.read_text()
+           layout="d.style.cssText='max-width:min(92vw,560px);width:100%;max-height:90vh;overflow:auto;padding:16px;border:1px solid currentColor;border-radius:14px;color:inherit;background:var(--panel,#fff)';"
+           assert source.count(layout)==1
+           panel.write_text(source.replace(layout,"d.classList.add('toss-delete-dialog');",1))
+           index=root/'index.html'
+           source=index.read_text()
+           css='''<style id="toss-delete-dialog-colors">
+          html body dialog.toss-delete-dialog {
+           color-scheme: dark;
+           width: min(92vw,560px);
+           max-height: 90vh;
+           max-height: 90dvh;
+           box-sizing: border-box;
+           overflow: auto;
+           margin: auto;
+           padding: 16px;
+           border: 1px solid #b2758b;
+           border-radius: 14px;
+           background: #25131c !important;
+           color: #fff4f7 !important;
+          }
+          dialog.toss-delete-dialog :is(h3,p,label,small,summary) {
+           color: #fff4f7 !important;
+          }
+          dialog.toss-delete-dialog .panel {
+           background: #321d28 !important;
+           border-color: #a66b81 !important;
+           color: #fff4f7 !important;
+           margin-block: 12px;
+          }
+          dialog.toss-delete-dialog :is(input:not([type="checkbox"]),select) {
+           background: #412633 !important;
+           border-color: #ba8197 !important;
+           color: #fff4f7 !important;
+           opacity: 1;
+          }
+          dialog.toss-delete-dialog input::placeholder {
+           color: #e2bfce !important;
+           opacity: 1;
+          }
+          dialog.toss-delete-dialog input[type="checkbox"] { accent-color: #f8b9ca; }
+          dialog.toss-delete-dialog button {
+           background: #ffe3eb !important;
+           border-color: #f8b9ca !important;
+           color: #551631 !important;
+           min-height: 44px;
+          }
+          dialog.toss-delete-dialog button.danger {
+           background: #a12149 !important;
+           border-color: #f8b9ca !important;
+           color: #fff4f7 !important;
+          }
+          dialog.toss-delete-dialog button:disabled {
+           background: #4b3540 !important;
+           border-color: #ba8197 !important;
+           color: #ead3dd !important;
+           opacity: 1;
+          }
+          dialog.toss-delete-dialog :focus-visible {
+           outline: 3px solid #ffd477 !important;
+           outline-offset: 2px;
+          }
+          </style>'''
+           assert source.count('</head>')==1
+           index.write_text(source.replace('</head>',css+'</head>',1))
+           for file,asset in (('bootstrap.js','academic.js'),('bootstrap.js','owner-permanent-delete-pilot.js'),('index.html','bootstrap.js')):
             path=root/file
-            updated,count=re.subn(r"(/"+re.escape(asset)+r"\?v=)[^'\"\s]+",lambda m:m.group(1)+'delete-parent-card-v2',path.read_text())
+            updated,count=re.subn(r"(/"+re.escape(asset)+r"\?v=)[^'\"\s]+",lambda m:m.group(1)+'delete-parent-dialog-v3',path.read_text())
             assert count==1
             path.write_text(updated)
            raise SystemExit(0)
@@ -3794,8 +3860,11 @@ jobs:
           if(process.env.TOSS_PARENT_CARD_ONLY==='true'){
            const academic=read('academic.js'),direct=academic.slice(academic.indexOf('function parentList('),academic.indexOf('function admissionFamilyDetail('));
            assert(direct.includes("AdvancePermanentDeleteButtonHtml?.('Parent',p.number)"));
-           assert.match(read('index.html'),/bootstrap\.js\?v=delete-parent-card-v2/);
-           assert.match(read('bootstrap.js'),/academic\.js\?v=delete-parent-card-v2/);
+           assert.match(read('index.html'),/bootstrap\.js\?v=delete-parent-dialog-v3/);
+           assert.match(read('bootstrap.js'),/academic\.js\?v=delete-parent-dialog-v3/);
+           assert.match(source,/d\.classList\.add\('toss-delete-dialog'\)/);
+           assert.match(read('index.html'),/id="toss-delete-dialog-colors"/);
+           assert.match(read('bootstrap.js'),/owner-permanent-delete-pilot\.js\?v=delete-parent-dialog-v3/);
           }else assert.match(read('bootstrap.js'),/delete-form-password-v1/);
           assert(!source.includes('Type DELETE '));
           console.log('PASS: protected Owner, per-role buttons, password reauthentication, immutable receipt and epoch controls.');
@@ -3818,8 +3887,8 @@ jobs:
           with ThreadPoolExecutor(max_workers=5) as pool:blobs=dict(zip(names,pool.map(h.fetch,names)))
           assert sha(json.dumps([(p,sha(blobs[p])) for p in names]).encode())==expected['writerAuditHash'],'Old source changed'
           card_only=os.environ.get('TOSS_PARENT_CARD_ONLY')=='true'
-          changed=['academic.js','bootstrap.js','index.html'] if card_only else ['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js','employee.js','academic.js']
-          test_assets=['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','employee.js'] if card_only else []
+          changed=['academic.js','bootstrap.js','index.html','owner-permanent-delete-pilot.js'] if card_only else ['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js','employee.js','academic.js']
+          test_assets=['owner-permanent-delete-queue.js','employee.js'] if card_only else []
           with tempfile.TemporaryDirectory() as td:
            work=Path(td)
            for n in changed+test_assets:(work/n).write_bytes(blobs[n])
