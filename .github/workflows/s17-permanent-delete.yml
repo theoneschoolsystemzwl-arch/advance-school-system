@@ -310,19 +310,92 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Obtain School 17 scoped token for scheduled idle check
+        if: github.event_name == 'schedule'
+        id: peek
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/635024874257/locations/global/workloadIdentityPools/toss-school-17/providers/github
+          service_account: toss-permanent-delete@toss-school-seventeen.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Check whether actual Owner workspace exists, without fetching record contents
+        if: github.event_name == 'schedule'
+        id: workspace
+        env:
+          SCHOOL_PROJECT: toss-school-seventeen
+          ACCESS_TOKEN: ${{ steps.peek.outputs.access_token }}
+        run: |
+          python3 - <<'PY'
+          import json,os,re,urllib.request,urllib.error
+          p=os.environ['SCHOOL_PROJECT']
+          with urllib.request.urlopen('https://'+p+'.web.app/bootstrap.js',timeout=20) as r:b=r.read().decode()
+          config=set(re.findall(r"['\"]?projectId['\"]?\s*:\s*['\"]([^'\"]+)['\"]",b))
+          owner=re.findall(r"const OWNER_UID='([A-Za-z0-9_-]{10,128})';",b)
+          if config!={p} or len(owner)!=1:raise SystemExit('Workspace project scope invalid')
+          base='https://firestore.googleapis.com/v1/projects/'+p+'/databases/(default)/documents'
+          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
+          url=base+'/advanceOwnerWorkspace/'+owner[0]+'?mask.fieldPaths=revision'
+          ready='true'
+          def read_firestore(path,query=None):
+              payload=json.dumps(query).encode('utf-8') if query is not None else None
+              req=urllib.request.Request(base+path,data=payload,headers=headers)
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as error:
+                  if error.code==404 and query is None:
+                      return {}
+                  raise SystemExit('SCHOOL_IDLE_CHECK: Firestore HTTP '+str(error.code)) from None
+
+          def queued(collection,status):
+              query={'structuredQuery':{'select':{'fields':[{'fieldPath':'status'}]},
+                'from':[{'collectionId':collection}],'limit':1,'where':{'fieldFilter':
+                {'field':{'fieldPath':'status'},'op':'EQUAL','value':{'stringValue':status}}}}}
+              rows=read_firestore(':runQuery',query)
+              if not isinstance(rows,list) or not rows or any(not isinstance(row,dict) or
+                    ('document' not in row and 'readTime' not in row) for row in rows):
+                  raise SystemExit('SCHOOL_IDLE_CHECK: malformed Firestore query response')
+              return any('document' in row for row in rows)
+
+          if ready=='true' and os.environ['GITHUB_EVENT_NAME']=='schedule':
+              queue=read_firestore('/advancePermanentDeleteQueue/state?mask.fieldPaths=projectId&mask.fieldPaths=ownerUid&mask.fieldPaths=previewEnabled&mask.fieldPaths=executionEnabled').get('fields',{})
+              control=read_firestore('/advancePermanentDeleteControl/state?mask.fieldPaths=projectId&mask.fieldPaths=ownerUid&mask.fieldPaths=migrationReady&mask.fieldPaths=locked').get('fields',{})
+              scope={'projectId':{'stringValue':p},'ownerUid':{'stringValue':owner[0]}}
+              active=all(record.get(field)==value for record in (queue,control) for field,value in scope.items())
+              active=active and all(queue.get(field)=={'booleanValue':True} for field in ('previewEnabled','executionEnabled'))
+              idle=control.get('migrationReady')=={'booleanValue':True} and control.get('locked')=={'booleanValue':False}
+              if active and idle and not queued('advancePermanentDeleteConfirmations','execute-requested') and not queued('advancePermanentDeleteRequests','preview-requested'):
+                  print('SCHOOL_IDLE_CHECK: no queued work; skipped full inventory')
+                  ready='false'
+          if ready=='true':
+              req=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN']})
+              try:
+                  with urllib.request.urlopen(req,timeout=20):ready='true'
+              except urllib.error.HTTPError as e:
+                  if e.code!=404:raise SystemExit('Workspace metadata HTTP '+str(e.code))
+                  ready='false'
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:out.write('ready='+ready+'\n')
+          if ready=='false':print('No scheduled worker startup required; school data unchanged.')
+          PY
       - uses: actions/checkout@v4
+        if: steps.workspace.outputs.ready != 'false'
         with:
           ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
           path: .preview-worker
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
       - uses: actions/setup-node@v4
+        if: steps.workspace.outputs.ready != 'false'
         with:
           node-version: '22'
       - name: Install isolated preview dependencies
+        if: steps.workspace.outputs.ready != 'false'
         working-directory: .preview-worker/.github/permanent-delete-pilot
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Obtain existing release metadata identity for exact deployment proof
+        if: steps.workspace.outputs.ready != 'false'
         id: previewrules
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
@@ -332,7 +405,7 @@ jobs:
           access_token_lifetime: 300s
           create_credentials_file: false
       - name: Confirm exact additive rules before initializing private preview state
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && steps.workspace.outputs.ready != 'false'
         working-directory: .preview-worker/.github/permanent-delete-pilot
         env:
           RULES_ACCESS_TOKEN: ${{ steps.previewrules.outputs.access_token }}
@@ -366,6 +439,7 @@ jobs:
           print('Exact live preview-only rule patch verified.')
           PYCODE
       - name: Verify full current School 17 release and all reviewed write paths
+        if: steps.workspace.outputs.ready != 'false'
         working-directory: .preview-worker/.github/permanent-delete-pilot
         env:
           RULES_ACCESS_TOKEN: ${{ steps.previewrules.outputs.access_token }}
@@ -400,6 +474,7 @@ jobs:
           PY
           python3 deployment-proof.py "$RUNNER_TEMP/s17-deployment-proof.json" a427dc7eccd0637c0cac75e062f602824ad565757553326f6e38540db4123d20
       - name: Obtain School 17 project-local preview identity
+        if: steps.workspace.outputs.ready != 'false'
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
           workload_identity_provider: projects/635024874257/locations/global/workloadIdentityPools/toss-school-17/providers/github
@@ -407,6 +482,7 @@ jobs:
           create_credentials_file: true
           export_environment_variables: true
       - name: Verify initial migration and then process only explicitly confirmed Owner requests
+        if: steps.workspace.outputs.ready != 'false'
         working-directory: .preview-worker/.github/permanent-delete-pilot
         env:
           GOOGLE_CLOUD_PROJECT: toss-school-seventeen

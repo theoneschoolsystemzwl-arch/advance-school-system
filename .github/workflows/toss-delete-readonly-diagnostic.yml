@@ -31,7 +31,11 @@ jobs:
           base='https://firestore.googleapis.com/v1/projects/advance-school-system-zwl-2026/databases/(default)/documents'
           headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
           def request(url,body=None):
-              with urllib.request.urlopen(urllib.request.Request(url,headers=headers,data=None if body is None else json.dumps(body).encode()),timeout=30) as r:return json.load(r)
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers=headers,data=None if body is None else json.dumps(body).encode()),timeout=30) as r:return json.load(r)
+              except urllib.error.HTTPError as error:
+                  print('AC1_DIAGNOSTIC_HTTP:',json.dumps({'http':error.code,'readOnly':True}))
+                  raise SystemExit('AC1 read-only report unavailable; no request was created or executed.') from None
           mask=urllib.parse.urlencode([('mask.fieldPaths','previewEnabled'),('mask.fieldPaths','executionEnabled')])
           c=request(base+'/advancePermanentDeleteQueue/state?'+mask).get('fields',{})
           print('QUEUE_STATE:',json.dumps({k:c.get(k,{}).get('booleanValue') for k in ('previewEnabled','executionEnabled')}))
