@@ -1,0 +1,38 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const {PATH,createMaintenanceFence}=require('./maintenance-fence.cjs');
+const projectId='school-test',ownerUid='owner-test',planHash='a'.repeat(64),operation=randomUUID();
+(async()=>{
+ let state={projectId,ownerUid,epoch:3,phase:'idle',operation:null},certified=false,serial=Promise.resolve();
+ const read=()=>({exists:!!state,data:()=>structuredClone(state)});
+ const db={projectId,doc:path=>{assert.equal(path,PATH);return {get:async()=>read()}},runTransaction:fn=>{
+  const run=serial.then(async()=>{let next;
+   const result=await fn({get:async()=>read(),set:(_,v)=>next=v,update:(_,v)=>next={...state,...v}});
+   if(next)state=next;return result;
+  });serial=run.catch(()=>{});return run;
+ }};
+ const fence=createMaintenanceFence({db,projectId,ownerUid,serverTimestamp:()=>1,certifyRules:async()=>certified});
+ const request={operation,recordId:'AC9',actorUid:ownerUid,expectedRevision:7,planHash,gcApproved:true};
+ await assert.rejects(fence.acquire(request),/not certified/);assert.equal(state.epoch,3);
+ certified=true;
+ await assert.rejects(fence.acquire({...request,recordId:'EMP1'}));
+ await assert.rejects(fence.acquire({...request,gcApproved:false}));
+ const results=await Promise.allSettled([fence.acquire(request),fence.acquire({...request,operation:randomUUID()})]);
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,1);assert.equal(state.operation,operation);assert.equal(state.epoch,4);
+ assert(await fence.isCertified(operation));
+ await assert.rejects(fence.finish(operation,{}),/incomplete/);
+ await assert.rejects(fence.recordFailure(randomUUID()),/mismatch/);
+ await fence.recordFailure(operation);assert.equal(state.phase,'recovery');assert.equal(await fence.isCertified(operation),false);
+ await assert.rejects(fence.acquire(request),/recovery/);
+ await assert.rejects(fence.resume({...request,planHash:'b'.repeat(64)}),/mismatch/);
+ await fence.resume(request);assert.equal(state.phase,'active');
+ const proof={auth:true,records:true,chunks:true,storage:true,ids:true,generation:true,epoch:4,planHash};
+ await assert.rejects(fence.finish(operation,{...proof,epoch:3}),/match/);
+ certified=false;await assert.rejects(fence.finish(operation,proof),/not certified/);
+ certified=true;await fence.finish(operation,proof);
+ assert.equal(state.phase,'idle');assert.equal(state.epoch,4);assert.equal(state.operation,null);assert(!('recordId' in state));assert(!('actorUid' in state));
+ await assert.rejects(fence.isCertified(operation));state=null;
+ await assert.rejects(fence.acquire(request),/Unverified/);
+ console.log('PASS durable maintenance fence: school isolation, certification gate, concurrent locking, failed cleanup stays locked, exact recovery, proof-bound release, monotone epoch.');
+})().catch(e=>{console.error(e);process.exitCode=1});

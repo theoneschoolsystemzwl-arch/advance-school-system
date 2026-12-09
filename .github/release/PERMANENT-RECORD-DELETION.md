@@ -119,3 +119,22 @@ Verify scope, request path, deployed identity ownership, and test preview. Do no
 enable write access, delete any production data, change billing, or release numbers
 until the adapter, storage and fence gates above are complete. Reuse the visible
 number only after verified removal and provision a fresh Firebase UID.
+
+## Durable school maintenance and workspace cleanup (review only)
+- `workspace-maintenance.cjs` now prepares a new workspace using confirmed
+  revision and content digest, stages Unicode-safe content-addressed chunks,
+  publishes transactionally, verifies the new snapshot, and removes obsolete
+  chunk generations only under the same active, explicitly approved fence.
+- `maintenance-fence.cjs` defines a transaction-owned, school-local control
+  record at `advancePermanentDeleteControl/state`. Exclusive acquisition
+  increments a monotone epoch. Failure enters recovery and never auto-unlocks.
+  Recovery must match the original target and plan hash. Unlock requires
+  proof of Auth, documents, old chunks, Storage, ID reservation and generation
+  verification bound to the same operation and epoch.
+- These are server primitives, **not** a live write fence. No production rules
+  have been changed. A trusted deployment verifier must certify all existing
+  match grants, Storage writes, other server writers, and stale-client
+  generation enforcement. A control document alone cannot stop an old APK.
+  The fence deliberately fails closed until such verification is implemented.
+- Seven synthetic suites now pass (including maintenance concurrency and
+  recovery). No school records were read or modified by these tests.
