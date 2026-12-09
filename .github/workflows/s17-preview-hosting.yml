@@ -1,0 +1,39 @@
+name: School 17 Owner permanent user preview UI only
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/s17-preview-hosting.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: advance-customer-updates-ten-seventeen
+  cancel-in-progress: false
+jobs:
+  preview-hosting:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 57918f15b50b3af5d1c921c516a006ea9de27697
+          persist-credentials: false
+          sparse-checkout: .github/permanent-delete-pilot
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Obtain existing School Hosting deployment identity
+        id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Test, publish and verify only School 17 Owner preview assets
+        env:
+          HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: python3 .github/permanent-delete-pilot/preview-hosting-deploy.py
