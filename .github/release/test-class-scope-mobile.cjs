@@ -6,7 +6,7 @@ const css=['styles.css','academic.css','language.css','compact.css'].map(f=>fs.r
 const member=role.slice(role.indexOf('function teacherSelfPanel('),role.indexOf('// Scope grants are owner-issued'));
 const portal=role.slice(role.indexOf('const scopeModules='),role.indexOf('window.AdvanceClassScopeOwner='));
 assert.ok(portal.includes('async function scopePortal'));
-const mount=role.match(/if\(p\.role==='Teacher'\)\{dash\.hidden=true;([^}]+)scopePortal\(x,p,box,nav,sub,panel,epoch\);teacherSelfPanel\(box,x,p\);return\}/);
+const mount=role.match(/if\(p\.role==='Teacher'\)\{dash\.hidden=true;([^}]+)teacherSelfPanel\(box,x,p,nav,sub,panel\);scopePortal\(x,p,box,nav,sub,panel,epoch\);return\}/);
 assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashboard');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CONTRAST_CHROME||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
@@ -29,7 +29,7 @@ assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashbo
    ${member}
    ${portal}
    ${mount[1]}
-   scopePortal(x,p,box,nav,sub,panel,epoch);teacherSelfPanel(box,x,p);
+   teacherSelfPanel(box,x,p,nav,sub,panel);scopePortal(x,p,box,nav,sub,panel,epoch);
   `});
   await page.getByRole('button',{name:'Play',exact:true}).click({timeout:5000});
   await page.getByText('Student A',{exact:true}).waitFor();
@@ -58,6 +58,7 @@ assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashbo
   await page.getByLabel('Class event / reminder',{exact:true}).fill('Class quiz');
   await page.getByRole('button',{name:'Save class event',exact:true}).click();
   await page.getByText(/Saved successfully/).waitFor();
+  await page.getByRole('button',{name:'Teacher',exact:true}).click();
   await page.getByRole('button',{name:'My attendance',exact:true}).click();
   await page.getByText('08:00',{exact:true}).waitFor();
   await page.getByRole('button',{name:'My pay',exact:true}).click();
@@ -65,7 +66,10 @@ assert.ok(mount,'Scoped navigation must be configured in the real Teacher dashbo
   const edits=await page.evaluate(()=>window.testWrites.map(v=>v.record));
   assert.deepEqual(edits.map(v=>[v.module,v.student,v.value]),[['exams','ST1',20],['friday','ST1',85],['studentAttendance','ST1','A'],['syllabus','','New topic'],['calendar','','Class quiz']]);
   assert.ok(edits.every(v=>v.scope==='c0'&&v.classId==='play'&&v.status==='pending'));
-  assert.ok(await page.getByRole('button',{name:'Refresh',exact:true}).isVisible());
+  assert.ok(await page.getByRole('button',{name:'Refresh classes',exact:true}).isVisible());
+  await page.getByRole('button',{name:'Dashboard',exact:true}).click();
+  await page.getByText('My personal overview',{exact:true}).waitFor();
+  await page.getByText('My assigned classes',{exact:true}).waitFor();
   console.log('PASS mobile T2 Play class: edit and save marks, Friday tests, attendance, monthly self attendance; Owner navigation unchanged');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
