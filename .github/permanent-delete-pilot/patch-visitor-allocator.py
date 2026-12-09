@@ -81,8 +81,17 @@ else:
  if s.count(head)!=1:raise SystemExit('Unreviewed visitor root')
  legacy_number="    function avSerialPath(prefix) {\n      return /databases/$(database)/documents/advancePermanentDeleteSerials/$(prefix);\n    }\n    function avNumberValid(d,id) {\n      let prefix=d.job ? 'TV' : 'PV';\n      let pool=avSerialPath(prefix);\n      return !exists(tossPermanentStatePath()) ||\n        (d.job != d.admission && getAfter(pool).data.lastIssuedAt == request.time &&\n          getAfter(pool).data.epoch == get(tossPermanentStatePath()).data.epoch &&\n          id == (d.job ? 'tv' : 'pv') + string(getAfter(pool).data.lastIssued));\n    }\n"
  s=s.replace(head,legacy_number+new[new.index("    match /advancePermanentDeleteSerials/{prefix} {"):]+ "\n"+head)
- create="request.resource.data.resetRequired == false && request.resource.data.createdAt == request.time && avLinks(request.resource.data,id));"
- if s.count(create)!=1:raise SystemExit('Unreviewed legacy visitor creation rule')
- s=s.replace(create,create.replace('avLinks(request.resource.data,id))','avLinks(request.resource.data,id) && avNumberValid(request.resource.data,id))'))
+ import re
+ block=s.index('match /advanceVisitorProfiles/{id} {')
+ end=s.index('match /applications/{kind}',block)
+ section=s[block:end]
+ creates=list(re.finditer(r'allow\s+create\s*:\s*if\s+([^;]+);',section))
+ if len(creates)!=1:raise SystemExit('Unreviewed legacy visitor creation rule count')
+ clause=creates[0].group(1)
+ required=['tossPermanentWriteGate()', 'avPasswordAuth()', 'avProfileValid(request.resource.data,id)', 'request.auth.uid', 'request.auth.token.email', 'request.resource.data.resetRequired == false', 'request.resource.data.createdAt == request.time', 'avLinks(request.resource.data,id)']
+ compact=re.sub(r'\s+','',clause)
+ if any(re.sub(r'\s+','',x) not in compact for x in required):raise SystemExit('Unreviewed legacy visitor creation rule guards')
+ i=block+creates[0].start(1);j=block+creates[0].end(1)
+ s=s[:i]+'('+clause+') && avNumberValid(request.resource.data,id)'+s[j:]
 q.write_text(s)
 print('Staged TV/PV reuse tied to same-commit new UID/profile/login. Legacy counter writes blocked only after activation.')
