@@ -107,6 +107,25 @@ jobs:
           for n in ('confirmation-ui-test.cjs','cache-epoch-test.cjs'):subprocess.run(['node',str(scripts/n),str(site)],check=True)
           rules=(root/'candidate.rules').read_text()
           assert 'schoolWritable() && visitorPoolConsume()' in rules
+          # Preserve the customer's subscription state on newly added writes too.
+          for old,new in (
+              ('tossPermanentWriteGate() && safeConsume();','tossPermanentWriteGate() && schoolWritable() && safeConsume();'),
+              ('allow create: if validConfirmation(request.resource.data);','allow create: if schoolWritable() && validConfirmation(request.resource.data);'),
+              ('allow create: if tossPermanentWriteGate() && (validQueueRequest(request.resource.data));','allow create: if schoolWritable() && tossPermanentWriteGate() && (validQueueRequest(request.resource.data));'),
+          ):
+              assert rules.count(old)==1
+              rules=rules.replace(old,new,1)
+          (root/'candidate.rules').write_text(rules)
+          # On read-only schools the exact previously valid operation must fail;
+          # reopen the synthetic policy and the identical operation must pass.
+          for file,anchor,denied in (
+              ('visitor-allocator-emulator-test.mjs'," assert.equal(await commit(a,registration(a,'TV',1,8,[3])),200,'reused TV1');"," assert.equal(await commit(a,registration(a,'TV',1,8,[3])),403,'read-only subscription denies TV reuse');"),
+              ('client-allocator-emulator-test.mjs'," assert.equal(await commit(t,[pool('A',10,[3]),pool('EMP',20,[]),stamp(ownerUid,2)]),200,'A1 + EMP2');"," assert.equal(await commit(t,[pool('A',10,[3]),pool('EMP',20,[]),stamp(ownerUid,2)]),403,'read-only subscription denies staff allocation');"),
+              ('execution-queue-emulator-test.mjs'," assert.equal(await create(path,confirm),200);"," assert.equal(await create(path,confirm),403,'read-only subscription denies confirmation');"),
+          ):
+              q=scripts/file; source=q.read_text(); assert source.count(anchor)==1
+              source=source.replace(anchor," await db.doc('tossSubscription/access').set({readOnly:true});\n"+denied+"\n await db.doc('tossSubscription/access').delete();\n"+anchor,1)
+              q.write_text(source)
           # Only synthetic owner/project bindings reach the emulator.
           emu=base/'synthetic';emu.mkdir()
           (emu/'firestore.rules').write_text(rules.replace(uid,'synthetic-toss-owner').replace(project,'toss-school-seventeen'))
