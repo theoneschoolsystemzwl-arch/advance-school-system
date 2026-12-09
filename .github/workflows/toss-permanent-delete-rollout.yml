@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths: ['.github/workflows/toss-permanent-delete-rollout.yml']
   workflow_dispatch:
+    inputs:
+      master_diagnostic_only:
+        description: Read masked Master deletion queue status without modifying school data
+        type: boolean
+        default: false
   schedule:
     - cron: '1-59/5 * * * *'
     # Verified per-school release proofs remain pinned for each scheduled worker.
@@ -15,7 +20,7 @@ jobs:
     concurrency:
       group: toss-permanent-delete-${{ matrix.project }}
       cancel-in-progress: false
-    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
+    if: inputs.master_diagnostic_only != true && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -458,7 +463,7 @@ jobs:
           fi
 
   remaining-iam-audit:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    if: inputs.master_diagnostic_only != true && github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -737,7 +742,7 @@ jobs:
           export_environment_variables: true
 
       - name: Read only masked AC1 queue status with established Master worker
-        if: steps.workspace.outputs.ready == 'true' && github.event_name == 'push' && contains(github.event.head_commit.message, '[ac1-diagnostic]')
+        if: steps.workspace.outputs.ready == 'true' && (inputs.master_diagnostic_only == true || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ac1-diagnostic]')))
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
@@ -768,7 +773,7 @@ jobs:
 
       - name: Verify complete live Master dry-run and initialize dormant queue only
         id: prepare
-        if: steps.workspace.outputs.ready == 'true'
+        if: inputs.master_diagnostic_only != true && steps.workspace.outputs.ready == 'true'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
@@ -833,7 +838,7 @@ jobs:
 
           if [ -f "$RUNNER_TEMP/toss-can-activate" ]; then echo 'ready=true' >> "$GITHUB_OUTPUT"; else echo 'ready=false' >> "$GITHUB_OUTPUT"; fi
       - name: Refresh existing Master release identity after full inventory
-        if: steps.prepare.outputs.ready == 'true'
+        if: inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true'
         id: refresh
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
@@ -843,7 +848,7 @@ jobs:
           access_token_lifetime: 300s
           create_credentials_file: false
       - name: Recheck exact audited deployment before migration fence
-        if: steps.prepare.outputs.ready == 'true'
+        if: inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           HOSTING_TOKEN: ${{ steps.refresh.outputs.access_token }}
@@ -860,7 +865,7 @@ jobs:
           assert p['hostingHash']==os.environ['EXPECTED_HOSTING'] and p['writerAuditHash']==os.environ['EXPECTED_WRITERS']
           PY
       - name: Refresh scoped Master runtime identity
-        if: steps.prepare.outputs.ready == 'true'
+        if: inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true'
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         with:
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
@@ -868,7 +873,7 @@ jobs:
           create_credentials_file: true
           export_environment_variables: true
       - name: Activate Master only if real complete migration passes under fence
-        if: steps.prepare.outputs.ready == 'true'
+        if: inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true'
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
@@ -901,7 +906,7 @@ jobs:
             node production-queue-runner.mjs
           fi
       - name: Process only the existing Owner-requested AC1 preview without deletion
-        if: steps.prepare.outputs.ready == 'true' && github.event_name == 'push' && contains(github.event.head_commit.message, '[ac1-preview]')
+        if: inputs.master_diagnostic_only != true && steps.prepare.outputs.ready == 'true' && github.event_name == 'push' && contains(github.event.head_commit.message, '[ac1-preview]')
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
