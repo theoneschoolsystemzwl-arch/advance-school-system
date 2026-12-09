@@ -92,3 +92,59 @@ jobs:
                   raise SystemExit('Cross-project mutation access: '+other)
           print('PASS: scoped project IAM, not application activation; no school records touched.')
           PYCODE
+
+      - name: Read-only live schema and retention gate
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          SCHOOL_PROJECT: ${{ matrix.project }}
+        run: |
+          python3 - <<'PYCODE'
+          import os,json,urllib.request,urllib.error,urllib.parse,re
+          school=os.environ['SCHOOL_PROJECT']
+          words='one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen'.split()
+          ids={'advance-school-system-zwl-2026':'MASTER',**{'toss-school-'+w:'S'+str(i+1).zfill(2) for i,w in enumerate(words)}}
+          assert school in ids
+          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
+          fs='https://firestore.googleapis.com/v1/projects/'+school
+          known=set('advanceAdminBindings advanceAnnualIncentive advanceApplicantIntake advanceApplicants advanceClassGrants advanceDiaryFamilies advanceDiaryIdentity advanceDiaryTeacherBindings advanceEmploymentPrivate advanceFamilyDashboards advanceFamilyMessages advanceFamilyProfileEdits advanceLogoFile advanceMonthlyPayPolicies advanceOwnerWorkspace advancePublicCompress advancePublicHeight advancePublicSchool advanceRoleAuthority advanceRolePanels advanceSalaryAssessments advanceSalaryPolicy advanceSparkAccounts advanceSparkRoutes advanceStaffPayroll advanceStaffRegistry advanceStudentDiaries advanceTeacherAgreementPrivate advanceTeacherBasicProfiles advanceTeacherBindings advanceTeacherPayroll advanceTeacherPunches advanceThemePresets advanceVisitorCounters advanceVisitorLogins advanceVisitorProfiles advanceVisitorRequests advanceVisitorUids advancePermanentDeleteQueue advancePermanentDeleteControl advancePermanentDeleteEpoch advancePermanentDeleteRequests advancePermanentDeleteConfirmations advancePermanentDeleteReceipts advancePermanentDeleteSerials advancePermanentDeleteMarkers'.split())
+          def paged(url,key,params=None,post=False):
+              params=dict(params or {});rows=[];seen=set()
+              for _ in range(50):
+                  req=urllib.request.Request(url if post else url+('?'+urllib.parse.urlencode(params) if params else ''),data=json.dumps(params).encode() if post else None,headers=headers)
+                  try:
+                      with urllib.request.urlopen(req,timeout=20) as r:body=json.load(r)
+                  except urllib.error.HTTPError as e:raise SystemExit('Metadata endpoint HTTP '+str(e.code))
+                  rows.extend(body.get(key,[]))
+                  next=body.get('nextPageToken')
+                  if not next:return rows
+                  if next in seen:raise SystemExit('Metadata pagination repeated')
+                  seen.add(next);params['pageToken']=next
+              raise SystemExit('Metadata inventory exceeded audit cap')
+          databases=paged(fs+'/databases','databases')
+          buckets=paged('https://storage.googleapis.com/storage/v1/b','items',{'project':school,'fields':'nextPageToken,items(projectNumber)','maxResults':100})
+          backups=paged(fs+'/locations/-/backups','backups')
+          if len(databases)!=1 or databases[0].get('name')!='projects/'+school+'/databases/(default)':raise SystemExit('Unexpected database inventory')
+          pitr=databases[0].get('pointInTimeRecoveryEnablement')
+          schedules=paged(fs+'/databases/(default)/backupSchedules','backupSchedules')
+          roots=set(paged(fs+'/databases/(default)/documents:listCollectionIds','collectionIds',{'pageSize':100},True))
+          print('RETENTION:',json.dumps({'databaseCount':len(databases),'bucketCount':len(buckets),'backupCount':len(backups),'scheduleCount':len(schedules),'PITR':pitr}),flush=True)
+          print('SCHEMA:',json.dumps({'rootCount':len(roots),'knownCount':len(roots&known),'unclassifiedCount':len(roots-known),'workspacePresent':'advanceOwnerWorkspace' in roots}),flush=True)
+          # Public release identity and compatibility only. No user content is logged.
+          def public(path):
+              req=urllib.request.Request('https://'+school+'.web.app/'+path,headers={'Cache-Control':'no-cache','User-Agent':'TOSS-Scoped-Release-Audit'})
+              try:
+                  with urllib.request.urlopen(req,timeout=25) as r:
+                      if r.geturl().split('/')[2]!=school+'.web.app':raise SystemExit('Unexpected public release target')
+                      raw=r.read(6000000)
+                      if len(raw)>=6000000:raise SystemExit('Public asset exceeds audit cap')
+                      return raw.decode()
+              except urllib.error.HTTPError as e:raise SystemExit('Public release HTTP '+str(e.code))
+          meta=json.loads(public('release-version.json')); boot=public('bootstrap.js'); app=public('app.js')
+          if meta.get('schoolId')!=ids[school]:raise SystemExit('Public release school mismatch')
+          config=set(re.findall(r"['\"]?projectId['\"]?\s*:\s*['\"]([^'\"]+)['\"]",boot))
+          if config!={school}:raise SystemExit('Public Firebase project mismatch')
+          print('RELEASE:',json.dumps({'schoolId':ids[school],'releaseNumber':meta.get('releaseNumber'),'version':meta.get('softwareVersion'),'ownerPanelPresent':'AdvancePermanentUserPanel' in app,'epochClientPresent':'pinClientEpoch' in boot,'ownerPanelAnchor':app.count("(advanceSchoolOwnerAuthority()&&window.AdvancePermanentSessionPanel?window.AdvancePermanentSessionPanel():'')")==1,'startupAnchor':boot.count('const advanceStartupScripts=[')==1}),flush=True)
+          if buckets or backups or schedules or pitr!='POINT_IN_TIME_RECOVERY_DISABLED':raise SystemExit('Retention policy review required; execution must remain disabled')
+          if roots-known:raise SystemExit('Unclassified schema needs school-local review; no data changed')
+          print('PASS: read-only readiness inventory, not activation; no school records fetched or modified.')
+          PYCODE
