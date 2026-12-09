@@ -700,7 +700,7 @@ jobs:
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
           service_account: ${{ matrix.project == 'advance-school-system-zwl-2026' && 'advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com' || 'school-deploy@toss-school-one.iam.gserviceaccount.com' }}
           token_format: access_token
-          access_token_lifetime: 300s
+          access_token_lifetime: 1200s
           create_credentials_file: false
       - name: Verify complete current live code and rules, no data touched
         if: steps.workspace.outputs.ready == 'true'
@@ -746,11 +746,15 @@ jobs:
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
+          HOSTING_TOKEN: ${{ steps.release.outputs.access_token }}
+          RULES_ACCESS_TOKEN: ${{ steps.release.outputs.access_token }}
+          EXPECTED_RULES: ${{ matrix.rules }}
         run: |
           node --input-type=module <<'JS'
           import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
           import {getFirestore} from 'firebase-admin/firestore';
           import {readFile} from 'node:fs/promises';
+          import {execFileSync} from 'node:child_process';
           import {getAuth} from 'firebase-admin/auth';
           import {createProductionDeletionAdapter} from './production-deletion-adapter.mjs';
           import {inspectManagedRetention} from './managed-retention.mjs';
@@ -772,11 +776,21 @@ jobs:
               }
               console.log('AC1_QUEUE_DIAGNOSTIC:',JSON.stringify({collection:col,groups:[...groups].map(([key,count])=>({...JSON.parse(key),count}))}));
             }
-            const proof=JSON.parse(await readFile(process.env.RUNNER_TEMP+'/toss-proof.json','utf8'));
+            const proofPath=process.env.RUNNER_TEMP+'/toss-proof.json';
+            const proof=JSON.parse(await readFile(proofPath,'utf8'));
             if(proof.projectId!==projectId||proof.ownerUid!==c.ownerUid)throw Error('Master proof scope mismatch');
             const adapter=createProductionDeletionAdapter({db,auth:getAuth(app),projectId,ownerUid:proof.ownerUid,
               timestamp:()=>{throw Error('Read-only diagnostic cannot write')},
-              readDeploymentProof:async()=>proof,
+              readDeploymentProof:async()=>{
+                if(Date.now()-proof.checkedAt<240000)return proof;
+                execFileSync('python3',['deployment-proof.py',proofPath,process.env.EXPECTED_RULES],{stdio:'ignore'});
+                const refreshed=JSON.parse(await readFile(proofPath,'utf8'));
+                for(const field of ['projectId','ownerUid','rulesHash','hostingHash','writerAuditHash']){
+                  if(refreshed[field]!==proof[field])throw Error('Master deployment changed during inspection.');
+                }
+                Object.assign(proof,refreshed);
+                return proof;
+              },
               inspectRetention:()=>inspectManagedRetention({projectId,tokenProvider:()=>app.options.credential.getAccessToken()})});
             try {
               const result=await adapter.inspect({projectId,role:'Parent',id:'AC1',cascadeChildren:true});
