@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2fa3c7733043823d30e0d7f055dd24b99e544b76
+          ref: a2a996a73b34246fcb664947031bf198e87f727a
           persist-credentials: false
           sparse-checkout: .github/permanent-delete-pilot
       - uses: actions/setup-node@v4
@@ -66,6 +66,11 @@ jobs:
           if len(owner)!=1 or not re.search(r'function\s+owner\s*\(\)\s*\{[^}]*'+re.escape(owner[0]),source):raise SystemExit('Owner mismatch')
           root=Path(os.environ['RUNNER_TEMP'])/'s17-atomic';root.mkdir()
           (root/'bootstrap.js').write_text(boot)
+          with urllib.request.urlopen('https://toss-school-seventeen.web.app/developer-release.js',timeout=20) as f:release=f.read()
+          backup=root/'developer-release.js';backup.write_bytes(release)
+          subprocess.run(['python3','stage-backup-envelope.py',str(backup)],check=True)
+          subprocess.run(['node','--check',str(backup)],check=True)
+          subprocess.run(['node','backup-epoch-test.cjs',str(backup)],check=True)
           subprocess.run(['python3','stage-epoch-ui.py',str(root),'toss-school-seventeen'],check=True)
           subprocess.run(['node','--check',str(root/'bootstrap.js')],check=True)
           (root/'original.rules').write_text(source.replace(owner[0],'synthetic-toss-owner'))
@@ -81,3 +86,11 @@ jobs:
           BASE="$GITHUB_WORKSPACE/.github/permanent-delete-pilot"
           cd "$RUNNER_TEMP/s17-atomic"
           "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/atomic-epoch-emulator-test.mjs"
+      - name: Integrated synthetic permanent deletion through actual reviewed rules
+        env:
+          TOSS_EMULATOR_PROJECT: toss-school-seventeen
+        run: |
+          set -euo pipefail
+          BASE="$GITHUB_WORKSPACE/.github/permanent-delete-pilot"
+          cd "$RUNNER_TEMP/s17-atomic"
+          "$BASE/node_modules/.bin/firebase" emulators:exec --only firestore,auth --project toss-school-seventeen "node $BASE/integrated-worker-emulator-test.mjs"
