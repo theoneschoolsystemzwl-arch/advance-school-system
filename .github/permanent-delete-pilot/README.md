@@ -98,3 +98,15 @@ carry the epoch and are server-private; retries cannot consume duplicate IDs.
 The managed bucket/database/backup metadata list calls returned HTTP 403 under
 the existing shared release identity (run 48321580055), so backup absence is
 not certified.
+
+## School 17 managed retention verified
+The dedicated runtime identity now has storage.buckets.list, confirmed by
+GitHub Actions rerun 48322561246. Actual live metadata: one default Firestore
+database, PITR disabled, zero backup schedules, zero managed backups, zero
+Storage buckets; all metadata endpoints returned 200. No records removed.
+The preview inspector uses exact school-local managed metadata through ADC
+and treats empty buckets as scoped storage coverage. External exports/device
+caches and actual deletion/allocator integration remain separate blockers.
+Internal preview requests and reservation receipts are recognized as scoped
+operational metadata rather than unknown collection types. They must still be
+removed or reconciled under a verified purge; no live execution route exists.

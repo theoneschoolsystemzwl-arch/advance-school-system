@@ -11,7 +11,7 @@ import { assertProject } from './project-scope.mjs';
 const fail=msg=>{throw new Error(msg)};
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const data=s=>s?.exists?s.data():null;
-const roots=new Set('advanceAdminBindings advanceAnnualIncentive advanceApplicantIntake advanceApplicants advanceClassGrants advanceDiaryFamilies advanceDiaryIdentity advanceDiaryTeacherBindings advanceEmploymentPrivate advanceFamilyDashboards advanceFamilyMessages advanceFamilyProfileEdits advanceLogoFile advanceMonthlyPayPolicies advanceOwnerWorkspace advancePublicCompress advancePublicHeight advancePublicSchool advanceRoleAuthority advanceRolePanels advanceSalaryAssessments advanceSalaryPolicy advanceSparkAccounts advanceSparkRoutes advanceStaffPayroll advanceStaffRegistry advanceStudentDiaries advanceTeacherAgreementPrivate advanceTeacherBasicProfiles advanceTeacherBindings advanceTeacherPayroll advanceTeacherPunches advanceThemePresets advanceVisitorCounters advanceVisitorLogins advanceVisitorProfiles advanceVisitorRequests advanceVisitorUids'.split(' '));
+const roots=new Set('advanceAdminBindings advanceAnnualIncentive advanceApplicantIntake advanceApplicants advanceClassGrants advanceDiaryFamilies advanceDiaryIdentity advanceDiaryTeacherBindings advanceEmploymentPrivate advanceFamilyDashboards advanceFamilyMessages advanceFamilyProfileEdits advanceLogoFile advanceMonthlyPayPolicies advanceOwnerWorkspace advancePublicCompress advancePublicHeight advancePublicSchool advanceRoleAuthority advanceRolePanels advanceSalaryAssessments advanceSalaryPolicy advanceSparkAccounts advanceSparkRoutes advanceStaffPayroll advanceStaffRegistry advanceStudentDiaries advanceTeacherAgreementPrivate advanceTeacherBasicProfiles advanceTeacherBindings advanceTeacherPayroll advanceTeacherPunches advanceThemePresets advanceVisitorCounters advanceVisitorLogins advanceVisitorProfiles advanceVisitorRequests advanceVisitorUids advancePermanentDeleteQueue advancePermanentDeleteRequests advancePermanentDeleteControl advancePermanentDeleteEpoch advancePermanentDeleteOperations advancePermanentDeleteReservations advancePermanentDeleteSerials advancePermanentDeleteWriteStamps'.split(' '));
 const UPPER=/^(?:AC|ST|EMP|[ATE]|[TPA]V|V)[1-9]\d{0,8}$/;
 const isVisitor=role=>role.startsWith('Visitor');
 const metaKey=(snap)=>snap.updateTime?String(snap.updateTime.seconds)+':'+String(snap.updateTime.nanoseconds):'missing';
@@ -74,7 +74,7 @@ export async function loadWorkspace(db,ownerUid){
   if(!after.exists||after.data().revision!==manifest.revision||metaKey(after)!==metaKey(snap))fail('Workspace changed during inspection; retry.');
   return {workspace,revision:manifest.revision,activeChunks,ref,manifestHash:hash(contents),updateTime:metaKey(snap)};
 }
-export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDocs=4000}){
+export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDocs=4000,inspectRetention=null}){
   assertProject(projectId);
   if(!db||!auth||typeof ownerUid!=='string'||!ownerUid||ownerUid.includes('/'))fail('Isolated TOSS Firebase configuration required.');
   if(db.projectId&&db.projectId!==projectId||auth.app?.options?.projectId&&auth.app.options.projectId!==projectId)fail('Firebase SDK project mismatch.');
@@ -92,7 +92,7 @@ export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDoc
     const evidence=[],uids=new Set(),aliases=new Set();let ambiguous=0,foundVisitor=false,externalHits=0,historicalHits=0;
     const addAccount=(account,path)=>{
       if(!account)return;
-      if(account.id&&typeof account.id==='string'&&!ids.has(account.id)){ambiguous++;return;}
+      if(account.id&&typeof account.id==='string'&&!ids.has(account.id)&&(path!=='visitor-profile'||!ids.has(account.id.toUpperCase()))){ambiguous++;return;}
       if(account.uid){if(typeof account.uid!=='string'||account.uid===ownerUid)fail('Protected or invalid user UID.');uids.add(account.uid)}
       if(typeof account.alias==='string')aliases.add(account.alias);
       if(Array.isArray(account.retiredAliases))for(const v of account.retiredAliases)if(typeof v==='string')aliases.add(v);
@@ -134,7 +134,7 @@ export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDoc
     // Never issue any write. Scan bounded inventory and return only counts/hashes;
     // raw snapshots, document paths, emails, UID values and personal data stay server-side.
     let docs=0;const visited=[],externalPlan={delete:0,patch:0,block:0,keep:0,separate:0};
-    const cleanupScope={ids:[...ids],uids:[...uids],aliases:[...aliases],ownerUid};
+    const cleanupScope={ids:[...ids],uids:[...uids],aliases:[...aliases],ownerUid,projectId};
     async function walk(collection){
       const list=await collection.listDocuments();
       for(const ref of list){
@@ -162,11 +162,14 @@ export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDoc
     // These proofs remain false until a separate mutation adapter and rules
     // enforce all writers, storage, backups, old snapshots, and key quarantine.
     // This adapter cannot manufacture a complete purge certification.
+    let retention=null;
+    if(typeof inspectRetention==='function')try{const r=await inspectRetention();if(r?.projectId===projectId)retention=r}catch{}
     return {workspace:loaded.workspace,revision:loaded.revision,workspaceHash:loaded.manifestHash,ownerUid,
       target:{id:request.id,role:request.role,generation:hash(JSON.stringify([p.originalHash,evidence,authEvidence.sort(),foundVisitor])),uid:uids.size===1?[...uids][0]:undefined},
       inventoryHash:hash(JSON.stringify([loaded.manifestHash,visited.sort((a,b)=>a[0].localeCompare(b[0])),authEvidence.sort(),externalHits,historicalHits])),
       ambiguousReferences:ambiguous+unknownRoots.length+externalPlan.block,
-      coverage:{workspace:true,legacyChunks:false,firestore:false,authentication:ambiguous===0,storage:false,cachesAndBackups:false,uidBindings:false,writeFence:false,serialAllocator:false},
+      coverage:{workspace:true,legacyChunks:false,firestore:false,authentication:ambiguous===0,storage:retention?.storageEmpty===true&&retention.bucketCount===0,cachesAndBackups:false,uidBindings:false,writeFence:false,serialAllocator:false},
+      managedRetention:retention?{storageEmpty:retention.storageEmpty===true,managedBackupsAbsent:retention.managedBackupsAbsent===true}:null,
       counts:{documentsScanned:docs,matchedExternalDocuments:externalHits,matchedHistoricalChunks:historicalHits,authIdentities:uids.size,unknownRoots:unknownRoots.length,externalCleanupCandidates:externalPlan.delete,sharedPatches:externalPlan.patch,unresolvedReferences:externalPlan.block}};
   }
   return Object.freeze({projectId,ownerUid,verifyOwner,inspect});

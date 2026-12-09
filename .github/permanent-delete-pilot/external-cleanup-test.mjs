@@ -39,3 +39,15 @@ test('student deletion does not delete family login, visitor counters preserved'
  assert.equal(run('advanceVisitorCounters/parent',{issuedId:'pv1'},v).action,'block');
  assert.equal(run('advanceVisitorProfiles/pv10/documents/file',{},v).action,'keep');
 });
+
+test('preview queue and allocation receipts are scoped old-identity metadata, not unknown roots',()=>{
+ const s={ids:['A1','EMP2'],uids:['old-uid'],aliases:[],ownerUid:'owner',projectId:'toss-school-seventeen'};
+ const id='12345678-1234-1234-1234-123456789abc';
+ const check=(path,data)=>classifyExternalRecord({path,data,updateTime:'1:1'},s,containsReference).action;
+ assert.equal(check('advancePermanentDeleteRequests/'+id,{id:'A1',ownerUid:'owner',projectId:s.projectId,status:'preview-running'}),'delete');
+ assert.equal(check('advancePermanentDeleteRequests/'+id,{id:'A10',ownerUid:'owner',projectId:s.projectId,status:'preview-ready'}),'keep');
+ assert.equal(check('advancePermanentDeleteRequests/'+id,{id:'A1',ownerUid:'other',projectId:s.projectId,status:'preview-running'}),'block');
+ assert.equal(check('advancePermanentDeleteReservations/'+id,{ids:['A1','EMP2'],epoch:1,projectId:s.projectId}),'delete');
+ assert.equal(check('advancePermanentDeleteWriteStamps/old-uid',{epoch:1}),'delete');
+ assert.equal(check('advancePermanentDeleteOperations/'+id,{ids:['A1'],projectId:s.projectId,status:'quarantined'}),'block');
+});

@@ -18,6 +18,34 @@ export function classifyExternalRecord({path,data,updateTime},scope,containsRefe
   const field=(k,v)=>!own(data,k)||data[k]===v;
   const uidConsistent=()=>!data.uid||exactUid(data.uid);
   if(root==='advanceOwnerWorkspace')return result('separate','Workspace manifest/chunk transaction');
+  // Operational metadata created by this feature must not become an
+  // unclassified root forever. Only exact server-owned schemas are recognized.
+  if(root.startsWith('advancePermanentDelete')){
+    const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+    if(p.length!==2)return hit?block('Unknown deletion metadata child'):result('keep','No target reference');
+    if(root==='advancePermanentDeleteRequests'&&uuid.test(key)){
+      if(!hit)return result('keep','Unrelated preview request');
+      if(data.projectId!==scope.projectId||data.ownerUid!==scope.ownerUid||
+        !['preview-requested','preview-running','preview-rejected','preview-ready'].includes(data.status)||
+        !is(data.id)&&!Array.isArray(data.result?.serials))return block('Unverified preview request ownership');
+      // A request containing a linked serial belongs to the same earlier
+      // identity generation; a stale preview must never authorize reuse.
+      if(!is(data.id)&&!data.result.serials.some(is))return block('Ambiguous preview reference');
+      return remove('Exact stale or target preview request metadata');
+    }
+    if(root==='advancePermanentDeleteReservations'&&uuid.test(key)&&hit){
+      if(data.projectId!==scope.projectId||!Number.isSafeInteger(data.epoch)||!Array.isArray(data.ids)||!data.ids.some(is))return block('Unverified allocator receipt');
+      return remove('Invalidate exact old allocation receipt');
+    }
+    if(root==='advancePermanentDeleteWriteStamps'&&exactUid(key))return remove('Former UID write stamp');
+    if(root==='advancePermanentDeleteOperations'&&hit){
+      if(data.projectId!==scope.projectId)return block('Unverified operation project');
+      if(data.status==='verified-deleted'&&Array.isArray(data.ids)&&data.ids.some(is))return remove('Obsolete verified-deletion operation metadata');
+      return block('Outstanding deletion operation requires separate reconciliation');
+    }
+    return hit?block('Unexpected reference in private operation metadata'):result('keep','No target reference');
+  }
+
   if(root==='advanceStaffRegistry'&&key==='identity'&&p.length===2&&hit){
     if(!plain(data.ids)||data.ids.O1!=='EMP1'||!Number.isSafeInteger(data.revision)||data.revision<1)return block('Unverified staff registry');
     const matches=Object.entries(data.ids).filter(([k,v])=>is(k)||is(v));
