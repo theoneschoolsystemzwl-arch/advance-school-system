@@ -110,3 +110,15 @@ caches and actual deletion/allocator integration remain separate blockers.
 Internal preview requests and reservation receipts are recognized as scoped
 operational metadata rather than unknown collection types. They must still be
 removed or reconciled under a verified purge; no live execution route exists.
+
+## Integrated local worker regression
+A separate loopback-emulator-only adapter now connects actual Firebase Admin
+Firestore/Auth stores to the generic worker protocol. It captures private
+reviewed evidence internally, fingerprints application data independent of
+its own operation locks, purges verified Auth identity, workspace, exact
+external records and obsolete synthetic chunks, independently scans for
+residual target references, then atomically advances epoch and releases serials.
+The integrated test ran actual local Auth/Firestore, deleted synthetic A1
+including 2023 payroll, preserved A10/Owner/staff registry and verified a new
+UID when A1 was reused. No debug logging or production execution adapter
+is present. The synthetic adapter refuses any non-loopback environment.

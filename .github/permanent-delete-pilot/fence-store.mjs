@@ -78,7 +78,8 @@ export function createFenceStore({db,projectId,ownerUid,atomicStamp=false}){
         }
         tx.set(poolRef(prefix),{...p,released:next,epoch:state.epoch+1});
       }
-      tx.update(opRef(lock.operationId),{status:'verified-deleted'});
+      // Keep only non-identifying operation result after verified purge.
+      tx.set(opRef(lock.operationId),{projectId,epoch:state.epoch+1,status:'verified-deleted'});
       // Epoch advances in the SAME transaction as release; previously
       // authenticated clients cannot resume writes using an old token.
       tx.set(stateRef,{...state,locked:false,operationId:null,fingerprint:null,epoch:state.epoch+1});

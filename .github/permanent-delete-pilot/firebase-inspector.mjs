@@ -74,7 +74,7 @@ export async function loadWorkspace(db,ownerUid){
   if(!after.exists||after.data().revision!==manifest.revision||metaKey(after)!==metaKey(snap))fail('Workspace changed during inspection; retry.');
   return {workspace,revision:manifest.revision,activeChunks,ref,manifestHash:hash(contents),updateTime:metaKey(snap)};
 }
-export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDocs=4000,inspectRetention=null}){
+export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDocs=4000,inspectRetention=null,captureEvidence=null}){
   assertProject(projectId);
   if(!db||!auth||typeof ownerUid!=='string'||!ownerUid||ownerUid.includes('/'))fail('Isolated TOSS Firebase configuration required.');
   if(db.projectId&&db.projectId!==projectId||auth.app?.options?.projectId&&auth.app.options.projectId!==projectId)fail('Firebase SDK project mismatch.');
@@ -86,7 +86,7 @@ export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDoc
       return {projectId:decoded.aud,uid:decoded.uid,isActualOwner:decoded.aud===projectId&&decoded.uid===ownerUid&&decoded.iss==='https://securetoken.google.com/'+projectId};
     }catch{return null}
   }
-  async function inspect(request){
+  async function inspect(request,lock=null){
     validateTarget(request,projectId);
     const loaded=await loadWorkspace(db,ownerUid),p=planWorkspace(loaded.workspace,request,projectId),ids=new Set(p.ids);
     const evidence=[],uids=new Set(),aliases=new Set();let ambiguous=0,foundVisitor=false,externalHits=0,historicalHits=0;
@@ -117,38 +117,46 @@ export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDoc
     }
     // Resolve all retired aliases to the original Authentication UIDs before
     // even considering release. User-not-found is evidence, other errors block.
-    const authEvidence=[];
+    const authEvidence=[],authRecords=new Map();
     for(const alias of aliases){
       if(!alias.endsWith('@'+projectId+'.firebaseapp.com')){ambiguous++;continue;}
       try{
         const u=await auth.getUserByEmail(alias);
         if(u.uid===ownerUid)fail('Protected Owner identity in alias history.');
         uids.add(u.uid);authEvidence.push(hash(u.uid+':'+alias));
+        if(typeof u.metadata?.creationTime!=='string'||u.email!==alias)ambiguous++;else authRecords.set(u.uid,{uid:u.uid,alias,creationTime:u.metadata.creationTime});
       }catch(e){if(e.code!=='auth/user-not-found')throw e}
     }
     for(const uid of uids){
-      try{const u=await auth.getUser(uid);if(u.uid===ownerUid)fail('Protected Owner identity.');authEvidence.push(hash(u.uid+':'+String(u.email||'')))}
+      try{const u=await auth.getUser(uid);if(u.uid===ownerUid)fail('Protected Owner identity.');authEvidence.push(hash(u.uid+':'+String(u.email||'')));if(typeof u.email!=='string'||!aliases.has(u.email)||typeof u.metadata?.creationTime!=='string')ambiguous++;else authRecords.set(u.uid,{uid:u.uid,alias:u.email,creationTime:u.metadata.creationTime})}
       catch(e){if(e.code!=='auth/user-not-found')throw e}
     }
     const refs=new Set([...ids,...uids,...aliases]);
     // Never issue any write. Scan bounded inventory and return only counts/hashes;
     // raw snapshots, document paths, emails, UID values and personal data stay server-side.
     let docs=0;const visited=[],externalPlan={delete:0,patch:0,block:0,keep:0,separate:0};
-    const cleanupScope={ids:[...ids],uids:[...uids],aliases:[...aliases],ownerUid,projectId};
+    const cleanupScope={ids:[...ids],uids:[...uids],aliases:[...aliases],ownerUid,projectId,activeOperationId:lock?.operationId??null};
+    const externalRecords=[],historicalChunks=[];
     async function walk(collection){
       const list=await collection.listDocuments();
       for(const ref of list){
         if(++docs>maxDocs)fail('School inventory exceeds read-only pilot scan limit.');
         const snap=await ref.get(),v=data(snap);
         if(v){
-          visited.push([hash(ref.path),metaKey(snap)]);
+          // The operation lock and preview request state necessarily change
+          // between preview and inspection under fence. Their authorization is
+          // checked separately; only application data enters stable fingerprint.
+          if(!ref.path.startsWith('advancePermanentDelete'))visited.push([hash(ref.path),metaKey(snap)]);
           if(ref.path.startsWith(loaded.ref.path+'/chunks/')){
             const id=ref.id;
             if(!loaded.activeChunks.includes(id)&&containsReference(v.content,refs))historicalHits++;
+            if(typeof v.content!=='string'||!/^g[a-f0-9]{32}-[0-9]{1,3}$/.test(id))ambiguous++;
+            else historicalChunks.push({id,hash:hash(v.content),active:loaded.activeChunks.includes(id)});
           }else if(ref.path!==loaded.ref.path){
             if(containsReference(ref.path,refs)||containsReference(v,refs))externalHits++;
             const plan=classifyExternalRecord({path:ref.path,data:v,updateTime:metaKey(snap)},cleanupScope,containsReference);
             externalPlan[plan.action]++;
+            if(['delete','patch'].includes(plan.action))externalRecords.push({path:ref.path,action:plan.action,updateTime:metaKey(snap)});
           }
         }
         for(const c of await ref.listCollections())await walk(c);
@@ -164,9 +172,10 @@ export function createFirebaseReadOnlyAdapter({db,auth,projectId,ownerUid,maxDoc
     // This adapter cannot manufacture a complete purge certification.
     let retention=null;
     if(typeof inspectRetention==='function')try{const r=await inspectRetention();if(r?.projectId===projectId)retention=r}catch{}
+    if(typeof captureEvidence==='function')captureEvidence({scope:cleanupScope,authRecords:[...authRecords.values()],externalRecords,historicalChunks,workspaceHash:loaded.manifestHash,revision:loaded.revision});
     return {workspace:loaded.workspace,revision:loaded.revision,workspaceHash:loaded.manifestHash,ownerUid,
       target:{id:request.id,role:request.role,generation:hash(JSON.stringify([p.originalHash,evidence,authEvidence.sort(),foundVisitor])),uid:uids.size===1?[...uids][0]:undefined},
-      inventoryHash:hash(JSON.stringify([loaded.manifestHash,visited.sort((a,b)=>a[0].localeCompare(b[0])),authEvidence.sort(),externalHits,historicalHits])),
+      inventoryHash:hash(JSON.stringify([loaded.manifestHash,visited.sort((a,b)=>a[0].localeCompare(b[0])),authEvidence.sort(),historicalHits])),
       ambiguousReferences:ambiguous+unknownRoots.length+externalPlan.block,
       coverage:{workspace:true,legacyChunks:false,firestore:false,authentication:ambiguous===0,storage:retention?.storageEmpty===true&&retention.bucketCount===0,cachesAndBackups:false,uidBindings:false,writeFence:false,serialAllocator:false},
       managedRetention:retention?{storageEmpty:retention.storageEmpty===true,managedBackupsAbsent:retention.managedBackupsAbsent===true}:null,

@@ -40,6 +40,7 @@ export function classifyExternalRecord({path,data,updateTime},scope,containsRefe
     if(root==='advancePermanentDeleteWriteStamps'&&exactUid(key))return remove('Former UID write stamp');
     if(root==='advancePermanentDeleteOperations'&&hit){
       if(data.projectId!==scope.projectId)return block('Unverified operation project');
+      if(key===scope.activeOperationId&&data.status==='locked')return result('separate','Current verified operation lock');
       if(data.status==='verified-deleted'&&Array.isArray(data.ids)&&data.ids.some(is))return remove('Obsolete verified-deletion operation metadata');
       return block('Outstanding deletion operation requires separate reconciliation');
     }

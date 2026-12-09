@@ -9,7 +9,8 @@
     "test:fence-emulator": "node fence-emulator-test.mjs",
     "test:queue-emulator": "node queue-emulator-test.mjs",
     "start": "node preview-server.mjs",
-    "test:atomic-epoch-emulator": "node atomic-epoch-emulator-test.mjs"
+    "test:atomic-epoch-emulator": "node atomic-epoch-emulator-test.mjs",
+    "test:integrated-worker-emulator": "node integrated-worker-emulator-test.mjs"
   },
   "dependencies": {
     "firebase-admin": "14.6.0"
