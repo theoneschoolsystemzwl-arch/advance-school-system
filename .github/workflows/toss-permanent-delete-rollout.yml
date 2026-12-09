@@ -912,6 +912,9 @@ jobs:
           TOSS_EXPECT_RULES: ${{ matrix.rules }}
           TOSS_EXPECT_HOSTING: ${{ matrix.hosting }}
           TOSS_EXPECT_WRITERS: ${{ matrix.writers }}
+          HOSTING_TOKEN: ${{ steps.release.outputs.access_token }}
+          RULES_ACCESS_TOKEN: ${{ steps.release.outputs.access_token }}
+          EXPECTED_RULES: ${{ matrix.rules }}
           TOSS_ACTIVATE_S17: 'true'
         run: |
           set -euo pipefail
@@ -929,6 +932,18 @@ jobs:
             python3 - <<'PY'
           from pathlib import Path
           q=Path('production-queue-runner.mjs');s=q.read_text()
+          source="   readDeploymentProof:async()=>JSON.parse(await readFile(proofPath,'utf8')),"
+          assert s.count(source)==1
+          s="import {execFileSync} from 'node:child_process';\n"+s.replace(source,"""   readDeploymentProof:async()=>{
+            const proof=JSON.parse(await readFile(proofPath,'utf8'));
+            if(Date.now()-proof.checkedAt<240000)return proof;
+            execFileSync('python3',['deployment-proof.py',proofPath,process.env.EXPECTED_RULES],{stdio:'ignore'});
+            const current=JSON.parse(await readFile(proofPath,'utf8'));
+            for(const field of ['projectId','ownerUid','rulesHash','hostingHash','writerAuditHash']){
+             if(current[field]!==proof[field])throw Error('Master deployment changed during inspection.');
+            }
+            return current;
+           },""")
           old="   console.log('Preview queue:',p.status,'blocker count:',p.blockerCount??0);"
           assert s.count(old)==1
           extra="""\n   // Only wait briefly for an explicitly authenticated confirmation. Never auto-confirm.\n   if(p.status==='preview-ready'&&p.blockerCount===0){\n    for(let i=0;i<30;i++){\n     await new Promise(resolve=>setTimeout(resolve,3000));\n     const result=await q.executeOne();\n     if(result.status!=='idle'){console.log('Confirmed execution:',result.status);break;}\n    }\n   }"""
