@@ -12,7 +12,8 @@
     "test:atomic-epoch-emulator": "node atomic-epoch-emulator-test.mjs",
     "test:integrated-worker-emulator": "node integrated-worker-emulator-test.mjs",
     "test:migration-commit-emulator": "node migration-commit-emulator-test.mjs",
-    "test:client-allocator-emulator": "node client-allocator-emulator-test.mjs"
+    "test:client-allocator-emulator": "node client-allocator-emulator-test.mjs",
+    "test:visitor-allocator-emulator": "node visitor-allocator-emulator-test.mjs"
   },
   "dependencies": {
     "firebase-admin": "14.6.0"
