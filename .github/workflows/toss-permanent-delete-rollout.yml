@@ -571,7 +571,7 @@ jobs:
           MASTER_QUOTA_PROBE_ONLY: ${{ inputs.master_quota_probe_only }}
         run: |
           python3 - <<'PY'
-          import json,os,re,urllib.request,urllib.error
+          import json,os,random,re,time,urllib.request,urllib.error
           p=os.environ['SCHOOL_PROJECT']
           with urllib.request.urlopen('https://'+p+'.web.app/bootstrap.js',timeout=20) as r:b=r.read().decode()
           config=set(re.findall(r"['\"]?projectId['\"]?\s*:\s*['\"]([^'\"]+)['\"]",b))
@@ -581,26 +581,39 @@ jobs:
           headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
           url=base+'/advanceOwnerWorkspace/'+owner[0]+'?mask.fieldPaths=revision'
           req=urllib.request.Request(url,headers=headers)
-          try:
-              with urllib.request.urlopen(req,timeout=20):ready='true'
-          except urllib.error.HTTPError as e:
-              if e.code==429:
+          probe_only=os.environ.get('MASTER_QUOTA_PROBE_ONLY')=='true'
+          backoff=(20,55) if os.environ['GITHUB_EVENT_NAME']=='workflow_dispatch' and not probe_only else ()
+          for attempt in range(len(backoff)+1):
+              try:
+                  with urllib.request.urlopen(req,timeout=20):ready='true'
+                  break
+              except urllib.error.HTTPError as e:
+                  if e.code==404:
+                      ready='false'
+                      break
+                  if e.code!=429:
+                      raise SystemExit('Workspace metadata HTTP '+str(e.code)) from None
                   try:
                       error=json.loads(e.read(16384)).get('error',{})
+                      if not isinstance(error,dict):
+                          error={}
                   except (ValueError,AttributeError):
                       error={}
                   message=str(error.get('message','')).lower()
-                  reasons={str(d.get('reason','')) for d in error.get('details',[]) if isinstance(d,dict)}
+                  reasons={str(d.get('reason','')) for d in (error.get('details') or []) if isinstance(d,dict)}
                   category='resource-exhausted'
                   if 'per day' in message or 'daily' in message or 'DAILY_LIMIT_EXCEEDED' in reasons:
                       category='daily-quota'
                   elif 'rate limit' in message or 'per minute' in message or 'RATE_LIMIT_EXCEEDED' in reasons:
                       category='rate-limit'
-                  retry_after=e.headers.get('Retry-After','')
-                  summary={'http':429,'category':category,'retryAfterSeconds':int(retry_after) if re.fullmatch(r'[0-9]{1,8}',retry_after) else None}
-                  raise SystemExit('MASTER_FIRESTORE_PROBE: '+json.dumps(summary))
-              if e.code!=404:raise SystemExit('Workspace metadata HTTP '+str(e.code))
-              ready='false'
+                  header=e.headers.get('Retry-After','')
+                  retry_after=int(header) if re.fullmatch(r'[0-9]{1,8}',header) else None
+                  summary={'http':429,'category':category,'retryAfterSeconds':retry_after}
+                  if attempt>=len(backoff) or category=='daily-quota' or (retry_after is not None and retry_after>90):
+                      raise SystemExit('MASTER_FIRESTORE_PROBE: '+json.dumps(summary)) from None
+                  delay=max(backoff[attempt]+random.randint(0,5),retry_after or 0)
+                  print('MASTER_FIRESTORE_RETRY:',json.dumps({**summary,'waitSeconds':delay}),flush=True)
+                  time.sleep(delay)
           if ready=='false':
               print('WAITING_OWNER_WORKSPACE: awaiting first real Owner save; no artificial records.')
 
@@ -625,7 +638,7 @@ jobs:
                   raise SystemExit('MASTER_IDLE_CHECK: malformed Firestore query response')
               return any('document' in row for row in rows)
 
-          if os.environ.get('MASTER_QUOTA_PROBE_ONLY')=='true':
+          if probe_only:
               print('MASTER_FIRESTORE_PROBE: '+json.dumps({'http':200 if ready=='true' else 404}))
               ready='false'
           elif ready=='true' and os.environ['GITHUB_EVENT_NAME']=='schedule':
