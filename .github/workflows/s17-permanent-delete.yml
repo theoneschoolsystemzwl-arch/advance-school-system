@@ -1421,7 +1421,7 @@ jobs:
           from pathlib import Path
           import os,re
           p=os.environ['SCHOOL_PROJECT']
-          assert re.fullmatch(r'(advance-school-system-zwl-2026|toss-school-(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen))',p)
+          assert re.fullmatch(r'(advance-school-system-zwl-2026|toss-school-(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen))',p)
           for f in ('preview-hosting-deploy.py','deployment-proof.py','activation-inventory.mjs','activation-lock.mjs','migration-commit.mjs','activation-runner.mjs','production-queue-runner.mjs','activation-preflight.mjs'):
               path=Path(f);s=path.read_text()
               assert 'toss-school-seventeen' in s
