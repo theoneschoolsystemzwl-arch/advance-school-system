@@ -9,6 +9,10 @@ on:
         description: Read masked Master deletion queue status without modifying school data
         type: boolean
         default: false
+      master_quota_probe_only:
+        description: Make one masked Master Firestore read and report its status
+        type: boolean
+        default: false
   schedule:
     - cron: '1-59/5 * * * *'
     # Verified per-school release proofs remain pinned for each scheduled worker.
@@ -20,7 +24,7 @@ jobs:
     concurrency:
       group: toss-permanent-delete-${{ matrix.project }}
       cancel-in-progress: false
-    if: (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
+    if: (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && (contains(github.event.head_commit.message, '[visitor-profile]') || contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[master-auth-certificate]') || contains(github.event.head_commit.message, '[instant-delete-audit]')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -463,7 +467,7 @@ jobs:
           fi
 
   remaining-iam-audit:
-    if: (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    if: (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && inputs.master_diagnostic_only != true && inputs.master_quota_probe_only != true && github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -556,9 +560,10 @@ jobs:
         env:
           SCHOOL_PROJECT: ${{ matrix.project }}
           ACCESS_TOKEN: ${{ steps.peek.outputs.access_token }}
+          MASTER_QUOTA_PROBE_ONLY: ${{ inputs.master_quota_probe_only }}
         run: |
           python3 - <<'PY'
-          import os,re,urllib.request,urllib.error
+          import json,os,re,urllib.request,urllib.error
           p=os.environ['SCHOOL_PROJECT']
           with urllib.request.urlopen('https://'+p+'.web.app/bootstrap.js',timeout=20) as r:b=r.read().decode()
           config=set(re.findall(r"['\"]?projectId['\"]?\s*:\s*['\"]([^'\"]+)['\"]",b))
@@ -569,7 +574,25 @@ jobs:
           try:
               with urllib.request.urlopen(req,timeout=20):ready='true'
           except urllib.error.HTTPError as e:
+              if e.code==429:
+                  try:
+                      error=json.loads(e.read(16384)).get('error',{})
+                  except (ValueError,AttributeError):
+                      error={}
+                  message=str(error.get('message','')).lower()
+                  reasons={str(d.get('reason','')) for d in error.get('details',[]) if isinstance(d,dict)}
+                  category='resource-exhausted'
+                  if 'per day' in message or 'daily' in message or 'DAILY_LIMIT_EXCEEDED' in reasons:
+                      category='daily-quota'
+                  elif 'rate limit' in message or 'per minute' in message or 'RATE_LIMIT_EXCEEDED' in reasons:
+                      category='rate-limit'
+                  retry_after=e.headers.get('Retry-After','')
+                  summary={'http':429,'category':category,'retryAfterSeconds':int(retry_after) if re.fullmatch(r'[0-9]{1,8}',retry_after) else None}
+                  raise SystemExit('MASTER_FIRESTORE_PROBE: '+json.dumps(summary))
               if e.code!=404:raise SystemExit('Workspace metadata HTTP '+str(e.code))
+              ready='false'
+          if os.environ.get('MASTER_QUOTA_PROBE_ONLY')=='true':
+              print('MASTER_FIRESTORE_PROBE: '+json.dumps({'http':200 if ready=='true' else 404}))
               ready='false'
           with open(os.environ['GITHUB_OUTPUT'],'a') as out:out.write('ready='+ready+'\n')
           if ready=='false':print('WAITING_OWNER_WORKSPACE: awaiting first real Owner save; no artificial records.')
