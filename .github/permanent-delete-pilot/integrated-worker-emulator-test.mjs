@@ -19,6 +19,9 @@ try{
  const state={school:{name:'Synthetic'},employeeDirectory:{records:{O1:{role:'Owner',employeeId:'EMP1'},A1:{role:'Admin',employeeId:'EMP2'},A10:{role:'Admin',employeeId:'EMP20'}}},academic:{familyRegistry:{parents:{},students:{}},sessions:[{id:'2023',teacherMembership:{A1:{id:'A1'},A10:{id:'A10'}}}],archivedSessions:[]}};
  await root.set({snapshot:JSON.stringify(state),revision:1});
  const chunk=root.collection('chunks').doc('g'+'a'.repeat(32)+'-0');await chunk.set({content:'old A1 synthetic data'});
+ const obsolete=[];
+ for(let i=0;i<24;i++){const ref=root.collection('chunks').doc('g'+i.toString(16).padStart(32,'0')+'-0');await ref.set({content:'obsolete A1 snapshot '+i});obsolete.push(ref);}
+
  await db.doc('advanceSparkAccounts/A1').set({id:'A1',uid:oldUid,alias,status:'active'});
  await db.doc('advanceSparkRoutes/A1').set({alias});
  await db.doc('advanceSparkAccounts/A10').set({id:'A10',name:'Unrelated synthetic'});
@@ -37,6 +40,7 @@ try{
  assert.ok(!(await db.doc('advanceSparkRoutes/A1').get()).exists);
  assert.ok(!(await db.doc('advanceStaffPayroll/2023/months/A1_2023-01').get()).exists);
  assert.ok(!(await chunk.get()).exists);
+ for(const ref of obsolete)assert.ok(!(await ref.get()).exists);
  assert.ok((await db.doc('advanceSparkAccounts/A10').get()).exists);
  assert.deepEqual((await db.doc('advanceStaffRegistry/identity').get()).data().ids,{O1:'EMP1',A10:'EMP20'});
  assert.equal((await db.doc('advancePermanentDeleteControl/state').get()).data().epoch,2);

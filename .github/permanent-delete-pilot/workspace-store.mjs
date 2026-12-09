@@ -57,16 +57,24 @@ export function createWorkspaceStore({db,projectId,ownerUid,timestamp}){
  }
  async function purgeReviewedChunks(lock,reviewed){
   if(lock.projectId!==projectId||!Array.isArray(reviewed)||reviewed.some(x=>!/^g[a-f0-9]{32}-[0-9]{1,3}$/.test(x.id)||!/^[a-f0-9]{64}$/.test(x.hash)))fail('Reviewed historical chunk evidence required.');
-  for(const record of reviewed){
-   const current=await loadWorkspace(db,ownerUid);
-   if(current.revision!==lock.revision+1||current.activeChunks.includes(record.id))fail('Cannot purge a live or unverified chunk.');
+  if(new Set(reviewed.map(x=>x.id)).size!==reviewed.length)fail('Duplicate historical chunk evidence.');
+  const current=await loadWorkspace(db,ownerUid);
+  if(current.revision!==lock.revision+1||reviewed.some(record=>current.activeChunks.includes(record.id)))fail('Cannot purge a live or unverified chunk.');
+  // Verify the fixed manifest once, then use its exact update time inside
+  // every transaction. Reloading the whole workspace for each of hundreds
+  // of obsolete chunks makes a fenced operation unnecessarily slow.
+  for(let start=0;start<reviewed.length;start+=10){
+   const batch=reviewed.slice(start,start+10);
    await db.runTransaction(async tx=>{
-    const ref=root.collection('chunks').doc(record.id);
-    const [state,manifest,snapshot]=await Promise.all([tx.get(control),tx.get(root),tx.get(ref)]);
+    const refs=batch.map(record=>root.collection('chunks').doc(record.id));
+    const [state,manifest,...snapshots]=await Promise.all([tx.get(control),tx.get(root),...refs.map(ref=>tx.get(ref))]);
     if(!validFence(state.data(),lock)||manifest.data()?.revision!==current.revision||String(manifest.updateTime?.seconds)+':'+String(manifest.updateTime?.nanoseconds)!==current.updateTime)fail('Historical cleanup fence changed.');
-    if(!snapshot.exists)return;
-    if(typeof snapshot.data().content!=='string'||hash(snapshot.data().content)!==record.hash)fail('Historical chunk changed after review.');
-    tx.delete(ref);
+    for(let i=0;i<batch.length;i++){
+     const snapshot=snapshots[i],record=batch[i];
+     if(!snapshot.exists)continue;
+     if(typeof snapshot.data().content!=='string'||hash(snapshot.data().content)!==record.hash)fail('Historical chunk changed after review.');
+    }
+    for(let i=0;i<batch.length;i++)if(snapshots[i].exists)tx.delete(refs[i]);
    });
   }
  }
