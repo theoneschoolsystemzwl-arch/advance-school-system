@@ -463,11 +463,11 @@ jobs:
           def inspect(p):
               b=h.fetch(p);s=b.decode('utf-8')
               return (p,hashlib.sha256(b).hexdigest(),{
-                  'firebaseSdk':bool(re.search(r'firebase-firestore(?:\\.js)?|firebase/firestore',s)),
+                  'firebaseSdk':bool(re.search(r'firebase-firestore(?:\.js)?|firebase/firestore',s)),
                   'firestoreRest': 'firestore.googleapis.com' in s,
-                  'sdkWrites':len(re.findall(r'\\b(?:setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction)\\s*\\(',s)),
-                  'legacyStorage':bool(re.search(r'\\b(?:localStorage|sessionStorage|indexedDB)\\b',s)),
-                  'workerCaches':bool(re.search(r'\\bcaches\\.(?:open|match|put)',s)),
+                  'sdkWrites':len(re.findall(r'\b(?:setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction)\s*\(',s)),
+                  'legacyStorage':bool(re.search(r'\b(?:localStorage|sessionStorage|indexedDB)\b',s)),
+                  'workerCaches':bool(re.search(r'\bcaches\.(?:open|match|put)',s)),
                   'epochWrapper':'pinClientEpoch' in s or 'tossPinnedEpoch' in s
               })
           with ThreadPoolExecutor(max_workers=5) as pool:rows=list(pool.map(inspect,assets))
