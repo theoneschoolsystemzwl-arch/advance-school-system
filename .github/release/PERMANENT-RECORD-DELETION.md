@@ -180,3 +180,7 @@ synthetic suites pass. The service strictly requires independently verified
 deployment certification, a complete planner, Storage coverage and generation
 verification. These conditions are not satisfied on School 17; no execution
 endpoint or client delete button is deployed.
+
+
+## School-local Storage deletion adapter (review only)
+`storage-maintenance.cjs` introduces a fail-closed, school-scoped inventory and exact-generation mutation contract. It checks the active maintenance fence, plan hash, reserved IDs, canonical bucket, complete historical and soft-deleted generation inventory, verified ownership, generation and metageneration preconditions, and final absence of every confirmed generation. Retention or soft-delete policies, stale metadata, ambiguous ownership, cross-school buckets, incomplete enumeration and newly discovered targets block removal or ID release. The new synthetic test checks all these cases, preserves AC10 when removing AC1, and confirms retry behavior. All twelve synthetic suites pass. The module requires a trusted production inventory/classifier, a generation-specific provider adapter, and deployed fence certification; none are installed by this review commit. No real Storage files were read or removed. Do not weaken retention policies or expand shared deployment IAM to make this pass.
