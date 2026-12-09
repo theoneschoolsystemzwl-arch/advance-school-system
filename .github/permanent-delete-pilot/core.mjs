@@ -124,7 +124,9 @@ export function planWorkspace(state,request,boundProject=PILOT_PROJECT) {
 export function reserveSerial({prefix,next,released=[],occupied=[]}){
   if(!/^(?:A|T|E|EMP|AC|ST|TV|PV|AV|V)$/.test(prefix)||!Number.isSafeInteger(next)||next<1)fail('Invalid serial state.');
   const used=new Set(occupied);
-  const pool=[...new Set(released)].filter(n=>Number.isSafeInteger(n)&&n>=1&&n<=999999999&&!(prefix==='EMP'&&n===1)).sort((a,b)=>a-b);
+  // An occupied number contradicts its old release certificate. Remove it
+  // permanently from the release pool; a later gap is NOT fresh purge proof.
+  const pool=[...new Set(released)].filter(n=>Number.isSafeInteger(n)&&n>=1&&n<=999999999&&!(prefix==='EMP'&&n===1)&&!used.has(prefix+n)).sort((a,b)=>a-b);
   const free=pool.find(n=>!used.has(prefix+n));
   let n=free??Math.max(next,prefix==='EMP'?2:1);
   while(used.has(prefix+n))n++;

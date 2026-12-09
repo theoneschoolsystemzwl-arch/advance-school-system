@@ -84,8 +84,10 @@ test('unreviewed references and visitor-to-staff links are detected instead of e
   assert.ok(v.nextWorkspace.employeeDirectory.records.T2);
 });
 test('only certified freed serials reused; occupied numbers and Owner bypassed',()=>{
-  assert.deepEqual(reserveSerial({prefix:'A',next:11,released:[1,2],occupied:['A1','A10']}),{id:'A2',next:11,released:[1]});
+  assert.deepEqual(reserveSerial({prefix:'A',next:11,released:[1,2],occupied:['A1','A10']}),{id:'A2',next:11,released:[]});
   assert.equal(reserveSerial({prefix:'A',next:11,occupied:['A10']}).id,'A11');
+  const a=reserveSerial({prefix:'A',next:11,released:[1],occupied:['A1']});
+  assert.equal(reserveSerial({prefix:'A',next:a.next,released:a.released,occupied:[]}).id,'A12');
   assert.equal(reserveSerial({prefix:'EMP',next:1,released:[1]}).id,'EMP2');
 });
 test('any missing cleanup proof prevents serial release',()=>{

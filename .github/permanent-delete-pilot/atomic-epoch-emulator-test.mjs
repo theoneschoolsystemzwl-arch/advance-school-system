@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {initializeApp,deleteApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
 import {getFirestore} from 'firebase-admin/firestore';
+import {createFenceStore} from './fence-store.mjs';
 const projectId=process.env.TOSS_EMULATOR_PROJECT||'advance-school-system-zwl-2026',ownerUid='synthetic-toss-owner';
 if(!['advance-school-system-zwl-2026','toss-school-seventeen'].includes(projectId))throw Error('Unapproved local synthetic project');
 const local=v=>/^(127\.0\.0\.1|localhost):\d+$/.test(v||'');
@@ -70,5 +71,24 @@ try{
  assert.equal(await commit(refreshed,[{delete:name('advanceSparkAccounts/A1')},stamp(ownerUid,2)]),403); // legacy client restriction retained
  assert.equal(await commit(refreshed,[{delete:name('advanceRolePanels/A1')},stamp(ownerUid,2)]),200);
  assert.equal(await commit(refreshed,[update('advancePermanentDeleteControl/state','try'),stamp(ownerUid,2)]),403);
+ // Idempotent same-commit serial allocation for linked role/employee and family/student IDs.
+ for(const [p,next,released] of [['A',11,[1]],['EMP',21,[2]],['AC',11,[1]],['ST',20,[1,2]]])
+   await db.doc('advancePermanentDeleteSerials/'+p).set({projectId,next,released});
+ const store=createFenceStore({db,projectId,ownerUid,atomicStamp:true});
+ const reservationId=randomUUID();
+ const [a,b,c]=await Promise.all([
+  store.reserveMany({reservationId,prefixes:['A','EMP'],occupied:[]}),
+  store.reserveMany({reservationId,prefixes:['A','EMP'],occupied:[]}),
+  store.reserveMany({reservationId:randomUUID(),prefixes:['A','EMP'],occupied:[]})]);
+ assert.deepEqual(a,b);
+ assert.equal(new Set([...a.ids,...c.ids]).size,4);
+ assert.deepEqual(new Set([...a.ids,...c.ids]),new Set(['A1','EMP2','A11','EMP21']));
+ const family=await store.reserveMany({reservationId:randomUUID(),prefixes:['AC','ST','ST','ST'],occupied:[]});
+ assert.deepEqual(family.ids,['AC1','ST1','ST2','ST20']);
+ await assert.rejects(store.reserveMany({reservationId,prefixes:['T','EMP'],occupied:[]}),/mismatched/);
+ assert.equal(await commit(refreshed,[update('advancePermanentDeleteReservations/'+reservationId,'attempt'),stamp(ownerUid,2)]),403);
+ await control.update({epoch:3});await db.doc('advancePermanentDeleteEpoch/state').update({epoch:3});
+ await assert.rejects(store.reserveMany({reservationId,prefixes:['A','EMP'],occupied:[]}),/stale/);
+ console.log('PASS: atomic role/EMP and family/student group reservations, unique concurrent results, exact idempotent retry, old epoch receipt refused.');
  console.log('PASS: actual reviewed rules; same-commit stamp mandatory; stale clients with refreshed Auth token cannot recreate OR delete new A1; unrelated A10 preserved; control remains server-only.');
 }finally{await deleteApp(app)}

@@ -97,5 +97,38 @@ export function createFenceStore({db,projectId,ownerUid,atomicStamp=false}){
       return allocation.id;
     });
   }
-  return Object.freeze({acquireFence,quarantine,finalizeAndRelease,reserve});
+  // For a staff role + EMP pair or a family + several pupils. Nothing is
+  // returned before ALL serials and the retry receipt commit atomically.
+  // A lost/abandoned reservation is not auto-released or put back in a pool.
+  async function reserveMany({reservationId,prefixes,occupied}){
+    if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(reservationId||'')||
+      !Array.isArray(prefixes)||!prefixes.length||prefixes.length>6||prefixes.some(p=>!serialPattern.test(p+'1'))||
+      !Array.isArray(occupied)||occupied.some(x=>typeof x!=='string'||!serialPattern.test(x)))fail('Invalid batch allocator request.');
+    const receipt=db.doc('advancePermanentDeleteReservations/'+reservationId);
+    const unique=[...new Set(prefixes)];
+    return db.runTransaction(async tx=>{
+      const [control,prior,mirror,...snapshots]=await Promise.all([tx.get(stateRef),tx.get(receipt),atomicStamp?tx.get(epochRef):null,...unique.map(p=>tx.get(poolRef(p)))]);
+      const state=control.data();
+      if(state?.projectId!==projectId||state.locked!==false||state.migrationReady!==true)fail('Allocator not enabled.');
+      verifyMirror(state,mirror?.data());
+      if(prior.exists){
+        const r=prior.data();
+        if(r.projectId!==projectId||r.epoch!==state.epoch||JSON.stringify(r.prefixes)!==JSON.stringify(prefixes)||!Array.isArray(r.ids)||r.ids.length!==prefixes.length)fail('Reservation receipt is stale or mismatched.');
+        return {projectId,epoch:r.epoch,ids:r.ids,reservationId};
+      }
+      const pools=new Map(unique.map((p,i)=>[p,snapshots[i].data()]));
+      const used=new Set(occupied),ids=[];
+      for(const prefix of prefixes){
+        const p=pools.get(prefix);
+        if(p?.projectId!==projectId||!Number.isSafeInteger(p.next)||!Array.isArray(p.released))fail('Allocator not migrated.');
+        const a=reserveSerial({prefix,next:p.next,released:p.released,occupied:[...used]});
+        pools.set(prefix,{...p,next:a.next,released:a.released,epoch:state.epoch});
+        ids.push(a.id);used.add(a.id);
+      }
+      for(const [prefix,p] of pools)tx.set(poolRef(prefix),p);
+      tx.create(receipt,{projectId,epoch:state.epoch,prefixes,ids});
+      return {projectId,epoch:state.epoch,ids,reservationId};
+    });
+  }
+  return Object.freeze({acquireFence,quarantine,finalizeAndRelease,reserve,reserveMany});
 }

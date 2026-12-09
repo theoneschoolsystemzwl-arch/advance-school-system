@@ -78,6 +78,7 @@ insert=r'''
     }
     match /advancePermanentDeleteControl/{doc=**} { allow read, write: if false; }
     match /advancePermanentDeleteSerials/{doc=**} { allow read, write: if false; }
+    match /advancePermanentDeleteReservations/{doc=**} { allow read, write: if false; }
     match /advancePermanentDeleteOperations/{doc=**} { allow read, write: if false; }
 '''
 if atomic:
@@ -109,6 +110,7 @@ if atomic:
     }
     match /advancePermanentDeleteControl/{doc=**} { allow read, write: if false; }
     match /advancePermanentDeleteSerials/{doc=**} { allow read, write: if false; }
+    match /advancePermanentDeleteReservations/{doc=**} { allow read, write: if false; }
     match /advancePermanentDeleteOperations/{doc=**} { allow read, write: if false; }
     match /advancePermanentDeleteEpoch/state {
       allow get: if true;

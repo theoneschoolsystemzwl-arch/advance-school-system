@@ -86,3 +86,15 @@ other direct SDK paths, all allocators, storage/backups and the actual School 17
 rules budget remain deployment gates. Local staging matched Master and all 17
 bootstrap shapes, without publishing them. Old clients with freshly refreshed
 Auth token cannot revive records using an old epoch, including synthetic A1.
+
+The candidate passed the actual School 17 live rules copy (run 48321579937)
+after adapting the exact legacy applicant-intake rule path. No live fence
+deployment. Local emulator also passed 160 simultaneous workspace chunks,
+fresh/locked/stale anonymous intake, same-commit marker replay protection, and
+idempotent atomic multi-serial reservations for staff role+EMP and AC+ST family.
+A released serial observed occupied now loses its stale release certificate;
+a later gap cannot recycle it without new verified deletion. Reservations
+carry the epoch and are server-private; retries cannot consume duplicate IDs.
+The managed bucket/database/backup metadata list calls returned HTTP 403 under
+the existing shared release identity (run 48321580055), so backup absence is
+not certified.
