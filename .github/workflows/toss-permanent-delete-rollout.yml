@@ -763,6 +763,7 @@ jobs:
           const app=initializeApp({projectId,credential:applicationDefault()});
           try {
             const db=getFirestore(app);
+            db.settings({preferRest:true});
             const c=(await db.doc('advancePermanentDeleteQueue/state').get()).data()||{};
             console.log('QUEUE_STATE:',JSON.stringify({previewEnabled:c.previewEnabled===true,executionEnabled:c.executionEnabled===true}));
             const statuses=new Set(['preview-requested','preview-running','preview-ready','preview-rejected','execute-requested','executing','execution-unverified','verified-deleted']);
@@ -932,6 +933,9 @@ jobs:
             python3 - <<'PY'
           from pathlib import Path
           q=Path('production-queue-runner.mjs');s=q.read_text()
+          init=" const db=getFirestore(app),auth=getAuth(app);"
+          assert s.count(init)==1
+          s=s.replace(init,init+"\n db.settings({preferRest:true});")
           source="   readDeploymentProof:async()=>JSON.parse(await readFile(proofPath,'utf8')),"
           assert s.count(source)==1
           s="import {execFileSync} from 'node:child_process';\n"+s.replace(source,"""   readDeploymentProof:async()=>{
