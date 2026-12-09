@@ -5,6 +5,17 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      school_id:
+        description: 'School to update'
+        type: choice
+        required: true
+        default: 'ALL'
+        options: ['ALL', 'S10', 'S11', 'S12', 'S13', 'S14', 'S15', 'S16', 'S17']
+      release_number:
+        description: 'Exact verified Master release number (blank = current)'
+        type: string
+        required: false
   push:
     branches: [main]
     paths: ['.github/workflows/schools-ten-seventeen-master-updates.yml']
@@ -17,7 +28,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   install:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
+    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[manual-controls]')) && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -38,9 +49,14 @@ jobs:
         id: verified_master
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUESTED_RELEASE: ${{ inputs.release_number }}
         run: |
           set -euo pipefail
           curl -fsS --retry 3 "https://advance-school-system-zwl-2026.web.app/release-version.json?t=$GITHUB_RUN_ID" > live.json
+          if [[ -n "$REQUESTED_RELEASE" ]]; then
+            [[ "$REQUESTED_RELEASE" =~ ^[1-9][0-9]*$ ]]
+            [[ "$(jq -er '.releaseNumber' live.json)" == "$REQUESTED_RELEASE" ]] || { echo 'Selected release no longer current; refresh school versions'; exit 1; }
+          fi
           sha=$(jq -er 'select(.edition=="master")|.version' live.json)
           [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/advance-production-hosting.yml/runs?head_sha=$sha&status=success&branch=main" --jq '.workflow_runs[0].id')
@@ -72,6 +88,7 @@ jobs:
       - name: Resolve the installed school and check update eligibility
         id: scope
         env:
+          REQUESTED_SCHOOL: ${{ inputs.school_id }}
           ADVANCE_SCHOOL_REGISTRY: ${{ secrets.ADVANCE_SCHOOL_REGISTRY }}
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |
@@ -82,6 +99,10 @@ jobs:
           sys.argv=['bootstrap-school-owners.py','reviewed','private-school.json']
           ctx=runpy.run_path('.github/release/bootstrap-school-owners.py')
           sid=os.environ['SCHOOL_ID']
+          chosen=os.environ.get('REQUESTED_SCHOOL','')
+          if chosen and chosen!='ALL':
+              assert chosen in {f'S{i:02}' for i in range(10,18)}
+              if sid!=chosen: sys.exit(0)
           registry=ctx['c'].m.registry()
           row=next(x for x in registry['schools'] if x['id']==sid)
           if row['state']!='unprovisioned':

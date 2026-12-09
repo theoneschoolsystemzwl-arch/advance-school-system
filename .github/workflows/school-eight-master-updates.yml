@@ -5,6 +5,17 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      school_id:
+        description: 'School to update'
+        type: choice
+        required: true
+        default: 'S08'
+        options: ['S08']
+      release_number:
+        description: 'Exact verified Master release number (blank = current)'
+        type: string
+        required: false
   push:
     branches: [main]
     paths: ['.github/workflows/school-eight-master-updates.yml']
@@ -17,7 +28,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify-school-eight-access:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
+    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[manual-controls]')) && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -47,7 +58,7 @@ jobs:
           PY
   install:
     needs: verify-school-eight-access
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
+    if: github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[manual-controls]')) && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -62,9 +73,14 @@ jobs:
         id: verified_master
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUESTED_RELEASE: ${{ inputs.release_number }}
         run: |
           set -euo pipefail
           curl -fsS --retry 3 "https://advance-school-system-zwl-2026.web.app/release-version.json?t=$GITHUB_RUN_ID" > live.json
+          if [[ -n "$REQUESTED_RELEASE" ]]; then
+            [[ "$REQUESTED_RELEASE" =~ ^[1-9][0-9]*$ ]]
+            [[ "$(jq -er '.releaseNumber' live.json)" == "$REQUESTED_RELEASE" ]] || { echo 'Selected release no longer current; refresh school versions'; exit 1; }
+          fi
           sha=$(jq -er 'select(.edition=="master")|.version' live.json)
           [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/advance-production-hosting.yml/runs?head_sha=$sha&status=success&branch=main" --jq '.workflow_runs[0].id')
