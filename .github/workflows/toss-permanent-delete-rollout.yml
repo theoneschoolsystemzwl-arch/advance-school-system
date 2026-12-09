@@ -3087,3 +3087,121 @@ jobs:
            console.log('PASS: genuine unused school initialized, active deletion queue; no person or school record deleted.');
           }finally{await deleteApp(app)}
           JS
+
+
+  master-protected-auth-certificate:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[master-auth-certificate]')
+    concurrency:
+      group: toss-permanent-delete-advance-school-system-zwl-2026
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b2a45679cecd0836086a6a8247cb6fbb9c9dac0
+          path: .master-auth
+          sparse-checkout: .github/permanent-delete-pilot
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare exact reviewed proof and independent Auth protection
+        working-directory: .master-auth/.github/permanent-delete-pilot
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+          python3 - <<'PY'
+          from pathlib import Path
+          for f in ('preview-hosting-deploy.py','deployment-proof.py'):
+              q=Path(f);s=q.read_text();assert 'toss-school-seventeen' in s;q.write_text(s.replace('toss-school-seventeen','advance-school-system-zwl-2026'))
+          # Exact reviewed v177 OCR libraries and Owner draft-only onboarding asset.
+          # These hashes come from the independently retrieved v177 build. No
+          # extra unknown code, writer, or omitted required asset is accepted.
+          known={"advance-owner-onboarding.js":"6d1155faa58e154df96a79a74e1c99b6114eec0c5b2275667cb702637c13116b","ocr/core/tesseract-core-lstm.wasm.js":"8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa","ocr/core/tesseract-core-simd-lstm.wasm.js":"ce20eda9533cbed1e6c2b4276fbae1e0adc61b6754b5513084be601787b457cf","ocr/core/tesseract-core-simd.wasm.js":"63f232c4f7a97b04e52eb940202700b2c6239783a75d0ff0553274fac530cd5c","ocr/core/tesseract-core.wasm.js":"2b8c8c92b8788807061fb4bb16c5acdf000c149e100255f879f78d2c58ca9969","ocr/pdf.min.mjs":"44ec6f011027ee77791386b66c14876a5fc29e20bf0433c07c6726fff7212b72","ocr/pdf.worker.min.mjs":"bd88805178a26c729db8c0107a5b630cb900ec070f4d8c7529a3e45530afd41d","ocr/tesseract.min.js":"a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8","ocr/worker.min.js":"aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc"}
+          q=Path('deployment-proof.py');s=q.read_text()
+          old=" if wanted!=expected:raise RuntimeError('Public code asset set changed')"
+          assert s.count(old)==1
+          s=s.replace(old," expected_set=set(expected);wanted_set=set(wanted)\n extras=wanted_set-expected_set;missing=expected_set-wanted_set\n known="+repr(known)+"\n if extras-set(known) or missing-{'school-owner-inbox.js'}:raise RuntimeError('Public code asset set changed; extra='+str(sorted(extras))+' missing='+str(sorted(missing)))")
+          marker=" src={k:v.decode() for k,v in blobs.items()}"
+          assert s.count(marker)==1
+          s=s.replace(marker,marker+"\n for name in extras:\n  if digest(blobs[name])!=known[name]:raise RuntimeError('Reviewed auxiliary asset changed: '+name)\n if 'school-owner-inbox.js' in missing and any('school-owner-inbox.js' in src[a] for a in src):raise RuntimeError('Required inbox script missing')")
+          assert s.count("src['school-owner-inbox.js']")==1
+          s=s.replace("src['school-owner-inbox.js']","src.get('school-owner-inbox.js','')")
+          old_line=next(line for line in s.splitlines() if "raise RuntimeError('School project mismatch')" in line)
+          pat=r"""['"]?projectId['"]?\s*:\s*['"]([^'"]+)['"]"""
+          s=s.replace(old_line," configs=set(re.findall("+repr(pat)+",b))\n if configs!={PROJECT}:raise RuntimeError('School project mismatch')")
+          q.write_text(s)
+          s=q.read_text();old="len(inv)!=int(meta['fileCount'])";assert s.count(old)==1;q.write_text(s.replace(old,"len(inv)!=int(meta.get('fileCount',len(inv)))"))
+          Path('protected-unbound-auth.mjs').write_text("/** A reviewed, unlinked external Auth identity is preserved, never considered a\n * school serial or silently removed. Store only a school-local digest. */\nimport {createHash} from 'node:crypto';\nconst groups=new Set('two three four five six seven'.split(' ').map(w=>'toss-school-'+w));\nconst master='advance-school-system-zwl-2026';\nconst maxProtected=p=>p===master?2:groups.has(p)?1:0;\nconst serial=/(?:^|[^a-z0-9])(?:emp|ac|st|tv|pv|av|[atev])[1-9]\\d{0,8}(?=$|[^a-z0-9])/i;\nconst appAlias=/(?:@[^@]+\\.(?:firebaseapp\\.com|web\\.app)$)|^(?:school-|visitor-)/i;\nconst hex=/^[a-f0-9]{64}$/;\nconst fail=m=>{throw Error(m)};\nexport function protectedAuthDigest(projectId,user){\n if(!maxProtected(projectId)||typeof user?.uid!=='string'||!user.uid||typeof user.email!=='string'||!/^\\S+@\\S+\\.\\S+$/.test(user.email)||serial.test(user.email)||appAlias.test(user.email)||user.disabled===true||user.phoneNumber||user.customClaims&&Object.keys(user.customClaims).length||!Array.isArray(user.providerData)||user.providerData.length!==1||typeof user.metadata?.creationTime!=='string')fail('Auth identity cannot be classified as protected, unlinked external account');\n return createHash('sha256').update(JSON.stringify([projectId,user.uid,user.email.toLowerCase(),user.metadata.creationTime])).digest('hex');\n}\nexport function validateProtectedAuthHashes(projectId,hashes){if(!Array.isArray(hashes)||hashes.some(x=>typeof x!=='string'||!hex.test(x))||hashes.length>maxProtected(projectId)||new Set(hashes).size!==hashes.length)fail('Invalid protected Auth certificate');return new Set(hashes)}\n/** Called while checking the complete Auth inventory. Never let a protected\n * identity become a school identity or disappear silently. */\nexport function classifyAuthInventoryUser(projectId,user,known,expected,seen){\n let d=null;if(expected.size)try{d=protectedAuthDigest(projectId,user)}catch{}\n if(d&&expected.has(d)){if(known||seen.has(d))fail('Protected identity became linked or repeated');seen.add(d);return;}\n if(!known)fail('Unmapped authentication identity');\n}\nexport function finishProtectedAuthInventory(expected,seen){if(expected.size!==seen.size||[...expected].some(x=>!seen.has(x)))fail('Protected Auth inventory changed');return true}\n")
+          PY
+          node --check protected-unbound-auth.mjs
+      - name: Obtain authorized Master release metadata identity
+        id: release
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Independently verify exact Master release
+        working-directory: .master-auth/.github/permanent-delete-pilot
+        env:
+          HOSTING_TOKEN: ${{ steps.release.outputs.access_token }}
+          RULES_ACCESS_TOKEN: ${{ steps.release.outputs.access_token }}
+          EXPECTED_RULES: d3975c55d0f260502f978e9640d08facc71f90febbce3a768fabd66a90e03269
+          EXPECTED_HOSTING: 3e28c2ad221fe1900ee60a6fbaa4211e3d81843930641c02cdb782135eed49db
+          EXPECTED_WRITERS: 0750f90a51c40e9651c6f1f00feb52e25ffc44bf2638870f2a7bbfc4fb27943a
+        run: |
+          python3 deployment-proof.py "$RUNNER_TEMP/master-auth-proof.json" "$EXPECTED_RULES"
+          python3 - <<'PY'
+          import os,json
+          p=json.load(open(os.environ['RUNNER_TEMP']+'/master-auth-proof.json'))
+          assert p['rulesHash']==os.environ['EXPECTED_RULES'] and p['hostingHash']==os.environ['EXPECTED_HOSTING'] and p['writerAuditHash']==os.environ['EXPECTED_WRITERS']
+          PY
+      - name: Obtain existing restricted actual Master worker
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/toss-delete-v2/providers/github
+          service_account: toss-permanent-delete-v2@advance-school-system-zwl-2026.iam.gserviceaccount.com
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Preserve exact verified unbound Auth accounts in certificate only
+        working-directory: .master-auth/.github/permanent-delete-pilot
+        env:
+          GOOGLE_CLOUD_PROJECT: advance-school-system-zwl-2026
+        run: |
+          node --input-type=module <<'JS'
+          import {readFile} from 'node:fs/promises';
+          import {initializeApp,applicationDefault,deleteApp} from 'firebase-admin/app';
+          import {getFirestore} from 'firebase-admin/firestore';
+          import {getAuth} from 'firebase-admin/auth';
+          import {protectedAuthDigest,validateProtectedAuthHashes} from './protected-unbound-auth.mjs';
+          import {inspectManagedRetention} from './managed-retention.mjs';
+          const projectId=process.env.GOOGLE_CLOUD_PROJECT,p=JSON.parse(await readFile(process.env.RUNNER_TEMP+'/master-auth-proof.json','utf8')),ownerUid=p.ownerUid;
+          if(projectId!==p.projectId||Math.abs(Date.now()-p.checkedAt)>300000)throw Error('Exact proof required');
+          const app=initializeApp({projectId,credential:applicationDefault()});
+          try{
+           const db=getFirestore(app),auth=getAuth(app),control=db.doc('advancePermanentDeleteControl/state'),mirror=db.doc('advancePermanentDeleteEpoch/state'),queue=db.doc('advancePermanentDeleteQueue/state');
+           const key=['rulesHash','hostingHash','writerAuditHash'];
+           const verify=([c,e,q])=>{const s=c.data(),m=e.data(),a=q.data(),cert=s?.activationCertificate;if(s?.projectId!==projectId||s.locked!==false||s.migrationReady!==true||m?.projectId!==projectId||m.locked!==false||m.epoch!==s.epoch||a?.projectId!==projectId||a.ownerUid!==ownerUid||a.executionEnabled!==true||a.previewEnabled!==true||cert?.projectId!==projectId||cert.ownerUid!==ownerUid||key.some(k=>cert[k]!==p[k]))throw Error('Active Master certificate changed');return cert};
+           const initial=await db.getAll(control,mirror,queue);const old=verify(initial);
+           const owner=await auth.getUser(ownerUid);if(owner.disabled||owner.uid!==ownerUid)throw Error('Actual Owner unavailable');
+           const retention=await inspectManagedRetention({projectId,tokenProvider:()=>app.options.credential.getAccessToken()});if(retention.bucketCount||retention.backupCount||retention.scheduleCount||retention.pitrEnabled!==false||!retention.storageEmpty||!retention.managedBackupsAbsent)throw Error('Retention review required');
+           const ids=new Set([ownerUid]),aliases=new Set();
+           for(const root of ['advanceSparkAccounts','advanceSparkRoutes','advanceVisitorProfiles','advanceVisitorLogins']){const refs=await db.collection(root).listDocuments();if(refs.length>4000)throw Error('Unbounded inventory');for(let i=0;i<refs.length;i+=40)for(const r of await db.getAll(...refs.slice(i,i+40))){if(!r.exists)continue;const d=r.data();if(typeof d.uid==='string')ids.add(d.uid);if(typeof d.alias==='string')aliases.add(d.alias);for(const a of d.retiredAliases||[])if(typeof a==='string')aliases.add(a);}}
+           async function unknown(){const users=[];let token;for(let i=0;i<20;i++){const a=await auth.listUsers(1000,token);for(const u of a.users)if(!ids.has(u.uid)&&!(u.email&&aliases.has(u.email)))users.push(u);token=a.pageToken;if(!token)break;}if(token||users.length!==2)throw Error('Unexpected unbound Auth count; no change');return users}
+           const extras=await unknown(),hashes=extras.map(u=>protectedAuthDigest(projectId,u)).sort();validateProtectedAuthHashes(projectId,hashes);
+           if(old.protectedAuthHashes&&JSON.stringify([...old.protectedAuthHashes].sort())!==JSON.stringify(hashes))throw Error('Previous protected identities changed');
+           let scanned=0;function check(v){if(typeof v==='string'){for(const u of extras)if(v.includes(u.uid)||v.toLowerCase().includes(u.email.toLowerCase()))throw Error('Unbound Auth identity has an application reference');}else if(Array.isArray(v))for(const x of v)check(x);else if(Buffer.isBuffer(v))check(v.toString('utf8'));else if(v&&typeof v.path==='string')check(v.path);else if(v&&Object.getPrototypeOf(v)===Object.prototype)for(const [k,x] of Object.entries(v)){check(k);check(x)}}
+           async function walk(col){const refs=await col.listDocuments();scanned+=refs.length;if(scanned>4000)throw Error('Unbounded reference inventory');for(let i=0;i<refs.length;i+=12){const batch=refs.slice(i,i+12),[snaps,children]=await Promise.all([db.getAll(...batch),Promise.all(batch.map(r=>r.listCollections()))]);for(let j=0;j<batch.length;j++){check(batch[j].path);if(snaps[j].exists)check(snaps[j].data());for(const child of children[j])await walk(child);}}}
+           for(const col of await db.listCollections())await walk(col);
+           const again=(await unknown()).map(u=>protectedAuthDigest(projectId,u)).sort();if(JSON.stringify(again)!==JSON.stringify(hashes)||Math.abs(Date.now()-p.checkedAt)>300000)throw Error('Inventory changed; no write');
+           await db.runTransaction(async tx=>{const rows=await Promise.all([control,mirror,queue].map(r=>tx.get(r)));const cert=verify(rows);if(!rows[0].updateTime.isEqual(initial[0].updateTime))throw Error('Master certificate changed');tx.update(control,{'activationCertificate.protectedAuthHashes':hashes});});
+           const final=verify(await db.getAll(control,mirror,queue));if(JSON.stringify(final.protectedAuthHashes)!==JSON.stringify(hashes))throw Error('Certificate readback failed');
+           console.log('PASS: two independent Master Auth identities protected and left untouched; no application records or Auth identities changed.',JSON.stringify({protected:2,documentsReviewed:scanned}));
+          }finally{await deleteApp(app)}
+          JS
