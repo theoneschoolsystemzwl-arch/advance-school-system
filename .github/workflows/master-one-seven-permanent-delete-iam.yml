@@ -1,0 +1,63 @@
+name: Verify deletion IAM scope - Master and schools 1-7 only
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/master-one-seven-permanent-delete-iam.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: master-one-seven-permanent-delete-iam
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: master
+            service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
+          - label: one-seven
+            service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+    steps:
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: ${{ matrix.service_account }}
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Inspect permissions only, never modify IAM or school records
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          SCHOOL_GROUP: ${{ matrix.label }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          group=os.environ['SCHOOL_GROUP']
+          projects=['advance-school-system-zwl-2026'] if group=='master' else ['toss-school-'+word for word in ('one','two','three','four','five','six','seven')]
+          headers={'Authorization':'Bearer '+os.environ['ACCESS_TOKEN'],'Content-Type':'application/json'}
+          required={'datastore.entities.get','datastore.entities.list','datastore.entities.create','datastore.entities.update','datastore.entities.delete','firebaseauth.users.get','firebaseauth.users.update','firebaseauth.users.delete'}
+          storage={'storage.objects.list','storage.objects.get','storage.objects.delete'}
+          policies={'resourcemanager.projects.getIamPolicy','resourcemanager.projects.setIamPolicy','iam.serviceAccounts.create','iam.serviceAccounts.getIamPolicy','iam.serviceAccounts.setIamPolicy','iam.workloadIdentityPools.create','iam.workloadIdentityPoolProviders.create'}
+          rules={'firebaserules.rulesets.get','firebaserules.rulesets.create','firebaserules.releases.get','firebaserules.releases.update'}
+          for project in projects:
+              try:
+                  url='https://cloudresourcemanager.googleapis.com/v1/projects/'+project+':testIamPermissions'
+                  req=urllib.request.Request(url,data=json.dumps({'permissions':sorted(required|storage|policies|rules)}).encode(),headers=headers)
+                  with urllib.request.urlopen(req,timeout=15) as r: allowed=set(json.load(r).get('permissions',[]))
+                  print(project+' DATA_MISSING='+(','.join(sorted(required-allowed)) or 'none'))
+                  print(project+' STORAGE_MISSING='+(','.join(sorted(storage-allowed)) or 'none'))
+                  print(project+' IAM_ADMIN_PRESENT='+(','.join(sorted(policies&allowed)) or 'none'))
+                  print(project+' RULES_MISSING='+(','.join(sorted(rules-allowed)) or 'none'))
+              except urllib.error.HTTPError as e:
+                  print(project+' permission audit HTTP '+str(e.code))
+              except Exception:
+                  print(project+' permission audit unavailable')
+          print('Only Master and School One through Seven checked. No policy changes, credentials, or school records accessed.')
+          PY
