@@ -1,0 +1,35 @@
+name: School Seventeen - three-second fee auto-save pilot
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/s17-fee-autosave.yml', '.github/s17-fee-autosave/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: advance-customer-updates-ten-seventeen
+  cancel-in-progress: false
+jobs:
+  pilot:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Test and publish only existing School Seventeen Hosting site
+        env:
+          HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          python3 .github/s17-fee-autosave/deploy.py
