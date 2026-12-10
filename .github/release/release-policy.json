@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Separate Teacher and Parent Visitors with access controls and alerts",
-  "notesUr": "TV/PV مستقل الگ IDs اور فولڈرز، نئے وزیٹر کے الرٹس، بلاک/ان بلاک، انٹرویو اور سکول وزٹ دعوت، آسان ڈیش بورڈ، متعدد دستاویزات۔",
+  "title": "Visitor dashboards, record-specific Save, startup and backup improvements",
+  "notesUr": "وزیٹر کے الگ ڈیش بورڈ، دستاویزات، درست ریکارڈ کا Save، نئی اسٹارٹ اپ لائٹس، بیک اپ ڈاؤن لوڈ اور سکول پیکیج کنفیگریشن۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []

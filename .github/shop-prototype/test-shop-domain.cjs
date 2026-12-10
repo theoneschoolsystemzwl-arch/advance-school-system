@@ -1,0 +1,7 @@
+const assert=require('node:assert/strict'),{shopQuote,shopFeeEntry,shopReviewReceipt}=require('./shop-domain.cjs');
+const catalog=[{sku:'COPY',schoolId:'S17',active:true,priceMinor:5000,name:'Copy'}],family={schoolId:'S17',accountId:'AC1',students:['ST1']},request={schoolId:'S17',accountId:'AC1',studentId:'ST1',method:'fee-ledger',items:[{sku:'COPY',quantity:2,priceMinor:1}]};
+const order={id:'T1',...shopQuote(request,catalog,family)};
+assert.equal(order.total,10000);assert.throws(()=>shopQuote({...request,schoolId:'S16'},catalog,family));assert.throws(()=>shopQuote({...request,studentId:'ST2'},catalog,family));assert.throws(()=>shopQuote({...request,items:[{sku:'COPY',quantity:-1}]},catalog,family));
+const charge=shopFeeEntry(order,[],true);assert.equal(charge.paidMinor,0);assert.equal(shopFeeEntry(order,[charge],true),null);assert.throws(()=>shopFeeEntry(order,[],false));
+const jazz={...order,method:'jazzcash',status:'receipt-submitted'};assert.throws(()=>shopReviewReceipt(jazz,{authorized:false,verifiedTransactionId:'fake',amountMinor:10000}));assert.throws(()=>shopReviewReceipt(jazz,{authorized:true,verifiedTransactionId:'x',amountMinor:10}));assert.equal(shopReviewReceipt(jazz,{authorized:true,verifiedTransactionId:'x',amountMinor:10000}).status,'paid-verified');
+console.log('PASS shop domain prototype: tenant isolation, trusted price, amount validation, idempotence, payment review');
