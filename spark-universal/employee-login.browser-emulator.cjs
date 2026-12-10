@@ -22,7 +22,7 @@ test('actual EMP login and activation forms authenticate through synthetic Fireb
  try{
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async c=>dbSdk.setDoc(dbSdk.doc(c.firestore(),'advanceStaffRegistry/identity'),{ids:{O1:'EMP1',T1:'EMP2'},nextEmp:3,nextRole:{A:1,T:2,E:1},revision:1}));
-  const source=fs.readFileSync(__dirname+'/stage/role-accounts.js','utf8').replace('@advance-school-system-zwl-2026.firebaseapp.com','@'+projectId+'.firebaseapp.com');
+  const source=fs.readFileSync(process.env.TOSS_SPARK_STAGED_SOURCE||__dirname+'/stage/role-accounts.js','utf8').replace('@advance-school-system-zwl-2026.firebaseapp.com','@'+projectId+'.firebaseapp.com');
   const segment=(start,end)=>{const i=source.indexOf(start),j=source.indexOf(end,i+1);assert.ok(i>=0&&j>i);return source.slice(i,j)};
   const browserCode=`
    import * as App from 'firebase/app';import * as Auth from 'firebase/auth';import * as DB from 'firebase/firestore';
@@ -42,6 +42,9 @@ test('actual EMP login and activation forms authenticate through synthetic Fireb
    window.openLogin=async()=>{actualOwner=false;await logout();await login()};
    window.reset=async()=>{actualOwner=true;try{return await ownerCall({action:'reset',id:'T1'})}finally{actualOwner=false}};
    window.protectedAccess=()=>call(portalAuth.app,{action:'me'});
+   window.issueFamily=async()=>{actualOwner=true;try{await authSDK.signInWithEmailAndPassword(f.authentication,'owner-browser@example.test',${JSON.stringify(password)});return await ownerCall({action:'create',id:'AC1',name:'Synthetic Family'})}finally{actualOwner=false}};
+   window.makeReset=(id,code)=>resetLink(id,code,location.origin);
+   window.parseReset=hash=>parseResetFragment(hash);
   `;
   const bundle=buildSync({stdin:{contents:browserCode,resolveDir:__dirname,loader:'js'},bundle:true,write:false,platform:'browser',format:'iife'}).outputFiles[0].text;
   server=createServer((req,res)=>{if(req.url==='/fixture.js'){res.setHeader('Content-Type','text/javascript');res.end(bundle)}else{res.setHeader('Content-Type','text/html');res.end('<!doctype html><html><body><main id="root"></main><dialog id="dialog"></dialog><script src="/fixture.js"></script></body></html>')}});
@@ -58,7 +61,36 @@ test('actual EMP login and activation forms authenticate through synthetic Fireb
   await page.evaluate(()=>window.openLogin());
   await page.getByLabel('Username / ID',{exact:true}).fill('EMP2');await page.locator('input[type=password]').fill('synthetic browser password');
   await page.getByRole('button',{name:'Login',exact:true}).click();await page.getByText('Verified session: EMP2',{exact:true}).waitFor();
-  await page.evaluate(()=>window.reset());
+  const reset=await page.evaluate(()=>window.reset());
   await assert.rejects(page.evaluate(()=>window.protectedAccess()));
+  const link=await page.evaluate(r=>window.makeReset(r.loginId,r.password),reset);
+  assert.equal(new URL(link).origin,new URL(page.url()).origin);
+  assert.equal(new URL(link).search,'');
+  assert.match(new URL(link).hash,/^#toss-reset=EMP2&code=[A-Z2-9]{18}$/);
+  assert.equal(await page.evaluate(()=>window.parseReset('#toss-reset=EMP1&code=AAAAAAAAAAAAAAAAA2')),null);
+  assert.equal(await page.evaluate(()=>window.parseReset('#toss-reset=EMP2&code=AAAAAAAAAAAAAAAAA2&code=AAAAAAAAAAAAAAAAA3')),null);
+  await page.goto(link);await page.reload();
+  await page.waitForFunction(()=>typeof window.openLogin==='function');
+  assert.equal(new URL(page.url()).hash,'');
+  await page.evaluate(()=>window.openLogin());
+  await page.getByText('Set new password',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Username / ID',{exact:true}).inputValue(),'EMP2');
+  await page.getByLabel('New password (minimum 8 characters)',{exact:true}).fill('new synthetic browser password');
+  await page.getByLabel('Confirm new password',{exact:true}).fill('new synthetic browser password');
+  await page.getByRole('button',{name:'Save New Password',exact:true}).click();
+  await page.getByText('Verified session: EMP2',{exact:true}).waitFor();
+  const family=await page.evaluate(()=>window.issueFamily());assert.equal(family.loginId,'AC1');
+  assert.match(family.password,/^[A-Z2-9]{6}-[A-Z2-9]{6}-[A-Z2-9]{6}$/);
+  const familyLink=await page.evaluate(r=>window.makeReset(r.loginId,r.password),family);
+  await page.goto(familyLink);await page.reload();
+  await page.waitForFunction(()=>typeof window.openLogin==='function');
+  assert.equal(new URL(page.url()).hash,'');
+  await page.evaluate(()=>window.openLogin());
+  await page.getByText('Set new password',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Username / ID',{exact:true}).inputValue(),'AC1');
+  await page.getByLabel('New password (minimum 8 characters)',{exact:true}).fill('synthetic family password');
+  await page.getByLabel('Confirm new password',{exact:true}).fill('synthetic family password');
+  await page.getByRole('button',{name:'Save New Password',exact:true}).click();
+  await page.getByText('Verified session: AC1',{exact:true}).waitFor();
  }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));await env.cleanup();await appSdk.deleteApp(a)}
 });
