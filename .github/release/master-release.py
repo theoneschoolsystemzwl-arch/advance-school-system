@@ -526,6 +526,7 @@ def main():
     for name in ('employee.js','academic.js','developer-release.js'):
         subprocess.run(['node','--check',str(root/name)],check=True)
     subprocess.run(['node',str(HERE/'test-experience.cjs'),str(root)],check=True)
+    subprocess.run(['node',str(HERE/'test-staff-save-package-config.cjs'),str(root)],check=True)
     print(f"Release {data['displayVersion']} ({data['releaseNumber']})")
 
 if __name__=='__main__': main()

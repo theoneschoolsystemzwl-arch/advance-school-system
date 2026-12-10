@@ -75,9 +75,11 @@ const tossPlans={''')
   for(const [key,tier] of Object.entries(tossPackages)){const o=tag('option',tier.label+' · PKR '+tier.monthly+'/month');o.value=key;packageSelect.append(o)}packageSelect.value=r.package||'';packageLabel.append(packageSelect);form.append(packageLabel);
   const packageNote=tag('p','Package tabs are a requested access configuration. Existing school access remains unchanged until secure per-school enforcement is released.');form.append(packageNote);
   const checks=tag('div');checks.className='toss-package-tabs';const modules=[...new Set(Object.values(tossPackages).flatMap(t=>t.tabs))],controls={};for(const name of modules){const l=tag('label',name),c=tag('input');c.type='checkbox';c.checked=(r.enabledTabs||[]).includes(name);controls[name]=c;l.prepend(c);checks.append(l)}form.append(checks);
-  packageSelect.onchange=()=>{const t=tossPackages[packageSelect.value];if(t){for(const m of modules)controls[m].checked=t.tabs.includes(m);if(!r.payments.length&&plan.value==='monthly')amount.value=t.monthly;}};
+  const enforcePackageControls=()=>{const t=tossPackages[packageSelect.value];for(const m of modules){controls[m].disabled=!!t&&!t.tabs.includes(m);if(controls[m].disabled)controls[m].checked=false}};
+  enforcePackageControls();
+  packageSelect.onchange=()=>{const t=tossPackages[packageSelect.value];if(t){for(const m of modules)controls[m].checked=t.tabs.includes(m);if(!r.payments.length&&plan.value==='monthly')amount.value=t.monthly;}enforcePackageControls()};
   const label=tag('label','Activation plan'),plan=tag('select');''')
-    p=change(p,"ownerEmail:email.value.trim().slice(0,254),start:start.value","ownerEmail:email.value.trim().slice(0,254),ownerName:ownerName.value.trim().slice(0,100),package:packageSelect.value,enabledTabs:modules.filter(m=>controls[m].checked),start:start.value")
+    p=change(p,"ownerEmail:email.value.trim().slice(0,254),start:start.value","ownerEmail:email.value.trim().slice(0,254),ownerName:ownerName.value.trim().slice(0,100),package:packageSelect.value,enabledTabs:modules.filter(m=>controls[m].checked&&(!tossPackages[packageSelect.value]||tossPackages[packageSelect.value].tabs.includes(m))),start:start.value")
     return p
 edit('employee.js',visitor)
 edit('academic.js',admission)
