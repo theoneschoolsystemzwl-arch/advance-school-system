@@ -35,9 +35,14 @@ test('verified cleanup releases EMP number and reuses it with a new immutable id
   const baseline=readFileSync(process.env.TOSS_SPARK_FULL_RULES,'utf8');
   const anchor='match /databases/{database}/documents {';
   assert.equal(baseline.split(anchor).length,2);
-  const ownerPattern=/function owner\(\) \{ return request\.auth != null && request\.auth\.uid == '[^']+'; \}/g;
-  assert.equal([...baseline.matchAll(ownerPattern)].length,1);
-  rules=baseline.replace(ownerPattern,"function owner() { return request.auth != null && request.auth.uid == '"+ownerUser.uid+"'; }");
+  const ownerPattern=/function owner\(\) \{ return request\.auth != null && request\.auth\.uid == '([^']+)'; \}/g;
+  const ownerMatches=[...baseline.matchAll(ownerPattern)];
+  assert.equal(ownerMatches.length,1);
+  const pinnedOwnerUid=ownerMatches[0][1];
+  assert.ok(baseline.includes('match /advanceOwnerWorkspace/'+pinnedOwnerUid+' {'));
+  // Replace the pinned owner in every exact rule reference, including the literal
+  // workspace path; retain all other release rules unchanged.
+  rules=baseline.split(pinnedOwnerUid).join(ownerUser.uid);
   if(!rules.includes('function tossEmployeeId('))rules=rules.replace(anchor,anchor+'\n'+snippet);
  }
  const env=await initializeTestEnvironment({projectId,firestore:{rules}});
