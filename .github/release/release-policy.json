@@ -1,8 +1,8 @@
 {
   "kind": "bugfix",
-  "title": "Twelve distinct school layouts in Crystal Design Studio",
-  "notesUr": "کرسٹل ڈیزائن اسٹوڈیو میں بارہ الگ لے آؤٹ اور ہر لے آؤٹ کے لیے بارہ رنگ۔",
+  "title": "TOSS Universal ID V2 Master security pilot",
+  "notesUr": "Master میں Universal Employee اور Family Login، Owner کی ترتیبات، محفوظ پاس ورڈ اور سیشن کی تصدیق۔",
   "requiredFeatures": [],
-  "masterOnly": false,
+  "masterOnly": true,
   "excludedSchoolIds": []
 }

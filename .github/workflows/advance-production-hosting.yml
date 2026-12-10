@@ -18,7 +18,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,6 +36,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/release
+            identity-v2
       - name: Apply admission editing to reviewed application source
         run: bash --noprofile --norc -e .release-input/.github/release/advance-admission-build.sh
       - name: Optimize Admission and Fees without changing calculation rules
@@ -2214,7 +2215,7 @@ jobs:
           cp .release-input/.github/release/audit-annual-ledger.cjs .
           npm install --no-save --package-lock=false firebase@10.14.1 @firebase/rules-unit-testing@3.0.4
           printf '%s\n' '{"firestore":{"rules":"firestore-owner.rules"},"emulators":{"firestore":{"port":8080},"ui":{"enabled":false}}}' > spark-emulator.json
-          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-advance-spark --config spark-emulator.json "node audit-teacher-workspace.cjs && node audit-reusable-workspace-rules.cjs && node audit-annual-ledger.cjs"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-advance-spark --config spark-emulator.json "node audit-teacher-workspace.cjs && node audit-reusable-workspace-rules.cjs && node audit-annual-ledger.cjs && node .release-input/identity-v2/private-rules.emulator.cjs"
       - name: Validate and stage production assets
         run: bash --noprofile --norc -e .release-input/.github/release/advance-stage-production.sh
       - name: Integrate and test recovered TOSS Syllabus Generator (Master review)
@@ -2293,6 +2294,30 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/advance-contrast-test" --no-save --package-lock=false playwright@1.51.1
           NODE_PATH="$RUNNER_TEMP/advance-contrast-test/node_modules" node .release-input/.github/release/test-advance-contrast.cjs hosting-public
           NODE_PATH="$RUNNER_TEMP/advance-contrast-test/node_modules" node .release-input/.github/release/test-class-scope-mobile.cjs hosting-public
+      - name: Validate V2 identity components and normal Employee entry
+        run: |
+          npm ci --prefix .release-input/identity-v2 --ignore-scripts --no-audit --no-fund
+          npm test --prefix .release-input/identity-v2
+          python3 .release-input/identity-v2/stage-master.test.py
+          export NODE_PATH="$RUNNER_TEMP/advance-contrast-test/node_modules"
+          export TOSS_CHROMIUM="$(command -v google-chrome)"
+          node --test .release-input/identity-v2/employee-entry.browser.cjs
+          umask 077
+          mkdir -p "$RUNNER_TEMP/toss-identity-tls"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$RUNNER_TEMP/toss-identity-tls/key.pem" -out "$RUNNER_TEMP/toss-identity-tls/cert.pem" -days 1 -subj /CN=127.0.0.1 >/dev/null 2>&1
+          export TOSS_TEST_TLS_KEY="$RUNNER_TEMP/toss-identity-tls/key.pem"
+          export TOSS_TEST_TLS_CERT="$RUNNER_TEMP/toss-identity-tls/cert.pem"
+          cd .release-input/identity-v2
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-toss-identity-v2 --config firebase.emulator.json 'node --test browser.emulator.cjs && node --test firestore.emulator.cjs'
+      - name: Set up Google Cloud CLI for the Master identity runtime
+        uses: google-github-actions/setup-gcloud@v2
+      - name: Deploy verified Master V2 identity runtime
+        run: |
+          node .release-input/identity-v2/deploy-master-backend.cjs hosting-public firebase.json
+          node --check hosting-public/bootstrap.js
+          node --check hosting-public/employee.js
+          node --check hosting-public/identity-v2-web.js
+          node .release-input/.github/release/test-fee-autosave.cjs hosting-public
       - name: Publish production hosting only
         run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project advance-school-system-zwl-2026 --non-interactive
       - name: Verify live release and assets
@@ -2334,6 +2359,22 @@ jobs:
           done
           echo 'Hosting release verification failed'
           exit 1
+      - name: Verify live Master identity entry points and same-origin API
+        run: |
+          set -euo pipefail
+          BASE="https://advance-school-system-zwl-2026.web.app"
+          curl -fsS --retry 3 "$BASE/identity-v2-web.js?v=$GITHUB_SHA" -o "$RUNNER_TEMP/toss-live-identity.js"
+          cmp hosting-public/identity-v2-web.js "$RUNNER_TEMP/toss-live-identity.js"
+          status=$(curl -sS --retry 3 -o "$RUNNER_TEMP/toss-identity-session.json" -w '%{http_code}' -X POST -H "Origin: $BASE" -H 'Content-Type: application/json' --data '{}' "$BASE/identity-v2-api/profile")
+          [[ "$status" == 401 ]]
+          status=$(curl -sS --retry 3 -o "$RUNNER_TEMP/toss-identity-origin.json" -w '%{http_code}' -X POST -H 'Origin: https://example.invalid' -H 'Content-Type: application/json' --data '{}' "$BASE/identity-v2-api/profile")
+          [[ "$status" == 403 ]]
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          release=json.loads(Path('hosting-public/release-version.json').read_text())
+          assert release['edition']=='master' and release['schoolId']=='MASTER' and release['masterOnly'] is True
+          PY
       - name: Stage confirmed release rules
         run: cp /tmp/expected-teacher.rules hosting-public-reviewed.rules
       - name: Save confirmed master build for eligible school releases
