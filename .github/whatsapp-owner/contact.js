@@ -23,16 +23,17 @@
   }
   let last=null;
   function refresh(){
-    const n=phone();
+    const n=document.querySelector('#root .advance-public-brand-title')?phone():'';
     if(last===n)return;
     last=n;
     link.hidden=!n;
-    if(!n){link.removeAttribute('href');link.querySelector('strong').textContent='';return;}
+    if(!n){link.removeAttribute('href');return;}
     link.href='https://wa.me/'+n;
-    link.querySelector('strong').textContent='+'+n;
-    link.setAttribute('aria-label','WhatsApp the school owner, +'+n);
+    link.setAttribute('aria-label','WhatsApp the school owner');
   }
   refresh();
+  const root=document.getElementById('root');
+  if(root)new MutationObserver(refresh).observe(root,{childList:true,subtree:true});
   for(const ev of ['pageshow','storage','load'])window.addEventListener(ev,refresh);
   document.addEventListener('visibilitychange',refresh);
   // The owner profile may be refreshed asynchronously or saved in this same tab.
