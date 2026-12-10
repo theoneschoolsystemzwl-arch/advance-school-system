@@ -1,21 +1,105 @@
-name: Free owner WhatsApp contact (S17 then Master)
+name: Free owner WhatsApp contact - Master and Schools 01-17
 on:
   push:
     branches: [main]
     paths: ['.github/workflows/toss-owner-whatsapp.yml', '.github/whatsapp-owner/**']
   workflow_dispatch:
   workflow_run:
-    workflows: ['Advance production hosting', 'Update Schools Ten through Seventeen from verified master releases', 'School Seventeen - free AI pilot only']
+    workflows: ['Advance production hosting', 'Distribute verified Advance master release to schools', 'Update School Eight from verified master releases', 'Update School Nine from verified master releases', 'Update Schools Ten through Seventeen from verified master releases', 'School Seventeen - free AI pilot only']
     types: [completed]
     branches: [main]
 permissions:
   contents: read
   id-token: write
 jobs:
-  s17:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.name != 'Advance production hosting'))
+  first:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.name == 'Distribute verified Advance master release to schools')))
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 18
+    concurrency:
+      group: advance-customer-updates
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Verify and publish WhatsApp contact
+        env:
+          HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          failed=0
+          for slot in S01 S02 S03 S04 S05 S06 S07; do
+            echo "::group::$slot"
+            python3 .github/whatsapp-owner/deploy.py "$slot" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
+  eight:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.name == 'Update School Eight from verified master releases')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    concurrency:
+      group: advance-customer-updates-eight
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Verify and publish WhatsApp contact
+        env:
+          HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          failed=0
+          for slot in S08; do
+            echo "::group::$slot"
+            python3 .github/whatsapp-owner/deploy.py "$slot" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
+  nine:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.name == 'Update School Nine from verified master releases')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    concurrency:
+      group: advance-customer-updates-nine
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Verify and publish WhatsApp contact
+        env:
+          HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          failed=0
+          for slot in S09; do
+            echo "::group::$slot"
+            python3 .github/whatsapp-owner/deploy.py "$slot" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
+  last:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.name == 'Update Schools Ten through Seventeen from verified master releases' || github.event.workflow_run.name == 'School Seventeen - free AI pilot only')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
     concurrency:
       group: advance-customer-updates-ten-seventeen
       cancel-in-progress: false
@@ -29,15 +113,21 @@ jobs:
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
           service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
           token_format: access_token
-      - name: Verify and publish School Seventeen only
+      - name: Verify and publish WhatsApp contact
         env:
           HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: python3 .github/whatsapp-owner/deploy.py S17
+        run: |
+          failed=0
+          for slot in S10 S11 S12 S13 S14 S15 S16 S17; do
+            echo "::group::$slot"
+            python3 .github/whatsapp-owner/deploy.py "$slot" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
   master:
-    needs: s17
-    if: always() && github.ref == 'refs/heads/main' && ((github.event_name != 'workflow_run' && needs.s17.result == 'success') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.name == 'Advance production hosting'))
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.name == 'Advance production hosting')))
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 18
     concurrency:
       group: advance-production-hosting
       cancel-in-progress: false
@@ -51,7 +141,14 @@ jobs:
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
           service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
           token_format: access_token
-      - name: Verify and publish Master only
+      - name: Verify and publish WhatsApp contact
         env:
           HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: python3 .github/whatsapp-owner/deploy.py MASTER
+        run: |
+          failed=0
+          for slot in MASTER; do
+            echo "::group::$slot"
+            python3 .github/whatsapp-owner/deploy.py "$slot" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"

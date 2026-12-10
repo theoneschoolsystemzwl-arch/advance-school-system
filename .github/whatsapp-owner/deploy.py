@@ -3,7 +3,9 @@ from pathlib import Path
 import gzip,hashlib,json,os,re,sys,time
 import urllib.request,urllib.parse,urllib.error
 from patch import apply,verify,CSS_NAME
-SITES={'S17':'toss-school-seventeen','MASTER':'advance-school-system-zwl-2026'}
+WORDS=('one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen')
+SITES={f'S{i:02}':'toss-school-'+word for i,word in enumerate(WORDS,1)}
+SITES['MASTER']='advance-school-system-zwl-2026'
 slot=sys.argv[1]
 assert slot in SITES
 site=SITES[slot]; sp='sites/'+site
