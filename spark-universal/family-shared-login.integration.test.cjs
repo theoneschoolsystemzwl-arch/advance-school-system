@@ -2,6 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const {randomUUID}=require('node:crypto');
 const {initializeTestEnvironment,assertFails,assertSucceeds}=require('@firebase/rules-unit-testing');
 const {doc,setDoc,getDoc,updateDoc,serverTimestamp}=require('firebase/firestore');
 
@@ -16,10 +17,12 @@ test('new family login is AC-only, existing verified legacy records remain acces
  await env.clearFirestore();
  const owner=env.authenticatedContext('synthetic-owner',{email:'owner@example.test'}).firestore();
  const stranger=env.authenticatedContext('synthetic-other',{email:'other@example.test'}).firestore();
- const row=(id,role)=>({id,role,status:'pending',uid:'',alias:'school-'+'a'.repeat(48)+'@demo-spark-alias-test.firebaseapp.com',profile:{id,role,loginId:id,name:'Fictional record'}});
+ const row=(id,role)=>({id,role,status:'pending',uid:'',alias:'school-'+'a'.repeat(48)+'@demo-spark-alias-test.firebaseapp.com',profile:{id,role,loginId:id,name:'Fictional record',identityKey:randomUUID()}});
  const ref=(db,id)=>doc(db,'advanceSparkAccounts',id);
  try{
-  await assertSucceeds(setDoc(ref(owner,'AC1'),row('AC1','Parent')));
+  const family=row('AC1','Parent');await assertSucceeds(setDoc(ref(owner,'AC1'),family));
+  await assertFails(updateDoc(ref(owner,'AC1'),{'profile.identityKey':randomUUID()}));
+  assert.equal((await getDoc(ref(owner,'AC1'))).data().profile.identityKey,family.profile.identityKey);
   await assertFails(setDoc(ref(stranger,'AC2'),row('AC2','Parent')));
   for(const [id,role] of [['ST1','Student'],['AC1-F','Parent'],['AC1-M','Parent']]) {
    await assertFails(setDoc(ref(owner,id),row(id,role)));
