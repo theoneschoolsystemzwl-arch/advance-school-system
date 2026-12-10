@@ -1,0 +1,36 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const root=process.argv[2],src=fs.readFileSync(path.join(__dirname,'advance-free-ai.js'),'utf8');
+const classes=[{id:'c1',name:'One'},{id:'c2',name:'Two'}];
+const x={id:'session',classes,wizardSettings:{},wizardSettingsMigration:3,feeSettingsByClass:{c1:{monthlyFee:100,booksFee:20},c2:{monthlyFee:200}},books:{c1:[{price:1}]},feeSettingCompletedByClass:{}};
+const A={sessions:[x]},auth={name:'Owner'},BOOT={cloud:true,flush:async()=>{}};
+let allowed=true,synced=0;
+const context={document:{addEventListener(){}},WORKSPACE:'owner',auth,BOOT,advanceSchoolOwnerAuthority:()=>allowed,current:()=>A.sessions[0],A,wizardSessionReadOnly:()=>false,editor:()=>true,feeBulkKeys:['monthlyFee'],WIZARD_SESSION_MIGRATION:3,sessionSetupFeeState:()=>({classes}),wizardMasterName:s=>s,sessionSetupFeeSave:(d,m,id,v)=>({id,v}),wizardLiveSettings:(s,n)=>({...s,wizardSettings:n,feeSettingsByClass:{c1:{monthlyFee:Number(n.v.monthlyFee)*100,booksFee:88},c2:{monthlyFee:999}},feeSettingCompletedByClass:{c1:50,c2:99},books:{other:[]}}),sync:()=>{synced++;return true}};
+vm.createContext(context);vm.runInContext(src,context);
+assert.equal(context.tossAIAmount('Class 5 monthly fee 2,500'),'2500');
+assert.equal(context.tossAIAmount('کلاس ۵ کی فیس ۲۵۰۰ کر دو'),'2500');
+assert.equal(context.tossAIAmount('غيّر رسوم الصف ٥ إلى ٢٬٥٠٠'),'2500');
+assert.equal(context.tossAIScriptAllowed('مرحبا كيف حالك'),true);
+assert.equal(context.tossAIAmount('क्लास ५ फीस २५००'),'');
+assert.equal(context.tossAIScriptAllowed('کلاس ۵ کی فیس ۲۵۰۰ کر دو'),true);
+assert.equal(context.tossAIScriptAllowed('नमस्ते'),false);
+assert.equal(context.tossAIScriptAllowed('你好'),false);
+assert.equal(context.tossAIScriptAllowed('Русский'),false);
+assert.equal(context.tossAIScriptAllowed('français'),false);
+assert.equal(context.tossAIAmount('fee -500'),'');
+assert.equal(context.tossAIAmount('fee 500 or 600'),'');
+assert.equal(context.tossAIAmount('fee 0'),'0');
+assert.equal(context.tossAIChapters('Plants | 12-17\nAnimals')[0].lessonPageTo,'17');
+assert.equal(context.tossAIChapters('Animals')[0].lessonPageFrom,'');
+(async()=>{
+ // Run the actual browser bundle with web globals, not a mocked classifier.
+ global.window=global;global.self=global;global.document={currentScript:null};
+ const {identify}=await import(require('node:url').pathToFileURL(path.resolve(root,'advance-ai-language.mjs')).href);
+ for(const sentence of ['Class 5 monthly fee 2500','کلاس ۵ کی فیس ۲۵۰۰ کر دو','Plants','Plants and animals','Chapter 1 The Solar System','کلاس 5 monthly fee 2500','اردو','fee 0','مرحبا كيف حالك','تغيير رسوم الصف الخامس إلى ٢٥٠٠','الصف الخامس'])assert.equal(await context.tossAILanguageAllowed(sentence,identify),true,sentence);
+ for(const sentence of ['क्लास ५ की फीस २५००','bonjour comment allez vous','selamat pagi','من می‌خواهم شهریه مدرسه را تغییر دهم','Hola como estas','namaste aap kaise ho','kal class ki fee 2500 kar do'])assert.equal(await context.tossAILanguageAllowed(sentence,identify),false,sentence);
+ await context.tossAIFee(x,classes[0],'monthlyFee','2500');
+ assert.equal(A.sessions[0].feeSettingsByClass.c1.monthlyFee,250000);assert.equal(A.sessions[0].feeSettingsByClass.c1.booksFee,20);assert.equal(A.sessions[0].feeSettingsByClass.c2.monthlyFee,200);assert.equal(A.sessions[0].books,x.books);assert.equal(synced,1);
+ allowed=false;await assert.rejects(context.tossAIFee(A.sessions[0],classes[0],'monthlyFee','1'));assert.equal(synced,1);
+ const app=fs.readFileSync(path.join(root,'app.js'),'utf8'),academic=fs.readFileSync(path.join(root,'academic.js'),'utf8'),syllabus=fs.readFileSync(path.join(root,'advance-syllabus.js'),'utf8');
+ assert.ok(app.includes('data-toss-ai-open'));assert.ok(academic.includes('function tossAIOpen'));assert.ok(syllabus.includes('Import & Auto Divide'));assert.ok(syllabus.includes('session.aiImport'));
+ console.log('PASS: Urdu, English and Arabic only, Hindi and other language rejection, actual local classifier, class fee isolation, authorization, and syllabus integration');
+})().catch(e=>{console.error(e);process.exitCode=1});
