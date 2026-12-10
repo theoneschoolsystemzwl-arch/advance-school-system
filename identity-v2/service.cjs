@@ -222,6 +222,35 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
       });
     },
 
+    // Public registration is restricted to temporary visitor accounts. Never accept
+    // a designation, permission, existing ID, family link or owner credential.
+    async registerVisitor({ kind, name, password }, clientKey) {
+      requireCondition(visitor(kind), 400, 'Choose a visitor type');
+      requireCondition(typeof name === 'string' && name.trim().length > 0 && name.length <= 160 &&
+        credentials.validPassword(password), 400, 'Invalid visitor name or password');
+      requireCondition(typeof clientKey === 'string' && clientKey.length > 0, 503, 'Registration unavailable');
+      await rateLimit('visitor-registration:' + clientKey);
+      const credential = await credentials.hashPassword(password);
+      const internalId = randomUUID();
+      return db.runTransaction(async tx => {
+        const allocator = numbers.doc('allocator-' + kind);
+        const allocation = await get(tx, allocator);
+        const used = await tx.get(numbers.where('kind', '==', kind));
+        // Bound the unauthenticated registration surface until the Owner removes expired records.
+        requireCondition(used.docs.length < 1000, 429, 'Visitor registration temporarily unavailable');
+        const occupied = new Set(used.docs.map(doc => doc.data().number));
+        let number = 1;
+        while (occupied.has(number)) number++;
+        const id = kind + number;
+        const row = newRecord(kind, id, name.trim(), internalId);
+        row.credential = credential;
+        tx.set(allocator, { revision: (allocation?.revision ?? 0) + 1 });
+        tx.create(numbers.doc(id), { internalId, kind, number });
+        tx.create(records.doc(internalId), row);
+        return { id, expiresAt: row.expiresAt };
+      });
+    },
+
     async previewLegacyFamily(id) {
       return db.runTransaction(async tx => {
         const { legacyAuth, ...preview } = await legacyFamilyPlan(tx, id);
@@ -616,3 +645,4 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
 }
 
 module.exports = { createIdentityService, IdentityError, schoolRecordPermissions: Object.values(recordPermissions) };
+
