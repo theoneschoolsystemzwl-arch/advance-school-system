@@ -41,6 +41,8 @@ python apply-family-incarnation.py stage/academic.js stage/role-accounts.js stag
 cp family-incarnation-stage/academic.js stage/academic.js
 cp family-incarnation-stage/role-accounts.js stage/role-accounts.js
 cp family-incarnation-stage/firestore.rules staged181-recycle.rules
+python apply-family-projection-fence.py stage/role-accounts.js family-incarnation-stage/fenced-roles.js
+cp family-incarnation-stage/fenced-roles.js stage/role-accounts.js
 export TOSS_VISITOR_FULL_RULES="$PWD/staged181-recycle.rules"
 export TOSS_FAMILY_FULL_RULES="$PWD/staged181-recycle.rules"
 node fee-autosave-marker-test.cjs stage
@@ -48,6 +50,6 @@ for f in role-accounts.js bootstrap.js employee.js app.js academic.js; do node -
 npm install --no-save --package-lock=false firebase@12.9.0 @firebase/rules-unit-testing@5.0.0 playwright@1.51.1 jsdom@26.1.0 esbuild@0.25.0
 export TOSS_SPARK_FULL_RULES="$PWD/staged181-recycle.rules"
 export TOSS_CHROMIUM="$(command -v google-chrome || command -v chromium)"
-node --test employee-login.test.cjs employee-role-workspace.test.cjs retired-role-allocation.test.cjs employee-role-ui.dom.test.cjs employee-role-ui.browser.cjs family-incarnation.test.cjs
+node --test employee-login.test.cjs employee-role-workspace.test.cjs retired-role-allocation.test.cjs employee-role-ui.dom.test.cjs employee-role-ui.browser.cjs family-incarnation.test.cjs family-projection-fence.test.cjs
 npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test --test-concurrency=1 employee-login.integration.test.cjs employee-role-transition.integration.test.cjs employee-number-recycle.integration.test.cjs employee-login.rules.test.cjs employee-login.browser-emulator.cjs family-shared-login.integration.test.cjs visitor-incarnation.integration.test.cjs'
 npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-toss-isolation-a --config firebase.emulator.json 'node --test school-isolation.integration.test.cjs'
