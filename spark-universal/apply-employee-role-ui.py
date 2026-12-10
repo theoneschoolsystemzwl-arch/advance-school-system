@@ -14,4 +14,5 @@ once("box.append(B('Role Edit',()=>permissions(id)),", "employeeDesignationContr
 once("function unifiedStaffLabel(r){return [unifiedStaffId(r.id),r.id,r.name].filter(Boolean).join(' · ')}",
  "function unifiedStaffLabel(r){return [unifiedStaffId(r.id)||r.id,r.name].filter(Boolean).join(' · ')}")
 once("E('small',r.name||r.id),E('small',r.id)","E('small',r.name||r.id)")
+once('window.AdvanceEmployee={visitorAlertsMount,','window.AdvanceEmployee={employeeIdentitySettings,visitorAlertsMount,')
 p.write_text(s)
