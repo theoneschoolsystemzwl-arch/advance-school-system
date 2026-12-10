@@ -45,6 +45,12 @@ async function readWorkspace(root, db, transaction) {
   return { snapshot, revision: header.revision, sha256: digest(text) };
 }
 
+function hasOwnerClaim(claims) {
+  return Object.entries(claims || {}).some(([key, value]) =>
+    (key.toLowerCase().includes('owner') && value) ||
+    (typeof value === 'string' && value.toLowerCase() === 'owner'));
+}
+
 function auditAuth(users, links, ownerUid) {
   const counts = { owners: 0, linkedNonOwners: 0, unclassified: 0, ambiguous: 0, linksWithoutAuth: 0 };
   const grouped = new Map();
@@ -58,10 +64,7 @@ function auditAuth(users, links, ownerUid) {
   if (!ids.has(ownerUid)) throw new Error('Configured owner UID is absent in Firebase Authentication');
   for (const { uid, customClaims } of users) {
     const roles = grouped.get(uid) || [];
-    const ownerClaim = Object.entries(customClaims || {}).some(([key, value]) =>
-      (key.toLowerCase().includes('owner') && value) ||
-      (typeof value === 'string' && value.toLowerCase() === 'owner'));
-    if (uid === ownerUid || ownerClaim || roles.some(role => /^owner$/i.test(role))) counts.owners++;
+    if (uid === ownerUid || hasOwnerClaim(customClaims) || roles.some(role => /^owner$/i.test(role))) counts.owners++;
     else if (!roles.length) counts.unclassified++;
     else if (roles.length !== 1 || !legacyRoles.has(roles[0])) counts.ambiguous++;
     else counts.linkedNonOwners++;
@@ -152,4 +155,4 @@ if (require.main === module) main().catch(error => {
   process.exitCode = 1;
 });
 
-module.exports = { auditAuth, auditDemo, readWorkspace };
+module.exports = { auditAuth, auditDemo, readWorkspace, hasOwnerClaim };

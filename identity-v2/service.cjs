@@ -104,13 +104,20 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
       credential: null, reset: null, session: null };
   }
 
+  function verifiedLegacyLink(id, role, account) {
+    if (account?.role !== role || account.status !== 'active' ||
+        typeof account.uid !== 'string' || !account.uid || account.uid === ownerUid) return null;
+    return { id, role, uid: account.uid, ownerUid };
+  }
+
   async function legacyFamilyPlan(tx, id) {
     requireCondition(typeof id === 'string' && /^AC[1-9][0-9]{0,8}$/.test(id), 400, 'Invalid family ID');
     requireCondition(ownerWorkspace, 503, 'School workspace is unavailable');
     const plan = legacyFamily(await readWorkspace(ownerWorkspace, db, tx), id);
     requireCondition(plan, 409, 'Legacy family or student links could not be verified');
     requireCondition(plan.students.length <= 248, 409, 'Legacy family exceeds transaction capacity');
-    return plan;
+    const legacyAuth = verifiedLegacyLink(id, 'Parent', await get(tx, legacyAccounts.doc(id)));
+    return { ...plan, legacyAuth, digest: credentials.hashToken(JSON.stringify([plan.digest, legacyAuth])) };
   }
 
   async function legacyEmployeePlan(tx, roleId) {
@@ -121,7 +128,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
     const account = await get(tx, legacyAccounts.doc(roleId));
     const plan = legacyEmployee(workspace, registry, account, roleId, ownerUid);
     requireCondition(plan, 409, 'Legacy employee identity could not be verified');
-    return plan;
+    return { ...plan, legacyAuth: verifiedLegacyLink(roleId, plan.role, account) };
   }
 
   return {
@@ -152,7 +159,10 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
     },
 
     async previewLegacyFamily(id) {
-      return db.runTransaction(tx => legacyFamilyPlan(tx, id));
+      return db.runTransaction(async tx => {
+        const { legacyAuth, ...preview } = await legacyFamilyPlan(tx, id);
+        return preview;
+      });
     },
 
     async importLegacyFamily({ id, digest }) {
@@ -167,6 +177,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
         const [familyAllocator, studentAllocator, ...aliases] = reads;
         requireCondition(aliases.every(alias => !alias.exists), 409, 'A family or student number already exists in V2');
         const family = newRecord('AC', id, plan.name, randomUUID());
+        if (plan.legacyAuth) family.legacyAuth = plan.legacyAuth;
         const children = plan.students.map(student => newRecord('ST', student.id, student.name, randomUUID(), family.internalId));
         for (const [index, row] of [family, ...children].entries()) {
           tx.create(aliasRefs[index], { internalId: row.internalId, kind: row.kind, number: Number(row.id.slice(2)) });
@@ -179,7 +190,10 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
     },
 
     async previewLegacyEmployee(roleId) {
-      return db.runTransaction(tx => legacyEmployeePlan(tx, roleId));
+      return db.runTransaction(async tx => {
+        const { legacyAuth, ...preview } = await legacyEmployeePlan(tx, roleId);
+        return preview;
+      });
     },
 
     async importLegacyEmployee({ roleId, digest }) {
@@ -193,6 +207,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
         requireCondition(!(await tx.get(aliasRef)).exists, 409, 'The employee number already exists in V2');
         const row = newRecord('EMP', plan.id, plan.name, randomUUID());
         row.designation = plan.role;
+        row.legacyAuth = plan.legacyAuth;
         tx.create(aliasRef, { internalId: row.internalId, kind: row.kind, number: Number(row.id.slice(3)) });
         tx.create(records.doc(row.internalId), row);
         tx.set(allocatorRef, { revision: (allocator?.revision ?? 0) + 1 });
@@ -215,7 +230,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
         const row = await get(tx, ref);
         requireCondition(row?.kind === 'EMP', 404, 'Employee not found');
         const changes = { designation: designation.trim(), permissions: [...new Set(permissions)], adminEqualToOwner };
-        tx.update(ref, { ...changes, session: null });
+        tx.update(ref, { ...changes, session: null, lastSuccessfulLoginAt: null });
         return summary({ ...row, ...changes });
       });
     },
@@ -244,7 +259,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
         const row = await get(tx, ref);
         requireActive(row);
         requireCondition(row.kind !== 'ST', 400, 'Students use their family login');
-        tx.update(ref, { reset: { digest: credentials.hashToken(token), until: clock() + lifetime.reset }, session: null });
+        tx.update(ref, { reset: { digest: credentials.hashToken(token), until: clock() + lifetime.reset }, session: null, lastSuccessfulLoginAt: null });
       });
       return { internalId, token };
     },
@@ -261,7 +276,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
       const credential = await credentials.hashPassword(password);
       await db.runTransaction(async tx => {
         checkReset(await get(tx, ref));
-        tx.update(ref, { credential, reset: null, session: null });
+        tx.update(ref, { credential, reset: null, session: null, lastSuccessfulLoginAt: null });
       });
     },
 
@@ -281,7 +296,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
         requireActive(current);
         requireCondition(current.credential?.digest === credential.digest && !current.reset, 401, 'Invalid or expired credentials');
         const until = Math.min(clock() + lifetime.session, current.expiresAt ?? Infinity);
-        tx.update(ref, { session: { digest: credentials.hashToken(token), until } });
+        tx.update(ref, { session: { digest: credentials.hashToken(token), until }, lastSuccessfulLoginAt: clock() });
         return summary(current);
       });
       return { user, token: user.internalId + '.' + token };

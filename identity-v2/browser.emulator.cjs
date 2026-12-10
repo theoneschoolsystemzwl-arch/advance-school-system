@@ -11,6 +11,7 @@ const { getFirestore } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth');
 const { createServer } = require('./server.cjs');
 const { readWorkspace } = require('./migration-audit.cjs');
+const { checkCutover, rehearseCutover } = require('./cutover-evidence.cjs');
 
 const projectId = 'demo-toss-identity-v2';
 const origin = 'https://127.0.0.1:8683';
@@ -112,6 +113,9 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     };
     const legacySnapshot = JSON.stringify(workspace);
     await workspaceRef.set({ revision: 1, snapshot: legacySnapshot });
+    const legacyFamily = await auth.createUser({ uid: 'fixture-legacy-family' });
+    await db.doc('advanceSparkAccounts/AC1').set({ uid: legacyFamily.uid, role: 'Parent', status: 'active' });
+
     const review = async () => {
       await dialog.getByLabel('Existing family ID').fill('AC1');
       await dialog.getByRole('button', { name: 'Review family import' }).click();
@@ -159,6 +163,8 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     await familyPage.getByLabel('Password', { exact: true }).fill(familyPassword);
     await familyPage.getByRole('button', { name: 'Sign in', exact: true }).click();
     await familyPage.getByText('ST1 · Fictional Browser Child', { exact: true }).waitFor();
+    const familyProof = await checkCutover(db, auth, owner.uid, 'AC1');
+    assert.deepEqual(familyProof, { v2Id: 'AC1', legacyId: 'AC1', uid: legacyFamily.uid, legacyDisabled: false });
     const childRecord = await familyPage.request.post(origin + '/identity-v2-api/school/record', {
       headers: { Origin: origin }, data: { id: 'ST1' }
     });
@@ -195,6 +201,31 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     const migrated = (await db.doc('tossIdentityV2Records/' + migratedAlias.internalId).get()).data();
     assert.deepEqual([migrated.designation, migrated.permissions, migrated.credential], ['Teacher', [], null]);
     assert.equal((await auth.getUser(legacyEmployee.uid)).uid, legacyEmployee.uid);
+
+    await assert.rejects(checkCutover(db, auth, owner.uid, 'EMP2'), /V2 sign-in has not been verified/);
+    const migratedDetails = dialog.locator('details').filter({ hasText: 'EMP2 · Fictional Legacy Teacher' });
+    await migratedDetails.locator('summary').click();
+    await migratedDetails.getByRole('button', { name: 'Generate password reset link' }).click();
+    const migrationResetField = migratedDetails.getByLabel('Password reset link');
+    await migrationResetField.waitFor();
+    const migrationReset = new URLSearchParams(new URL(await migrationResetField.inputValue()).hash.slice(1));
+    const migratedPassword = 'fictional legacy migration password';
+    const migratedPost = (path, data) => employeePage.request.post(origin + '/identity-v2-api' + path, {
+      headers: { Origin: origin }, data
+    });
+    assert.equal((await migratedPost('/reset', { ...Object.fromEntries(migrationReset), password: migratedPassword })).status(), 200);
+    assert.equal((await migratedPost('/login', { id: 'EMP2', password: migratedPassword })).status(), 200);
+    const employeeProof = await checkCutover(db, auth, owner.uid, 'EMP2');
+    assert.deepEqual(employeeProof, { v2Id: 'EMP2', legacyId: 'T1', uid: legacyEmployee.uid, legacyDisabled: false });
+    await db.doc('advanceSparkAccounts/A99').set({ uid: legacyEmployee.uid, role: 'Admin', status: 'active' });
+    await assert.rejects(checkCutover(db, auth, owner.uid, 'EMP2'), /ambiguous/);
+    await db.doc('advanceSparkAccounts/A99').delete();
+    await auth.setCustomUserClaims(legacyEmployee.uid, { role: 'Owner' });
+    await assert.rejects(checkCutover(db, auth, owner.uid, 'EMP2'), /Owner claim/);
+    await auth.setCustomUserClaims(legacyEmployee.uid, null);
+    await rehearseCutover(auth, employeeProof);
+    assert.equal((await auth.getUser(legacyEmployee.uid)).disabled, false);
+    assert.equal((await migratedPost('/profile', {})).status(), 200);
 
     await dialog.getByLabel('Record type').selectOption('EMP');
     const createForm = dialog.locator('form').filter({ has: ownerPage.getByRole('button', { name: 'Create identity' }) });
