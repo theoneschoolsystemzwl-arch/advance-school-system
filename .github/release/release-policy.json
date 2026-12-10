@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Visitor dashboards, record-specific Save, startup and backup improvements",
-  "notesUr": "وزیٹر کے الگ ڈیش بورڈ، دستاویزات، درست ریکارڈ کا Save، نئی اسٹارٹ اپ لائٹس، بیک اپ ڈاؤن لوڈ اور سکول پیکیج کنفیگریشن۔",
+  "title": "Visitor dashboards, record-specific Save, startup and backup improvements; School 17 three-second fee entry pilot",
+  "notesUr": "وزیٹر کے الگ ڈیش بورڈ، دستاویزات، درست ریکارڈ کا Save، نئی اسٹارٹ اپ لائٹس، بیک اپ ڈاؤن لوڈ اور سکول پیکیج کنفیگریشن۔ سکول 17 میں 3 سیکنڈ بعد فیس آٹو سیو، کلاؤڈ تصدیق کے بعد رسید۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []

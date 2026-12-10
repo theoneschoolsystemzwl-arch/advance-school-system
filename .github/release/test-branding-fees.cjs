@@ -80,3 +80,5 @@ c={start:'2026-01-01',plan:'annual',payments:[{end:'2026-12-31'}]};
 assert.equal(contracts.status(c,'2027-01-15').color,'amber');assert.equal(contracts.status(c,'2027-01-16').color,'red');
 c.plan='lifetime';assert.equal(contracts.status(c,'2099-01-01').color,'green');
 console.log('Verified branding field whitelist, save-only past fee locks, zero payments, future/owner/admin/leave locks and 17-school payment periods.');
+
+require('node:child_process').execFileSync(process.execPath,[require('node:path').join(__dirname,'test-fee-autosave.cjs'),'.'],{stdio:'inherit'});
