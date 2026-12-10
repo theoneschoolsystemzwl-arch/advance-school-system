@@ -1,0 +1,56 @@
+name: TOSS reusable UID preflight (no deployment)
+on:
+  push:
+    branches: [development/toss-reusable-uid-slots]
+    paths: ['spark-universal/**', '.github/workflows/spark-reusable-uid-preflight.yml']
+permissions:
+  contents: read
+concurrency:
+  group: toss-reusable-uid-preflight
+  cancel-in-progress: true
+jobs:
+  synthetic-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 896100a0b577d0da243f74898dba90f1feb1d0d3
+          path: reviewed-baseline
+          persist-credentials: false
+          sparse-checkout: firestore-owner.rules
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f19480b76c4b63fa37b167da9c070e152372bb7f
+          path: reviewed-release
+          persist-credentials: false
+          sparse-checkout: .github/release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify pinned live baseline and existing synthetic tests
+        run: bash spark-universal/ci-preflight.sh "$GITHUB_WORKSPACE/reviewed-baseline" "$GITHUB_WORKSPACE/reviewed-release"
+      - name: Test reusable slot building blocks (no deploy)
+        working-directory: spark-universal
+        run: |
+          set -euo pipefail
+          python apply-manual-employee-number.py stage/bootstrap.js stage/employee.js staged181-recycle.rules manual-stage
+          python apply-reusable-uid-fence.py manual-stage/firestore.rules manual-stage/fenced.rules
+          node --check manual-stage/bootstrap.js
+          node --check manual-stage/employee.js
+          export TOSS_MANUAL_BOOTSTRAP="$PWD/manual-stage/bootstrap.js"
+          export TOSS_SPARK_STAGED_BOOTSTRAP="$PWD/manual-stage/bootstrap.js"
+          export TOSS_ACADEMIC_SRC="$PWD/stage/academic.js"
+          export TOSS_MANUAL_RULES="$PWD/manual-stage/firestore.rules"
+          export TOSS_FENCE_RULES="$PWD/manual-stage/fenced.rules"
+          node --test manual-employee-number.test.cjs manual-family-number.test.cjs retired-role-allocation.test.cjs
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test --test-concurrency=1 manual-employee-number.rules.test.cjs reusable-slot-password-reset.emulator.cjs reusable-uid-fence.rules.test.cjs'
+          export TOSS_SPARK_FULL_RULES="$PWD/manual-stage/fenced.rules"
+          export TOSS_FAMILY_FULL_RULES="$PWD/manual-stage/fenced.rules"
+          export TOSS_VISITOR_FULL_RULES="$PWD/manual-stage/fenced.rules"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test --test-concurrency=1 employee-login.integration.test.cjs employee-role-transition.integration.test.cjs employee-number-recycle.integration.test.cjs employee-login.rules.test.cjs family-shared-login.integration.test.cjs visitor-incarnation.integration.test.cjs'
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-toss-isolation-a --config firebase.emulator.json 'node --test school-isolation.integration.test.cjs'
