@@ -129,6 +129,7 @@ test('HTTP owner guard and session transport', async () => {
   const handler = createIdentityHandler({
     service: {
       list: async () => [],
+      registerVisitor: async (_body, key) => { assert.equal(key, 'fixture'); return { id: 'TV1' }; },
       issueReset: async () => ({ internalId: 'uuid', token: 'fixture' }),
       login: async () => ({ token: 'cookie-only', user: { id: 'EMP1' } })
     },
@@ -154,6 +155,8 @@ test('HTTP owner guard and session transport', async () => {
     };
     return handler(req, res);
   }
+  assert.equal((await call('/visitor/register')).status, 200);
+  assert.equal((await call('/visitor/register', undefined, 'https://other.example')).status, 403);
   assert.equal((await call('/owner/list')).status, 401);
   for (const token of ['employee', 'foreign', 'stale']) {
     assert.equal((await call('/owner/list', token)).status, 403);
