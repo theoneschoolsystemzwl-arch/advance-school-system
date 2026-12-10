@@ -46,3 +46,24 @@ TOSS_SPARK_FULL_RULES="$PWD/staged181-transfer.rules" npx firebase-tools@14.27.0
 node --test employee-role-ui.dom.test.cjs
 ```
 Put original release 181 employee.js, app.js and bootstrap.js in stage/ before patching. The universal registration form creates an Employee record without designation selection; the Owner later selects designation from Owner Settings → Employee IDs or the employee profile. The staged UI limits role transfer to a fresh-start workspace with no academic sessions, preserves all prior profile data in a retired historical row and does not copy historical pay, attendance or grants to a new role key. It withholds the new activation code until workspace cloud save succeeds. If workspace save fails after the account transaction, the Owner may recover the prior profile and request a fresh code after reconciliation. This is not a transaction encompassing the entire school workspace or a verified real-browser test; DOM fixture uses a mocked workspace save, while the account transaction runs against actual emulated Auth and reconstructed rules. Complete full browser and concurrent workspace reconciliation tests before release. Permanent deletion and serial reuse across all identity types, current school data audit, and deployment are still outstanding.
+
+## Verified employee number release/reuse (staging only)
+Add after the role-transfer patches:
+```
+python apply-employee-incarnation.py stage
+python apply-employee-recycle.py stage
+python apply-recycle-allocation.py stage
+python apply-recycle-ui.py stage
+python apply-employee-recycle-rules.py staged181-transfer.rules staged181-recycle.rules
+node --check stage/role-accounts.js
+node --check stage/bootstrap.js
+node --check stage/employee.js
+TOSS_SPARK_FULL_RULES="$PWD/staged181-recycle.rules" npx firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test --test-concurrency=1 employee-login.integration.test.cjs employee-role-transition.integration.test.cjs employee-number-recycle.integration.test.cjs employee-login.rules.test.cjs'
+node --test employee-login.test.cjs employee-role-workspace.test.cjs retired-role-allocation.test.cjs
+node --test employee-role-ui.dom.test.cjs
+```
+Every universal employee account receives a UUID identity key. Designation transfer and password resets preserve it; reusing a public EMP number for a new person generates a different key and different backing role ID/UID. A transfer recovery must match the original identity key, not merely the public number.
+
+Number release is **fail closed**: the actual Owner can request release only after a reviewed privileged cleanup producer has verified the specific UID's deletion, workspace and private record purge, current identity key, project and workspace digest/revision. Proof path is advanceVerifiedEmployeeCleanup/{oldRoleId}; no client, including Owner, may forge or write it. A release transaction removes the two EMP login route documents, clears the old account's personal profile and alias to a minimal tombstone, retires its backing role key and marks the public number available. Owner Settings lists only verified released numbers; new registration reserves a fresh backing role key transactionally. Concurrent reuse cannot claim one number twice. Historical backing role IDs cannot be reallocated or reactivated.
+
+The emulator test actually deletes a synthetic Firebase Auth principal, seeds an independently controlled **synthetic** cleanup proof with rules disabled (test fixture only), rejects missing/forged/wrong-project proof, releases the number and activates a different synthetic person under the same EMP number. No real records or credentials were touched. The proof producer and actual verified cleanup are deliberately not deployed: the previously audited deployment principal lacks privileged Auth deletion access and there is no verified demo manifest for every project. The browser cannot bypass those controls. The staging feature is therefore not a live permanent-delete implementation. Family/Student/Visitor number recycling and their school-scoped purge remain separate unfinished integrations. The emulator may report expression-limit denial on deliberately forbidden operations; full authorization regression review is still needed before production.
