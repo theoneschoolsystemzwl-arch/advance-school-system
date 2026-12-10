@@ -2,6 +2,7 @@
 
 const { createHash } = require('node:crypto');
 const { hasOwnerClaim, auditDemo } = require('./migration-audit.cjs');
+const { reconcileLegacyVisitors } = require('./legacy-visitor-audit.cjs');
 
 const roles = new Set(['Admin', 'Teacher', 'Employee', 'Visitor', 'Parent', 'Student']);
 const ownerRole = role => typeof role === 'string' && role.toLowerCase() === 'owner';
@@ -19,7 +20,11 @@ function assessFreshStart(inventory, approval) {
       typeof inventory.snapshot !== 'string' || !array(inventory.users) || !array(inventory.accounts)) {
     fail('Incomplete school inventory');
   }
-  const { projectId, ownerUid, revision, users, accounts } = inventory;
+  const { projectId, ownerUid, revision, users } = inventory;
+  const visitorAudit = inventory.legacyVisitors === undefined ? null : reconcileLegacyVisitors({
+    ...inventory.legacyVisitors, projectId, ownerUid, users, accounts: inventory.accounts
+  });
+  const accounts = [...inventory.accounts, ...(visitorAudit?.links || [])];
   const snapshot = JSON.parse(inventory.snapshot);
   const workspaceSha256 = hash(inventory.snapshot);
   const seenUsers = new Map();
@@ -52,7 +57,8 @@ function assessFreshStart(inventory, approval) {
   const inventorySha256 = hash(JSON.stringify(canonical({
     projectId, ownerUid, revision, workspaceSha256,
     users: users.slice().sort((a, b) => a.uid.localeCompare(b.uid)),
-    accounts: accounts.slice().sort((a, b) => a.id.localeCompare(b.id))
+    accounts: accounts.slice().sort((a, b) => a.id.localeCompare(b.id)),
+    legacyVisitors: inventory.legacyVisitors ?? null
   })));
   const protectedUids = new Set([ownerUid]);
   for (const user of users) if (hasOwnerClaim(user.customClaims)) protectedUids.add(user.uid);
@@ -61,7 +67,8 @@ function assessFreshStart(inventory, approval) {
   const result = { scope: 'auth-links-and-workspace-registries-only', projectId, revision, workspaceSha256, inventorySha256, owners: protectedUids.size,
     eligible: 0, unapproved: 0, unclassified: 0, ambiguous: 0, missingAuth: 0,
     approvedFamilies: 0, approvedStudents: 0, unapprovedFamilies: 0, unapprovedStudents: 0,
-    unapprovedStaff: 0, inventoryApproved: false };
+    unapprovedStaff: 0, visitorEvidence: visitorAudit ? visitorAudit.report : null,
+    unresolvedVisitors: visitorAudit?.report.rejected ?? 0, inventoryApproved: false };
   const verified = new Map();
   if (approval) {
     if (approval.inventorySha256 !== inventorySha256 || approval.projectId !== projectId ||
@@ -108,7 +115,7 @@ function assessFreshStart(inventory, approval) {
   // current release, permissions and update gates require independent checks.
   result.inventoryApproved = Boolean(approval) && result.owners === 1 &&
     ['unapproved', 'unclassified', 'ambiguous', 'missingAuth', 'unapprovedFamilies',
-      'unapprovedStudents', 'unapprovedStaff'].every(key => result[key] === 0);
+      'unapprovedStudents', 'unapprovedStaff', 'unresolvedVisitors'].every(key => result[key] === 0);
   return result;
 }
 
