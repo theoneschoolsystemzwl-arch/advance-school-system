@@ -25,3 +25,13 @@ The HTTPS browser test uses synthetic accounts in the Auth and Firestore emulato
 firebase emulators:exec --only auth,firestore --project demo-toss-identity-v2 \
   --config firebase.emulator.json 'node --test browser.emulator.cjs && node --test firestore.emulator.cjs'
 ```
+
+## Read-only pre-cutover inventory
+
+Use project-scoped Firebase read credentials with permission to read the Owner workspace and legacy account metadata and list Authentication users.
+
+```sh
+node migration-audit.cjs PROJECT_ID OWNER_UID [APPROVED_DEMO_MANIFEST]
+```
+
+The report contains counts, the workspace revision, and its SHA-256 digest. It preserves ambiguous account links and separately reports users without a role link. It supports inline, generation-based and content-addressed Owner snapshots. To compare an independently verified demo manifest, provide JSON with `projectId`, `revision`, `workspaceSha256`, and `families` entries containing an `id` and a complete `students` array. A matching manifest certifies the comparison to the chosen snapshot and family membership. Demo provenance is established during independent review of that manifest. This command performs no writes.
