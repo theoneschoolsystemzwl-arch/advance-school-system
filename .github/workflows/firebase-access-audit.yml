@@ -32,7 +32,14 @@ jobs:
               try:
                   req=urllib.request.Request(url,headers=headers,data=json.dumps(body).encode() if body is not None else None)
                   with urllib.request.urlopen(req,timeout=25) as r: result=json.load(r)
-                  if label=='permissions': print(label, result.get('permissions',[]))
+                  if label=='permissions':
+                      granted=set(result.get('permissions',[]))
+                      print(label, sorted(granted))
+                      print('missing permissions', sorted(set(body['permissions'])-granted))
+                  elif label=='auth account read':
+                      print(label, 'available')
+                  elif label=='Cloud Run service list':
+                      print(label, len(result.get('services',[])))
                   elif label=='project': print(label, {k:result.get(k) for k in ('projectId','projectNumber','state')})
                   else:
                       key={'web apps':'apps','firestore':'databases','hosting':'sites'}[label]
@@ -42,5 +49,14 @@ jobs:
           call('web apps','https://firebase.googleapis.com/v1beta1/projects/'+p+'/webApps')
           call('firestore','https://firestore.googleapis.com/v1/projects/'+p+'/databases')
           call('hosting','https://firebasehosting.googleapis.com/v1beta1/projects/'+p+'/sites')
-          call('permissions','https://cloudresourcemanager.googleapis.com/v1/projects/'+p+':testIamPermissions',{'permissions':['firebase.clients.create','firebase.clients.get','firebase.clients.list','datastore.databases.get','datastore.databases.list','datastore.entities.get','datastore.entities.create','datastore.entities.update','firebaseauth.configs.get','firebaseauth.configs.update','firebaserules.rulesets.create','firebaserules.releases.update','firebasehosting.sites.get']})
+          call('auth account read','https://identitytoolkit.googleapis.com/v1/projects/'+p+'/accounts:batchGet?maxResults=1')
+          call('Cloud Run service list','https://run.googleapis.com/v2/projects/'+p+'/locations/us-central1/services?pageSize=1')
+          call('permissions','https://cloudresourcemanager.googleapis.com/v1/projects/'+p+':testIamPermissions',{'permissions':[
+              'artifactregistry.repositories.uploadArtifacts','cloudbuild.builds.create',
+              'datastore.databases.get','datastore.entities.get','datastore.entities.create','datastore.entities.update',
+              'datastore.entities.delete','firebaseauth.users.get','firebaseauth.users.update','firebaseauth.users.delete',
+              'firebasehosting.sites.get','firebasehosting.sites.update','firebaserules.rulesets.create',
+              'firebaserules.releases.update','iam.serviceAccounts.actAs','resourcemanager.projects.setIamPolicy',
+              'run.services.get','run.services.list','run.services.create','run.services.update','run.services.setIamPolicy',
+              'serviceusage.services.enable','serviceusage.services.use']})
           PY
