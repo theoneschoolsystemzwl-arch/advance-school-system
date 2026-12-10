@@ -505,8 +505,8 @@ jobs:
           export TOSS_DEPLOYMENT_PROOF="$RUNNER_TEMP/s17-deployment-proof.json"
           export TOSS_ACTIVATE_S17=true
           export TOSS_EXPECT_RULES=a427dc7eccd0637c0cac75e062f602824ad565757553326f6e38540db4123d20
-          export TOSS_EXPECT_HOSTING=ff588607c34cfc4697a2b576a8eafd3b727cb348a6ef56887dc9e48417d1a48c
-          export TOSS_EXPECT_WRITERS=4cd078c2d879902dda8538fdd1eaf58c92ea0759fecbde4eda4e6a24490c19d4
+          export TOSS_EXPECT_HOSTING=b5e741aac47331ce9dda8642b27685b52e88b7c93eda2bfed5fac63d410828b8
+          export TOSS_EXPECT_WRITERS=b95572bd343c43dc220b1a6b56e54df4dfb7a4982354bb8c34652bb7a287d4b1
           export TOSS_CACHE_SAFE_AFTER=1796831483298
           # Manual recovery is PREVIEW ONLY for the exact requested parent.
           # It cannot activate a dormant worker, create confirmations, or delete.
@@ -1523,8 +1523,8 @@ jobs:
             rules: a427dc7eccd0637c0cac75e062f602824ad565757553326f6e38540db4123d20
             hosting: c11eeb0de991432b07b7d263486a7fa01a4fb05c058cf8714ea9479aa275d1c4
             writers: c577e144ea92222a584cf1f4b2d3ef01c6abfe67ce677aa639b821428be143c5
-            colorHosting: ff588607c34cfc4697a2b576a8eafd3b727cb348a6ef56887dc9e48417d1a48c
-            colorWriters: 4cd078c2d879902dda8538fdd1eaf58c92ea0759fecbde4eda4e6a24490c19d4
+            colorHosting: b5e741aac47331ce9dda8642b27685b52e88b7c93eda2bfed5fac63d410828b8
+            colorWriters: b95572bd343c43dc220b1a6b56e54df4dfb7a4982354bb8c34652bb7a287d4b1
     steps:
       - uses: actions/checkout@v4
         with:
