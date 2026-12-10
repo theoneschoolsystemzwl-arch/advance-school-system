@@ -47,6 +47,12 @@ function createIdentityHandler({ service, auth, ownerUid, projectId, origin, res
         .find(cookie => cookie.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
       let result;
       switch (req.path) {
+        case '/visitor/register': {
+          const key = clientKey(req);
+          if (!key) throw new IdentityError(503, 'Registration unavailable');
+          result = await service.registerVisitor(body, key);
+          break;
+        }
         case '/login': {
           const key = clientKey(req);
           if (!key) throw new IdentityError(503, 'Login unavailable');
@@ -152,3 +158,4 @@ function createIdentityHandler({ service, auth, ownerUid, projectId, origin, res
 }
 
 module.exports = { createIdentityHandler };
+

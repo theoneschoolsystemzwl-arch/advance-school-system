@@ -225,3 +225,31 @@ test('permanent deletion completes for a family exceeding a single transaction b
   assert.equal(child.id, 'ST1');
   assert.notEqual(next.internalId, family.internalId);
 });
+
+
+test('visitor self registration cannot grant staff access; expiry and reuse are safe', async () => {
+  let now = Date.now();
+  const service = createIdentityService(database(), new Set(['fees.write']), () => now);
+  const password = 'synthetic visitor password';
+  for (const kind of ['EMP', 'AC', 'ST', 'OWNER']) {
+    await assert.rejects(service.registerVisitor({ kind, name: 'Test', password }, 'fixture'), { status: 400 });
+  }
+  const first = await service.registerVisitor({ kind: 'TV', name: 'Synthetic visitor', password,
+    designation: 'Admin', permissions: ['fees.write'], adminEqualToOwner: true }, 'fixture');
+  assert.equal(first.id, 'TV1');
+  const second = await service.registerVisitor({ kind: 'PV', name: 'Synthetic parent', password }, 'fixture');
+  assert.equal(second.id, 'PV1');
+  const login = await service.login({ id: first.id, password }, 'fixture');
+  const row = (await service.profile(login.token)).user;
+  assert.equal(row.designation, '');
+  assert.equal(row.adminEqualToOwner, false);
+  assert.deepEqual(row.permissions, []);
+  now = first.expiresAt;
+  await assert.rejects(service.profile(login.token), { status: 401 });
+  await service.remove(row.internalId);
+  const replacement = await service.registerVisitor({ kind: 'TV', name: 'Replacement', password }, 'fixture');
+  assert.equal(replacement.id, 'TV1');
+  const next = await service.login({ id: replacement.id, password }, 'fixture');
+  assert.notEqual(next.user.internalId, row.internalId);
+  await assert.rejects(service.profile(login.token), { status: 401 });
+});
