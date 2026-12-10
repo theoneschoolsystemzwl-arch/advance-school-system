@@ -182,10 +182,13 @@ test('verified cleanup releases EMP number and reuses it with a new immutable id
    assert.match(oldIdentity,/^[0-9a-f-]{36}$/);
    await api.ownerCall({action:'delete',id:'T3'});
    await assertFails(dbSdk.getDocFromServer(dbSdk.doc(member.db,'advanceSparkAccounts/T3')));
+   // Deny even if the Owner workspace itself does not exist (fail closed).
+   await assert.rejects(api.ownerCall({action:'employeeReleaseNumber',id:'T3'}),e=>e.code==='permission-denied'||/Verified complete/.test(e.message));
+   // Initialize the synthetic workspace before testing missing or invalid proof independently.
+   await env.withSecurityRulesDisabled(async c=>dbSdk.setDoc(dbSdk.doc(c.firestore(),'advanceOwnerWorkspace',ownerUser.uid),{revision:2}));
    await assert.rejects(api.ownerCall({action:'employeeReleaseNumber',id:'T3'}),/Verified complete/);
    const proof={verified:true,authDeleted:true,workspacePurged:true,privateRecordsPurged:true,projectId,roleId:'T3',employeeId:'EMP5',identityKey:oldIdentity,uid:oldUid5,alias:oldAlias,retiredAliases:beforeDelete.retiredAliases||[],workspaceSha256:'a'.repeat(64),workspaceRevision:1};
    // The synthetic Owner workspace is fenced by its live revision.
-   await env.withSecurityRulesDisabled(async c=>dbSdk.setDoc(dbSdk.doc(c.firestore(),'advanceOwnerWorkspace',ownerUser.uid),{revision:2}));
    const proofRef=dbSdk.doc(own.db,'advanceVerifiedEmployeeCleanup','T3');
    await assertFails(dbSdk.setDoc(proofRef,proof));
    await authSdk.deleteUser(member.auth.currentUser);
