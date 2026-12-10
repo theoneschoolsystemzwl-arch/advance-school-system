@@ -1,0 +1,11 @@
+.gcloudignore
+.git
+node_modules/
+__pycache__/
+*-debug.log
+*.test.cjs
+*.test.py
+*.browser.cjs
+*.emulator.cjs
+firebase.emulator.json
+firestore.emulator.rules
