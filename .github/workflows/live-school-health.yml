@@ -1,0 +1,28 @@
+name: Read-only live school health audit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/live-school-health.yml']
+permissions:
+  contents: read
+jobs:
+  public-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated public-page test dependency
+        run: npm install --prefix "$RUNNER_TEMP/smoke" --no-save --package-lock=false playwright@1.51.1
+      - name: Test public mobile startup for all 18 schools (no credentials or submissions)
+        env:
+          NODE_PATH: ${{ runner.temp }}/smoke/node_modules
+        run: |
+          export CHROME="$(command -v google-chrome || command -v chromium)"
+          test -n "$CHROME"
+          mkdir -p /tmp/toss-health
+          node .github/live-school-health.cjs
