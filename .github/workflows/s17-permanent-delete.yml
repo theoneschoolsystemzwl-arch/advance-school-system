@@ -310,7 +310,7 @@ jobs:
           node live-schema-probe.mjs
 
   preview-worker:
-    if: inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]')) && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[simple-delete-ui]'))
+    if: inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]') || contains(github.event.head_commit.message, '[s17-ac1-preview-only]')) && github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[visitor-profile]')) && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[simple-delete-ui]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -510,7 +510,7 @@ jobs:
           export TOSS_CACHE_SAFE_AFTER=1796831483298
           # Manual recovery is PREVIEW ONLY for the exact requested parent.
           # It cannot activate a dormant worker, create confirmations, or delete.
-          if [ "${{ inputs.school_preview_ac1_only }}" = true ]; then
+          if [ "${{ inputs.school_preview_ac1_only || contains(github.event.head_commit.message, '[s17-ac1-preview-only]') }}" = true ]; then
             python3 - <<'PY'
           from pathlib import Path
           p=Path('production-queue-runner.mjs')
@@ -523,14 +523,14 @@ jobs:
           s=s[:a]+"  console.log('AC1 preview unavailable: school queue is not active.');"+s[b:]
           a=s.index('  // Execute previously confirmed request first;')
           b=s.index('\n }\n}catch',a)
-          s=s[:a]+"""  const p=await q.previewOne();
-            console.log('S17_AC1_PREVIEW_ONLY:',p.status,'blocker count:',p.blockerCount??0);"""+s[b:]
+          s=s[:a]+"""  for(let i=0;i<3;i++){const p=await q.previewOne();
+            console.log('S17_AC1_PREVIEW_ONLY:',p.status,'blocker count:',p.blockerCount??0);if(p.status==='idle'||p.status==='disabled')break;}"""+s[b:]
           assert 'q.executeOne(' not in s and '.recoverExpired(' not in s
           p.write_text(s)
           p=Path('execution-queue.mjs');s=p.read_text()
           old="previews.where('status','==','preview-requested').limit(1).get()"
           assert s.count(old)==1
-          s=s.replace(old,"previews.where('status','==','preview-requested').where('id','==','AC1').where('role','==','Parent').limit(1).get()",1)
+          s=s.replace(old,"previews.where('status','==','preview-requested').where('id','==','AC1').where('role','==','Parent').where('cascadeChildren','==',true).limit(1).get()",1)
           p.write_text(s)
           PY
             node --check production-queue-runner.mjs
