@@ -1,0 +1,24 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {randomUUID}=require('node:crypto');
+test('new family projection rejects stale AC, ST and legacy parent login identities',async()=>{
+ const s=fs.readFileSync(process.env.TOSS_SPARK_STAGED_SOURCE||__dirname+'/stage/role-accounts.js','utf8');
+ const segment=(a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i+1);assert.ok(i>=0&&j>i);return s.slice(i,j)};
+ const newKey=randomUUID(),oldKey=randomUUID(),writes=[];
+ const S={academic:{familyRegistry:{parents:{AC1:{identityKey:newKey},AC2:{}},students:{ST1:{account:'AC1'},ST2:{account:'AC2',identityKey:randomUUID()}}}}};
+ let account={role:'Parent',status:'active',uid:'fixture-old',profile:{identityKey:oldKey}};
+ const db={doc:(_db,collection,id)=>collection+'/'+id,getFirestore:()=>({}),getDocFromServer:async ref=>({data:()=>ref==='advanceSparkAccounts/AC1'?account:undefined}),setDoc:async(ref,value)=>writes.push([ref,value])};
+ const f={db,authentication:{app:{}}};
+ const ctx={S,BOOT:{cloud:true,flush:async()=>{}},advanceSchoolOwnerAuthority:()=>true,context:async()=>({f}),familySyncBusy:false,familyDashboardCollection:'advanceFamilyDashboards',familyPublished:new Map(),familyPhoto:async x=>x,window:{AdvanceClassScopeSource:()=>({}),AdvanceFamilyDashboardRecords:()=>({AC1:{parents:[],children:[{classId:'C1',className:'Synthetic',photo:''}],sessionId:'fixture-session'}})},console,TextEncoder};
+ const src=segment('const employeeIncarnation=','const universalEmployeeId=')+segment('const familyId=','const validId=')+segment('function familyProjectionKey(','function canonicalResetIdentity(')+segment('async function familyPublish(','async function familySyncEdits(');
+ const api=vm.runInNewContext(src+'\n({familyProjectionMatches,familyPublish})',ctx);
+ assert.equal(api.familyProjectionMatches('AC1',account),false);
+ assert.equal(api.familyProjectionMatches('AC1',{role:'Parent',profile:{}}),false);
+ assert.equal(api.familyProjectionMatches('AC1-F',{role:'Parent',profile:{identityKey:newKey}}),false);
+ assert.equal(api.familyProjectionMatches('ST1',{role:'Student',profile:{identityKey:newKey}}),false);
+ assert.equal(api.familyProjectionMatches('ST2',{role:'Student',profile:{}}),false);
+ assert.equal(api.familyProjectionMatches('AC2',{role:'Parent',profile:{}}),true);
+ await api.familyPublish('AC1');assert.equal(writes.length,0);
+ account={role:'Parent',status:'active',uid:'fixture-fresh',profile:{identityKey:newKey}};
+ await api.familyPublish('AC1');assert.deepEqual(writes.map(x=>x[0]),['advanceFamilyDashboards/AC1','advanceDiaryFamilies/AC1']);
+});
