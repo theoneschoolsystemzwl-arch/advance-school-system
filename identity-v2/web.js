@@ -323,7 +323,27 @@
         await api('/login', values);
         renderProfile(await api('/profile'));
       });
+      area.append(button('Create visitor account', openVisitorRegistration));
     }
+  }
+
+  function openVisitorRegistration() {
+    const { area, status } = panel('Create temporary visitor account');
+    const kind = element('select', null, { name: 'kind' });
+    kind.append(element('option', 'Teacher Visitor', { value: 'TV' }),
+      element('option', 'Parent Visitor', { value: 'PV' }));
+    form(area, status, [
+      field('Visitor type', kind),
+      field('Full name', input('name', 'text', { required: '', maxlength: '160' })),
+      field('Password (at least 12 characters)', input('password', 'password',
+        { required: '', minlength: '12', autocomplete: 'new-password' }))
+    ], 'Create visitor account', async values => {
+      const result = await api('/visitor/register', values);
+      area.replaceChildren(element('p', 'Your login ID: ' + result.id),
+        element('p', 'Temporary access expires after 24 hours. Keep your ID and password safe.'),
+        button('Sign in', openLogin));
+      status.textContent = 'Visitor account created.';
+    });
   }
 
   function openReset(params) {
@@ -625,3 +645,4 @@
     mount();
   }
 })();
+
