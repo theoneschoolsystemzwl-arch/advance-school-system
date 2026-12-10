@@ -27,6 +27,8 @@ python apply-recycle-allocation.py stage
 python apply-employee-role-ui.py stage
 python apply-recycle-ui.py stage
 python apply-employee-settings.py stage
+python apply-fee-marker.py stage
+node fee-autosave-marker-test.cjs stage
 for f in role-accounts.js bootstrap.js employee.js app.js academic.js; do node --check "stage/$f";done
 npm install --no-save --package-lock=false firebase@12.9.0 @firebase/rules-unit-testing@5.0.0 playwright@1.51.1 jsdom@26.1.0 esbuild@0.25.0
 export TOSS_SPARK_FULL_RULES="$PWD/staged181-recycle.rules"
