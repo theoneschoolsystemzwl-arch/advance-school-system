@@ -1,0 +1,18 @@
+const a=require('node:assert/strict'),{permitted,contractModules,tiers,prices}=require('./package-policy.cjs');
+const tenant={schoolId:'S17'},actor={schoolId:'S17',active:true,moduleGrants:{Fees:'write',Staff:'read','School Shop':'write'}},contract={schoolId:'S17',revision:1,package:'silver',enforcementEnabled:true};
+const input={tenant,actor,contract,module:'Fees',operation:'write'};
+a.equal(permitted(input),true);
+a.equal(permitted({...input,module:'Staff',operation:'read'}),false);
+a.equal(permitted({...input,module:'School Shop'}),false);
+a.equal(permitted({...input,contract:{...contract,enabledTabs:['Fees','School Shop']},module:'School Shop'}),false);
+a.equal(permitted({...input,contract:{...contract,package:'gold'},module:'Staff',operation:'read'}),true);
+a.equal(permitted({...input,contract:{...contract,package:'gold'},module:'Staff'}),false);
+a.equal(permitted({...input,contract:{...contract,schoolId:'S16'}}),false);
+a.equal(permitted({...input,actor:{...actor,schoolId:'S16'}}),false);
+a.equal(permitted({...input,actor:{...actor,active:false}}),false);
+a.equal(permitted({...input,contract:{...contract,enabledTabs:['invalid']}}),false);
+a.equal(permitted({...input,contract:null,module:'School Shop'}),true);
+a.equal(permitted({...input,contract:{...contract,enforcementEnabled:false},module:'School Shop'}),true);
+a.equal(permitted({...input,contract:null,actor:{...actor,moduleGrants:{}}}),false);
+a.deepEqual(prices,{silver:2500,gold:5000,platinum:10000});
+console.log('PASS package-tier intersection, existing role grants, cross-school denial, approved activation and legacy policy preservation');
