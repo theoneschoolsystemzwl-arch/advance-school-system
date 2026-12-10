@@ -105,7 +105,7 @@ async function tossGeminiNative(x,action,close,reply,progress=()=>{},pause=()=>n
   if(action.fullPayment){
    const fresh=advanceLedgerPreview(x,p.number)?.months.find(r=>r.monthKey===month);
    if(!fresh||!Number.isSafeInteger(fresh.balance)||fresh.balance<0||fresh.balance!==row.balance)throw Error('Balance changed; ask again.');
-   if(!fresh.balance){reply(p.number+' · '+row.monthLabel+' · Already paid; no payment added.');return;}
+   if(!fresh.balance){reply(p.number+' · '+row.monthLabel+' · Already paid; no payment added.');return 'already_paid';}
    const amount=fresh.balance/100;if(amount>10000000)throw Error('Amount exceeds payment limit.');
    const prior=Math.max(0,(fresh.previousDue||0)-(fresh.previousPaid||0));
    if(!confirm('Pay full balance? '+p.number+' · '+row.monthLabel+' · PKR '+amount+(prior?' (includes previous balance PKR '+prior/100+')':'')+'. Confirm only if actually received.')){reply('Payment cancelled.');return;}
@@ -124,17 +124,17 @@ async function tossGeminiNative(x,action,close,reply,progress=()=>{},pause=()=>n
    progress('4/4 · Confirm amount, account and month to Save.');
    // The native workflow validates account/month, confirms, reconciles, records receipt and waits for cloud save.
    const saved=await ledgerSubmitPayment(form);
-   reply(saved===true?p.number+' · '+row.monthLabel+' · PKR '+action.amount+' saved successfully.':'Payment not saved.');
+   reply(saved===true?p.number+' · '+row.monthLabel+' · PKR '+action.amount+' saved successfully.':'Payment not saved.');return saved===true;
   }finally{if(!ledgerPending&&ledgerCorrection===ledgerMonthKeyFor(x,p,row)){ledgerCorrection=null;render()}}
   return;
  }
- if(action.kind==='account'){if((advanceIdleDirty||document.querySelector('[data-dirty="1"]'))&&!confirm('Discard unsaved changes?'))return;tossSchoolSetFocus(x,action.id);tossAIAccountOpen(x,action.id);reply(action.id+' کھول دیا۔');return;}
+ if(action.kind==='account'){if((advanceIdleDirty||document.querySelector('[data-dirty="1"]'))&&!confirm('Discard unsaved changes?'))return;tossSchoolSetFocus(x,action.id);tossAIAccountOpen(x,action.id);reply(action.id+' کھول دیا۔');return true;}
  tossSchoolClearFocus();
  if((advanceIdleDirty||document.querySelector('[data-dirty="1"]'))&&!confirm('Discard unsaved changes?'))return;
  if(action.kind==='student'){
   const e=x.familyEnrollments?.[action.id],record=registry.students?.[action.id];if(!e||!record)throw Error('Student does not exist in the selected session.');
   if(!allowed(e.status==='Leave'?10:8))throw Error('Student view permission required.');
-  close();group=1;masterSearchOpen({kind:'student',id:action.id,account:e.account,left:e.status==='Leave'});reply('Student '+action.id+' opened.');return;
+  close();group=1;masterSearchOpen({kind:'student',id:action.id,account:e.account,left:e.status==='Leave'});reply('Student '+action.id+' opened.');return true;
  }
  if(action.kind==='navigate'){
   const dest={dashboard:[-1,0],session:[0,0],admissions:[1,6],parents:[1,7],students:[1,8],fees:[2,12],staff:[3,0],attendance:[4,21],exams:[5,26],syllabus:[5,26],diary:[5,26]}[action.section];
@@ -254,7 +254,7 @@ async function tossSchoolRunLocal(x,action,reply,progress){
   if(r.kind==='parent')return tossGeminiNative(x,{kind:'account',id:r.id},()=>{},reply,progress);
   if(r.kind==='student')return tossGeminiNative(x,{kind:'student',id:r.id},()=>{},reply,progress);
   if((advanceIdleDirty||document.querySelector('[data-dirty="1"]'))&&!confirm('Discard unsaved changes?'))return;
-  masterSearchOpen(r);reply(r.id+' profile opened.');return;
+  masterSearchOpen(r);reply(r.id+' profile opened.');return true;
  }
  if(action.kind==='local-section'){
   const section=action.section,dest=tossSchoolRoutes[section];if(!dest)throw Error('Section unavailable.');
@@ -262,13 +262,13 @@ async function tossSchoolRunLocal(x,action,reply,progress){
   const [g,n]=dest;if(n&&!allowed(n))throw Error('Section access denied.');
   if((advanceIdleDirty||document.querySelector('[data-dirty="1"]'))&&!confirm('Discard unsaved changes?'))return;
   ownerSettingsOpen=false;group=g;tab=n;academicContentOpen=!!n;
-  const r=action.record,month=action.month?advanceLedgerMonths(x).filter(m=>Number(m.key.slice(5,7))===action.month):[];
+  const r=action.record,month=action.month?advanceLedgerMonths(x).filter(m=>Number(m.key.slice(5,7))===action.month&&(!action.year||Number(m.key.slice(0,4))===action.year)):[];
   if(action.month&&month.length!==1)throw Error('Selected month is not unique in this session.');
   const monthKey=month[0]?.key;
   if(section==='fees'&&r){
    if(!x.familyAccounts?.[r.account||r.id])throw Error('Account not found in selected session.');
    if(!ledgerCanView())throw Error('Fee view access denied.');
-   tossSchoolSetFocus(x,r.account||r.id,monthKey||'','fees');ledgerOpenParent(x,r.account||r.id);if(monthKey){ledgerMonthKey=monthKey;render();}reply('Fee ledger opened · '+(r.account||r.id));return;
+   tossSchoolSetFocus(x,r.account||r.id,monthKey||'','fees');ledgerOpenParent(x,r.account||r.id);if(monthKey){ledgerMonthKey=monthKey;render();}reply('Fee ledger opened · '+(r.account||r.id));return true;
   }
   tossSchoolClearFocus();
   const modes={'friday test':'friday','class result':'class-result','friday class result':'friday-class-result','test paper':'exam-paper',exams:'term',syllabus:'syllabus'};
@@ -280,9 +280,135 @@ async function tossSchoolRunLocal(x,action,reply,progress){
    tab=section.endsWith('record')?45:44;if(!allowed(tab))throw Error('Payroll access denied.');unifiedPayView.session=x.id;unifiedPayView.id=r.id;unifiedPayView.mode='Employee';if(monthKey)unifiedPayView.month=monthKey;else if(!unifiedPayView.month)unifiedPayView.month=typeof today==='function'?today().slice(0,7):'';
   }else if(r?.kind==='staff'&&[28,29].includes(n)&&typeof paySelection!=='undefined'){paySelection={session:x.id,teacher:r.id,month:monthKey||''};}
   else if(r?.kind==='staff'&&[38,39,40,41].includes(n)&&typeof staffPayState!=='undefined'){staffPayState={key:x.id+'|'+(n<40?'Admin':'Employee'),id:r.id,month:monthKey||(typeof today==='function'?today().slice(0,7):'')};}
-  render();reply(section+' opened'+(r?' · '+r.id:'')+'. Changes require the native form and Save.');return;
+  render();reply(section+' opened'+(r?' · '+r.id:'')+'. Changes require the native form and Save.');return true;
  }
  return tossGeminiNative(x,action,()=>{},reply,progress);
+}
+
+// Real Gemini tool loop, with permission-filtered local record lookup and opaque references.
+function tossAgentPrepare(raw,x,rows){
+ // Replace known private names in text locally. Resolve duplicate names without sharing them.
+ let input=tossAIText(raw).replace(/اکانٹ/gu,'اکاؤنٹ');
+ const nameIndex=new Map();
+ for(const r of rows){
+  const fs=r.kind==='parent'?[r.fields?.[1],r.fields?.[2]]:r.kind==='student'?[r.fields?.[2]]:[r.fields?.[1]];
+  for(const f of fs){const n=String(f||'').trim();if(n.length<3||/^(AC|ST|T|A|EMP)\d+$/i.test(n))continue;const k=n.toLowerCase();if(!nameIndex.has(k))nameIndex.set(k,{name:n,rows:[]});const list=nameIndex.get(k).rows;if(!list.some(z=>z.id===r.id&&z.kind===r.kind))list.push(r);}
+ }
+ const localRefs={};let n=0;
+ for(const f of [...nameIndex.values()].sort((a,b)=>b.name.length-a.name.length)){
+  const re=new RegExp('(^|[^\\p{L}\\p{N}])'+f.name.replace(/[.*+?^\${}()|[\]\\]/g,'\\$&')+'(?=$|[^\\p{L}\\p{N}])','giu');
+  if(!re.test(input))continue;
+  if(f.rows.length!==1)throw Error('More than one matching record. Please use its exact ID.');
+  const k='LOCALNAME'+String.fromCharCode(65+n++);localRefs[k]=f.rows[0];input=input.replace(re,(_m,p)=>p+k);
+ }
+ const prepared=tossGeminiPrepare(input),refs={};
+ const find=id=>rows.find(r=>r.id.toUpperCase()===id.toUpperCase())||(/^AC\d+$/.test(id)&&x.familyAccounts?.[id]?{kind:'parent',id,account:id}:null);
+ for(const [tag,id] of Object.entries(prepared.refs)){const r=find(id);refs[tag]=r||{kind:id.startsWith('ST')?'student':'parent',id,account:id.startsWith('AC')?id:null};}
+ const add=r=>{const old=Object.entries(refs).find(([,v])=>v.kind===r.kind&&v.id===r.id)?.[0];if(old)return old;const tag='REF_'+String.fromCharCode(65+Object.keys(refs).length);if(!/^REF_[A-Z]$/.test(tag))throw Error('Too many records in one request.');refs[tag]=r;return tag;};
+ let text=prepared.text;
+ for(const [tag,r] of Object.entries(localRefs))text=text.replaceAll(tag,(r.kind==='parent'?'account ':r.kind==='student'?'student ':'employee ')+add(r));
+ // Staff ID digits may already have been abstracted as amounts; resolve staff IDs before the model.
+ for(const r of rows.filter(r=>r.kind==='staff')){
+  const id=String(r.id||'');if(!/^(?:T|A|EMP|E|O)\d+$/i.test(id))continue;
+  const re=new RegExp('(^|\\s)'+id.replace(/(\D+)(\d+)/,'$1\\s*$2')+'(?=\\s|$|[.,؟!])','i');
+  if(!re.test(input))continue;
+  const match=id.match(/\d+/)[0],pair=Object.entries(prepared.amounts).find(([,v])=>v===Number(match));if(pair){const kind=id.replace(/\d+/,'');const rr=new RegExp('\\b'+kind+'\\s*'+pair[0]+'\\b','i');if(rr.test(text))text=text.replace(rr,'employee '+add(r));}
+ }
+ if(!Object.keys(refs).length&&tossSchoolFocus?.session===x.id&&x.familyAccounts?.[tossSchoolFocus.account]){
+  const r=find(tossSchoolFocus.account);if(r)text+='\nCurrent selected account: '+add(r)+(tossSchoolFocus.month?' ; current calendar month '+Number(tossSchoolFocus.month.slice(5,7)):'');
+ }
+ // Explicit years are safe calendar metadata, not a monetary amount.
+ const year=tossAINormalizeCommand(raw).match(/(?:year|session|سال|سن)\s+(20\d{2})/i);
+ if(year){for(const [tag,value] of Object.entries(prepared.amounts))if(value===Number(year[1]))text=text.replace(new RegExp('((?:year|session|سال|سن)\\s+)'+tag+'\\b','giu'),'$1'+year[1]);text+='\nExplicit calendar year: '+year[1];}
+ return {text,refs,amounts:prepared.amounts,raw};
+}
+async function tossAgentAsk(body){
+ if(!owner()||!tossAIAuthorized()||!BOOT.geminiOwnerToken)throw Error('School-17 owner sign-in required.');
+ const token=await BOOT.geminiOwnerToken();
+ const response=await fetch(TOSS_GEMINI_ENDPOINT.replace(/\/intent$/,'/agent'),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body),credentials:'omit',redirect:'error',signal:AbortSignal.timeout(35000)});
+ const r=await response.json();if(!response.ok)throw Error(r.error||'Gemini agent unavailable.');
+ if(r.agent!=='gemini-tools-v1')throw Error('Real Gemini agent endpoint is not connected. No command executed.');
+ return r;
+}
+async function tossAgentTool(x,call,prepared,rows,reply,progress){
+ if(!owner()||!tossAIAuthorized()||current()!==x)throw Error('Session or permission changed.');
+ const a=call.args||{},r=a.reference?prepared.refs[a.reference]:null,id=r?.id;
+ if(a.reference&&!r)throw Error('Gemini requested an unrecognized record.');
+ const account=r?.kind==='parent'?id:r?.kind==='student'?r.account||x.familyEnrollments?.[id]?.account:null;
+ const month=a.month,year=a.year;
+ if(month!==undefined&&(!Number.isInteger(month)||month<1||month>12))throw Error('Invalid month.');
+ if(year!==undefined&&(!Number.isInteger(year)||year<2000||year>2100))throw Error('Invalid year.');
+ if(call.name==='open_record'){
+  if(!r)throw Error('Missing record reference.');
+  if(r.kind==='parent'&&!x.familyAccounts?.[id]){reply(id+' not found.');return 'not_found';}
+  return (await tossSchoolRunLocal(x,{kind:'local-record',record:r},reply,progress))===true?'ok':'cancelled';
+ }
+ if(['open_fees','inspect_fee','record_payment'].includes(call.name)){
+  if(!account||!x.familyAccounts?.[account]){reply('Account not found in this session.');return 'not_found';}
+  let monthKey='';
+  if(month){const m=advanceLedgerMonths(x).filter(m=>Number(m.key.slice(5,7))===month&&(!year||Number(m.key.slice(0,4))===year));if(m.length!==1){reply('Select one month in the active session.');return 'blocked';}monthKey=m[0].key;}
+  if(call.name==='record_payment'){
+   if(!month)throw Error('Payment requires an exact month.');
+   if(!['full','amount'].includes(a.mode))throw Error('Invalid payment mode.');
+   const amount=prepared.amounts[a.amount_ref];
+   if(a.mode==='full'&&Object.keys(prepared.amounts).some(k=>prepared.text.includes(k)))throw Error('Gemini proposed a full payment although an amount was supplied. Please specify precisely.');
+   if(a.mode==='amount'&&(!Number.isFinite(amount)||amount<=0||amount>10000000))throw Error('Payment amount was not supplied in the command.');
+   // The model proposes a write. The owner sees the exact native ledger and must confirm the actual receipt.
+   const action={kind:'payment',id:account,month,year,...(a.mode==='full'?{fullPayment:true}:{amount})};
+   const result=await tossGeminiNative(x,action,()=>{},reply,progress);
+   return result===true?'saved':result==='already_paid'?'already_paid':'cancelled';
+  }
+  if(!ledgerCanView())throw Error('Fee view permission required.');
+  if((advanceIdleDirty||document.querySelector('[data-dirty="1"]'))&&!confirm('Discard unsaved changes?'))return 'cancelled';
+  tossSchoolSetFocus(x,account,monthKey,'fees');ownerSettingsOpen=false;ledgerOpenParent(x,account);if(monthKey){ledgerMonthKey=monthKey;render();}
+  if(call.name==='inspect_fee'){
+   const row=advanceLedgerPreview(x,account)?.months.find(v=>v.monthKey===monthKey);
+   if(!row){reply('Fee record not found.');return 'not_found';}
+   reply(account+' · '+row.monthLabel+' · Balance PKR '+row.balance/100);return row.balance>0?'outstanding':'already_paid';
+  }
+  reply(account+' · '+(monthKey||'Fee ledger')+' opened.');return 'ok';
+ }
+ if(call.name==='open_section'){
+  if(!Object.hasOwn(tossSchoolRoutes,a.section))throw Error('Module unavailable.');
+  if(a.section==='fees'&&r)return tossAgentTool(x,{name:'open_fees',args:a},prepared,rows,reply,progress);
+  if(r&&['parents','students','teachers','admins','employees','staff','admissions','left'].includes(a.section))return tossAgentTool(x,{name:'open_record',args:a},prepared,rows,reply,progress);
+  return (await tossSchoolRunLocal(x,{kind:'local-section',section:a.section,record:r,month,year},reply,progress))===true?'ok':'cancelled';
+ }
+ if(call.name==='inspect_record'){
+  if(!r)throw Error('Missing record.');
+  if(a.field==='profile')return tossAgentTool(x,{name:'open_record',args:a},prepared,rows,reply,progress);
+  const family=rows.find(v=>v.kind==='parent'&&v.id===account);
+  if(a.field==='children'&&account){const kids=rows.filter(v=>v.kind==='student'&&v.account===account);reply(kids.map(k=>k.id+' · '+(k.fields?.[2]||k.title)).join(' | ')||'No enrolled children in this session.');return 'shown';}
+  if(['father','mother'].includes(a.field)&&family){reply(family.id+' · '+a.field+': '+(family.fields?.[a.field==='father'?1:2]||'Not entered'));return 'shown';}
+  if(a.field==='name'){reply(r.title||r.id);return 'shown';}
+  if(a.field==='role'){reply(r.detail||r.kind);return 'shown';}
+  return 'not_found';
+ }
+ if(call.name==='count_records'){
+  const kind=a.kind,role={teacher:'Teacher',admin:'Admin',employee:'Employee'}[kind];
+  const filtered=rows.filter(v=>role?v.kind==='staff'&&String(v.detail||'').startsWith(role):v.kind===kind);
+  reply(kind+' · '+filtered.length+' records in active session.');return 'shown';
+ }
+ throw Error('Gemini requested unsupported operation. No changes made.');
+}
+async function tossAgentRun(x,raw,rows,language,reply,progress,guard,request=tossAgentAsk){
+ const prepared=tossAgentPrepare(raw,x,rows),steps=[];let last='',wrote=false;
+ const localReply=s=>{last=s;reply(s)};
+ for(let i=0;i<7;i++){
+  guard();progress('Gemini Agent · thinking '+(i+1));
+  let result;try{result=await request({consent:true,language,text:prepared.text,steps});}catch(e){if(wrote&&last){reply(last+' · '+(e.message||'Model follow-up unavailable.'));return;}throw e;}guard();
+  if(!result.parts?.length){if(!last)reply(result.message||'No action taken.');else reply(last);return;}
+  if(i===6)throw Error('Agent reached the free task-step limit. Previous completed actions remain saved.');
+  const part=result.parts[0],call=part.functionCall;
+  if(!call||!call.name)throw Error('Invalid Gemini tool call.');
+  if(wrote&&call.name==='record_payment'){reply(last+' · Additional payment blocked.');return;}
+  progress('Gemini Agent · '+call.name.replaceAll('_',' '));
+  let status;
+  try{status=await tossAgentTool(x,call,prepared,rows,localReply,progress);}catch(e){reply(e.message||'Tool failed.');return;}
+  if(call.name==='record_payment'){wrote=true;if(status!=='saved'&&status!=='already_paid')return;}
+  if(['blocked','cancelled','not_found','unsupported','error'].includes(status))return;
+  steps.push({parts:result.parts,status});
+ }
 }
 
 let tossGeminiInline=null;
@@ -295,8 +421,8 @@ function tossGeminiOpen(){
  tossGeminiInline.host.querySelector('[data-g-all]').hidden=!tossSchoolFocus;
 }
 function tossGeminiMakeInline(session){
- const host=document.createElement('section');host.id='toss-gemini';host.className='toss-gemini-inline';host.setAttribute('aria-label','Gemini AI Free');
- host.innerHTML='<div class="gemini-line"><strong title="Gemini AI Free">✦ AI</strong><button type="button" data-g-mic aria-label="Microphone" title="Microphone">🎙</button><input data-g-command dir="auto" aria-label="AI command" placeholder="بولیں یا لکھیں / Ask AI"><button type="button" data-g-send aria-label="Send command" title="Send">➤</button><button type="button" data-g-speaker aria-pressed="true" aria-label="Speaker" title="Speaker">🔊</button><button type="button" data-g-attach aria-label="Attach public book image" title="Attach book image">📎</button><select data-g-lang aria-label="Language"><option value="ur">اردو</option><option value="en">EN</option><option value="ar">AR</option></select><input data-g-image type="file" accept="image/png,image/jpeg,image/webp" hidden></div><div class="gemini-info"><label><input data-g-consent type="checkbox"> Google Gemini اجازت / consent</label><button type="button" data-g-all hidden>Show all</button><span data-g-status role="status" aria-live="polite">صرف غیر نجی معلومات / No private details</span></div><div data-g-chat aria-live="polite" hidden></div>';
+ const host=document.createElement('section');host.id='toss-gemini';host.className='toss-gemini-inline';host.setAttribute('aria-label','Real Gemini Agent Free');
+ host.innerHTML='<div class="gemini-line"><strong title="Real Gemini Agent Free">✦ AI</strong><button type="button" data-g-mic aria-label="Microphone" title="Microphone">🎙</button><input data-g-command dir="auto" aria-label="AI command" placeholder="بولیں یا لکھیں / Ask AI"><button type="button" data-g-send aria-label="Send command" title="Send">➤</button><button type="button" data-g-speaker aria-pressed="true" aria-label="Speaker" title="Speaker">🔊</button><button type="button" data-g-attach aria-label="Attach public book image" title="Attach book image">📎</button><select data-g-lang aria-label="Language"><option value="ur">اردو</option><option value="en">EN</option><option value="ar">AR</option></select><input data-g-image type="file" accept="image/png,image/jpeg,image/webp" hidden></div><div class="gemini-info"><label><input data-g-consent type="checkbox"> Google Gemini اجازت / consent</label><button type="button" data-g-all hidden>Show all</button><span data-g-status role="status" aria-live="polite">صرف غیر نجی معلومات / No private details</span></div><div data-g-chat aria-live="polite" hidden></div>';
  const q=k=>host.querySelector('[data-g-'+k+']'),status=s=>q('status').textContent=s,close=()=>{};
  let speaker=true,busy=false,rec=null,stream=null,timer=null,disposed=false;
  const guard=()=>{if(disposed||!owner()||!tossAIAuthorized()||current()?.id!==session)throw Error('Session or permission changed.');return current()};
@@ -317,8 +443,8 @@ function tossGeminiMakeInline(session){
    if(!q('image').files[0]){
     const rows=typeof masterSearchRows==='function'?masterSearchRows():[];
     const staff=typeof S!=='undefined'?Object.values(S.employeeDirectory?.records||{}):[];
-    const local=tossSchoolLocalPlan(raw,rows.map(r=>({...r,fields:[...(r.fields||[])]})),staff,tossSchoolFocus?.session===x.id?tossSchoolFocus:null);
-    if(local){status('Opening school action…');await tossSchoolRunLocal(x,local,reply,status);guard();return;}
+    const index=rows.map(r=>({...r,fields:[...(r.fields||[])]}));for(const item of staff)if(item.id&&item.status!=='Deleted'&&!index.some(r=>r.kind==='staff'&&r.id===item.id))index.push({kind:'staff',id:item.id,title:item.id+' · '+(item.name||''),detail:item.role,fields:[item.id,item.name,item.employeeId]});
+    await tossAgentRun(x,raw,index,q('lang').value,reply,status,guard);guard();return;
    }
    const prepared=tossGeminiPrepare(raw);let body={consent:true,language:q('lang').value,text:prepared.text};
    const image=q('image').files[0];if(image){if(image.size>1000000)throw Error('Choose a public textbook image under 1 MB.');body.image={mimeType:image.type,data:tossGeminiBase64(new Uint8Array(await image.arrayBuffer()))};}
