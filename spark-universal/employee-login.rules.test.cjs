@@ -11,6 +11,7 @@ test('Spark EMP routes hide roles, enforce verified Firebase identity and revoke
  const snippet=readFileSync(__dirname+'/employee-login.rules','utf8');
  const env=await initializeTestEnvironment({projectId,firestore:{rules:
   "rules_version = '2'; service cloud.firestore { match /databases/{database}/documents { function owner(){return request.auth != null && request.auth.uid == 'owner';} "+snippet+" } }"}});
+ await env.clearFirestore();
  const alias='school-'+'a'.repeat(48)+'@'+projectId+'.firebaseapp.com';
  const other='school-'+'b'.repeat(48)+'@'+projectId+'.firebaseapp.com';
  const owner=env.authenticatedContext('owner',{email:'owner@example.com'}).firestore();
