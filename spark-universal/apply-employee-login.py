@@ -56,7 +56,8 @@ if(owner()&&/^[ATE][1-9][0-9]{0,8}$/.test(id)&&employeeLoginId(id)){
     once("tx.set(route,{alias:email});for(const ref of legacy)", "tx.set(route,{alias:email});if(emp){const er=employeeLoginRefs(f,f.authentication.app,emp);tx.set(er.publicRoute,{alias:email});tx.set(er.binding,{roleId:id,alias:email})}for(const ref of legacy)")
     once("const getLogin=loginField(box,r,existing&&existing!==r.id?existing:'');box.append(B(",
          "if(owner()&&s==='active'&&employeeLoginId(r.id)&&existing!==employeeLoginId(r.id))box.append(B('Enable EMP login (keep current password)',async()=>{const result=await ownerCall({action:'employeeLoginAlias',id:r.id});status.textContent='Login ID: '+result.loginId+' · Active';}));const getLogin=loginField(box,r,existing&&existing!==r.id?existing:'');box.append(B(")
-    once("function acceptedLogin(entered,profile){return entered.loginId===entered.id||", "function acceptedLogin(entered,profile){if(universalEmployeeId(entered.id))return profile.loginId===entered.id;return entered.loginId===entered.id||")
+    once("E('p','Account number: '+r.id)","E('p','Account number: '+(universalEmployeeId(r.loginId)?r.loginId:r.id))")
+    once("function acceptedLogin(entered,profile){return entered.loginId===entered.id||", "function acceptedLogin(entered,profile){if(universalEmployeeId(profile.loginId)||universalEmployeeId(entered.id))return entered.id===profile.loginId;return entered.loginId===entered.id||")
     once("const {route}=refs(x.f,x.app,i);const address=", "const route=universalEmployeeId(i)?employeeLoginRefs(x.f,x.app,i).publicRoute:refs(x.f,x.app,i).route;const address=")
     once("portalId=i;const v=await call(x.app,{action:'me'});if(!acceptedLogin(entered,v.profile))throw Error('Incorrect login ID');",
          "portalId=universalEmployeeId(i)?await employeeRoleKey(x,i):i;const v=await call(x.app,{action:'me'});if(!acceptedLogin(entered,v.profile))throw Error('Incorrect login ID');")
