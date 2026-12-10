@@ -1,29 +1,48 @@
 """Final shared appearance layer: 6 layouts, 12 new colors, existing authorization."""
 from pathlib import Path
-import colorsys, json, re, subprocess
+import json, re, subprocess
 HERE=Path(__file__).resolve().parent
 # Stable storage keys preserve the existing school-specific saved selections.
-COLORS=[
- ('Ocean Blue','اوشن بلو',206,.88),('Royal Gold','رائل گولڈ',43,.84),
- ('Emerald Green','ایمرلڈ گرین',151,.80),('Diamond Silver','ڈائمنڈ سلور',218,.13),
- ('Royal Purple','رائل پرپل',271,.81),('Ruby Red','روبی ریڈ',350,.83),
- ('Rose Gold','روز گولڈ',16,.58),('Midnight Black','مڈنائٹ بلیک',220,.10),
- ('Aqua Crystal','ایکوا کرسٹل',179,.82),('Sunset Orange','سن سیٹ اورنج',27,.88),
- ('Sapphire Navy','سیفائر نیوی',233,.79),('Pearl White','پرل وائٹ',197,.08)
+# Name, Urdu name, mode, background, text, accent, glow, columns and corner radius.
+THEMES=[
+ ('Champagne Noir','شیمپین نوآر','dark','#151211','#f5ece3','#efc39b','#80533f',3,14),
+ ('Sapphire Glass','سیفائر گلاس','dark','#09182b','#eff7ff','#80ccff','#2a5a9e',2,20),
+ ('Opal Studio','اوپل اسٹوڈیو','light','#f0f5f4','#1d3637','#1e6665','#8dcfc3',4,18),
+ ('Emerald Court','ایمرلڈ کورٹ','dark','#0b1b15','#edf8ee','#85dca9','#27674d',2,12),
+ ('Velvet Plum','ویلویٹ پلم','dark','#1b1020','#fbecfc','#eab4f2','#713e83',3,24),
+ ('Ivory Atelier','آئیوری آتیلیے','light','#f9f4ea','#372d23','#805022','#d9b982',2,4),
+ ('Graphite Grid','گریفائٹ گرڈ','dark','#131820','#f3f5f8','#bbd2ee','#505f77',4,4),
+ ('Coral Horizon','کورل ہورائزن','light','#fff4f0','#45292a','#a83d46','#eea193',3,20),
+ ('Jade Frost','جیڈ فراسٹ','light','#ebf6f0','#183a30','#17674e','#9bc9ae',2,24),
+ ('Burnished Copper','برنشڈ کاپر','dark','#201411','#fff0e6','#ffb48b','#944628',3,8),
+ ('Lavender Print','لیونڈر پرنٹ','light','#f4effd','#33264e','#663e9d','#baa3e7',4,22),
+ ('Indigo Ink','انڈیگو اِنک','dark','#11132d','#eef0ff','#adb6ff','#5448a6',2,16),
 ]
 STYLES=[('classic','Master Crystal Classic','ماسٹر کرسٹل کلاسک'),('seventeen','School 17 Crystal Studio','سکول سترہ کرسٹل'),('erp','Executive ERP Crystal','ایگزیکٹو ای آر پی'),('bento','Crystal Bento Grid','کرسٹل بینٹو گرڈ'),('crystal','Digital Crystal Glass','ڈیجیٹل کرسٹل گلاس'),('luxe','Crystal Pro Max 2026','کرسٹل پرو میکس 2026')]
-def shade(h,s,l):
-    return '#'+''.join(f'{round(v*255):02x}' for v in colorsys.hls_to_rgb(h/360,l,s))
+def mix(base, tint, amount):
+    return '#'+''.join(
+        f'{round(int(base[i:i+2],16)*(1-amount)+int(tint[i:i+2],16)*amount):02x}'
+        for i in (1,3,5)
+    )
+
 def presets(previous):
     out=[]
-    for i,(name,ur,h,s) in enumerate(COLORS):
-        old=previous[i]; c=lambda l,scale=1:shade(h,s*scale,l)
-        paper,surface,raised=c(.055,.7),c(.105,.65),c(.17,.68)
-        edge,accent,ink=c(.53),c(.85,.95),c(.97,.4)
-        detail,secondary=c(.72),c(.91,.75)
-        swatches=[c(l) for l in [.97,.91,.85,.78,.70,.61,.53,.43,.32,.22,.12,.055]]
-        out.append(dict(old,name=name,ur=ur,mode='dark',colors=swatches,paper=paper,surface=surface,raised=raised,edge=edge,accent=accent,ink=ink,onAccent=paper,header=raised,detail=detail,nav=c(.13),ribbon=c(.19),field=c(.14),muted=c(.90,.5),headerInk=ink,secondary=secondary,glow=c(.61)))
+    for old,theme in zip(previous,THEMES,strict=True):
+        name,ur,mode,paper,ink,accent,glow,columns,radius=theme
+        tint=(lambda fraction:mix(paper,ink,fraction)) if mode=='dark' else (lambda fraction:mix('#ffffff',paper,fraction))
+        surface,raised,nav,ribbon,field=(tint(n) for n in (.07,.15,.11,.18,.09))
+        on_accent=paper if mode=='dark' else '#ffffff'
+        edge=mix(paper,accent,.5)
+        detail=mix(accent,ink,.12)
+        secondary=mix(accent,ink,.21)
+        swatches=[ink,accent,detail,secondary,glow,edge,raised,ribbon,nav,field,surface,paper]
+        out.append(dict(old,name=name,ur=ur,mode=mode,colors=swatches,paper=paper,
+                        surface=surface,raised=raised,edge=edge,accent=accent,ink=ink,
+                        onAccent=on_accent,header=raised,detail=detail,nav=nav,ribbon=ribbon,
+                        field=field,muted=mix(ink,paper,.22),headerInk=ink,secondary=secondary,
+                        glow=glow,columns=columns,radius=radius))
     return out
+
 def replace_once(source,old,new):
     assert source.count(old)==1,(old[:100],source.count(old))
     return source.replace(old,new,1)
@@ -52,7 +71,10 @@ def rules(palettes):
     fields={'paper':'paper','surface':'surface','raised':'raised','edge':'edge','accent':'accent','ink':'ink','on-accent':'onAccent','header':'header','detail':'detail','nav':'nav','ribbon':'ribbon','field':'field','muted':'muted','header-ink':'headerInk','line':'edge','secondary':'secondary','glow':'glow'}
     for p in palettes:
         i=p['id']
-        vals=';'.join('--appearance-'+a+':'+p[b] for a,b in fields.items())+';--appearance-scheme:dark;--appearance-font:system-ui,Arial,sans-serif;--appearance-angle:145deg'
+        vals=';'.join('--appearance-'+a+':'+p[b] for a,b in fields.items())+(
+            f";--appearance-scheme:{p['mode']};--school-theme-columns:{p['columns']};"
+            f"--school-theme-radius:{p['radius']}px;--appearance-angle:{p['angle']}deg"
+        )
         lines.append('html[data-advance-theme="'+i+'"],html[data-toss-design][data-toss-design-theme="'+i+'"]{'+vals+'}')
         lines.append('html body #toss-design-studio .design-theme[data-design-theme="'+i+'"]{--design-swatch:'+p['edge']+'}')
     lines.append('}')
@@ -64,11 +86,11 @@ def apply(root):
     p=root/'app.js';p.write_text(markup(p.read_text(),palettes))
     p=root/'index.html';s=p.read_text()
     # Update palette startup metadata and normalize retired Premium Executive to Pro Max.
-    data={k['id']:{'mode':'dark','style':k['style'],'paper':k['paper']} for k in palettes}
+    data={k['id']:{'mode':k['mode'],'style':k['style'],'paper':k['paper']} for k in palettes}
     s,n=re.subn(r'const themes=\{.*?\};','const themes='+json.dumps(data,separators=(',',':'))+';',s,count=1,flags=re.S);assert n==1
     s=replace_once(s,"const a=typeof v==='string'?v.split(':'):[];","const a=typeof v==='string'?v.split(':'):[];if(a[0]==='premium')a[0]='luxe';")
     s=replace_once(s,"d.tossDesign='classic';delete d.tossDesignTheme;return false;","d.tossDesign='luxe';d.tossDesignTheme=d.advanceTheme||'prism-ocean';return false;")
-    s=replace_once(s,"d.advanceMode=(a[0]==='premium'||(a[0]==='luxe'?i>=6:(a[0]==='erp'?[1,7,11]:[0,5,11]).includes(i)))?'dark':'light';","d.advanceMode='dark';")
+    s=replace_once(s,"d.advanceMode=(a[0]==='premium'||(a[0]==='luxe'?i>=6:(a[0]==='erp'?[1,7,11]:[0,5,11]).includes(i)))?'dark':'light';","d.advanceMode=document.documentElement.dataset.advanceMode||'dark';")
     # Remove the retired layout from the startup list, while allowing above migration alias.
     s=replace_once(s,'"styles":["classic","seventeen","erp","bento","crystal","premium","luxe"]','"styles":["classic","seventeen","erp","bento","crystal","luxe"]')
     p.write_text(s)

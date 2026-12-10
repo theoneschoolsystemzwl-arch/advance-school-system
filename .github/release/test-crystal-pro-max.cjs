@@ -12,9 +12,12 @@ vm.createContext(c);vm.runInContext(src.slice(start,end),c);const get=x=>vm.runI
  assert.equal(get('advanceDesignPanel().match(/data-design-theme=/g).length'),12);
  assert.equal(get('advanceDesignSaved().id'),'luxe');
  assert.equal(get('advanceDesignParse("premium:prism-ocean").id'),'luxe');
- assert.equal(get('advanceThemePresets[0].name'),'Ocean Blue');
- assert.equal(get('advanceThemePresets[11].name'),'Pearl White');
+ assert.equal(get('advanceThemePresets[0].name'),'Champagne Noir');
+ assert.equal(get('advanceThemePresets[11].name'),'Indigo Ink');
  assert.equal(get('new Set(advanceThemePresets.map(p=>p.name)).size'),12);
+ assert.equal(get('advanceThemePresets.filter(p=>p.mode==="light").length'),5);
+ assert.match(css,/--school-theme-columns:4/);
+ assert.match(css,/--appearance-scheme:light/);
  for(const id of JSON.parse(get('JSON.stringify(advanceDesignStyles.map(s=>s.id))'))){
   for(const color of JSON.parse(get('JSON.stringify(advanceDesignIds)'))){assert.equal(get('advanceDesignParse('+JSON.stringify(id+':'+color)+').id'),id);assert.ok(css.includes('data-toss-design-theme="'+color+'"'));}
  }

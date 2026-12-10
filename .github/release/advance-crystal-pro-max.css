@@ -38,3 +38,24 @@ html[data-toss-design][data-language] body #root#root#root#root#root#root .studi
 @media screen and (min-width:1500px) and (hover:hover) and (pointer:fine){
 html[data-toss-design][data-language] body #root#root#root#root#root#root .studio-launch-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 }
+
+@media screen {
+ html[data-toss-design][data-advance-theme][data-language] body #root#root#root#root#root#root .studio-launch {
+  border-radius:var(--school-theme-radius,14px)!important;
+ }
+ html[data-advance-theme][data-language] body :is(#root,#dialog) :is(button,[role="button"]):not(:disabled):active {
+  translate:0 2px;
+  scale:.97;
+ }
+}
+@media screen and (prefers-reduced-motion:reduce) {
+ html[data-advance-theme][data-language] body :is(#root,#dialog) :is(button,[role="button"]):active {
+  translate:none;
+  scale:none;
+ }
+}
+@media screen and (min-width:1024px) {
+ html[data-toss-design][data-advance-theme][data-language] body #root#root#root#root#root#root .studio-launch-grid {
+  grid-template-columns:repeat(var(--school-theme-columns,3),minmax(0,1fr))!important;
+ }
+}
