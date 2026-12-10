@@ -33,7 +33,10 @@ test('new family login is AC-only, existing verified legacy records remain acces
   // The fixture bypasses rules solely to model pre-existing historical records.
   await env.withSecurityRulesDisabled(async c=>setDoc(ref(c.firestore(),'ST9'),row('ST9','Student')));
   await assertSucceeds(getDoc(ref(owner,'ST9')));
+  await assertFails(updateDoc(ref(owner,'ST9'),{status:'active',uid:'synthetic-other'}));
+  await assertFails(updateDoc(ref(owner,'ST9'),{status:'pending',alias:'different'}));
   await assertSucceeds(updateDoc(ref(owner,'ST9'),{status:'blocked',updatedAt:serverTimestamp()}));
   assert.equal((await getDoc(ref(owner,'ST9'))).data().status,'blocked');
+  await assertFails(updateDoc(ref(owner,'ST9'),{status:'pending'}));
  }finally{await env.cleanup();}
 });
