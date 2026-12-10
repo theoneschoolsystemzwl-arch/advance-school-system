@@ -26,7 +26,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/checkout@v4
         with:
-          ref: 5323b293c8144e9b236c3d64ffe08109e3cec9d5
+          ref: f19480b76c4b63fa37b167da9c070e152372bb7f
           path: reviewed-release
           persist-credentials: false
           sparse-checkout: .github/release
