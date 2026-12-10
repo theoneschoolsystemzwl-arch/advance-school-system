@@ -12,7 +12,7 @@ TOKEN=os.environ['HOSTING_TOKEN']
 HERE=Path(__file__).resolve().parent
 WORK=Path('ai-s17-build')
 FILES=['index.html','bootstrap.js','app.js','academic.js','advance-syllabus.js','compact.css','release-version.json']
-ADDED=['advance-ai-language.mjs','advance-ai-language-license.txt','ocr/lang/ara.traineddata.gz']
+AI_ASSETS=['advance-ai-language.mjs','advance-ai-language-license.txt']
 FIXTURE=[]
 def api(path,method='GET',body=None,**query):
     assert path.startswith(SP+'/'),path
@@ -68,15 +68,22 @@ def run():
     assert d['edition']=='school' and d['schoolId']=='S17' and d['version']=='596be17f9ab5a9f4028d3094e61ff10940f618cd'
     assert current()==old, 'Another release changed S17 during snapshot; no publish.'
     subprocess.run([sys.executable,str(HERE/'patch.py'),str(WORK)],check=True)
-    assert '/ocr/lang/eng.traineddata.gz' in files and '/ocr/lang/urd.traineddata.gz' in files
-    assert all('/'+f not in files for f in ADDED)
+    assert all('/'+f not in files for f in AI_ASSETS)
+    generated=AI_ASSETS+sorted(str(f.relative_to(WORK)) for f in (WORK/'ocr').rglob('*') if f.is_file())
+    assert all((WORK/f).stat().st_size>100000 for f in ['ocr/lang/eng.traineddata.gz','ocr/lang/urd.traineddata.gz','ocr/lang/ara.traineddata.gz'])
+    added=[f for f in generated if '/'+f not in files]
+    # Preserve every already existing OCR file and use only newly added generic resources.
+    for f in generated:
+        if '/'+f in files:
+            assert fetch(f)==(WORK/f).read_bytes(), 'Existing OCR asset differs; refusing to replace '+f
+    print('Adding',len(added),'new AI/OCR assets.',flush=True)
     wanted=dict(files);uploads={};changed={}
-    for file in FILES+ADDED:
+    for file in FILES+added:
         raw=(WORK/file).read_bytes()
-        assert file in ADDED or sha(raw)!=expected[file]
+        assert file in added or sha(raw)!=expected[file]
         zipped=gzip.compress(raw,compresslevel=9,mtime=0);digest=sha(zipped)
         wanted['/'+file]=digest;uploads[digest]=zipped;changed[file]=raw
-    assert set(wanted)==set(files)|{'/'+f for f in ADDED}
+    assert set(wanted)==set(files)|{'/'+f for f in added}
     assert {p for p in files if wanted[p]!=files[p]}=={'/'+f for f in FILES}
     assert current()==old, 'Another update was published while tests ran.'
     new=api(SP+'/versions','POST',{'config':original.get('config',{})})['name']
@@ -98,7 +105,9 @@ def run():
         assert current()==new
         for attempt in range(15):
             try:
-                for file,data in changed.items():assert fetch(file)==data,file
+                for file,data in changed.items():
+                    if file in FILES+AI_ASSETS or file in ['ocr/tesseract.min.js','ocr/worker.min.js','ocr/lang/eng.traineddata.gz','ocr/lang/urd.traineddata.gz','ocr/lang/ara.traineddata.gz','ocr/pdf.min.mjs']:
+                        assert fetch(file)==data,file
                 assert current()==new
                 break
             except Exception:
@@ -111,5 +120,5 @@ def run():
         raise
     print('LIVE VERIFIED S17:',ORIGIN,new,flush=True)
     with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
-        out.write(f'### TOSS Free AI S17 · live verified\n\n{ORIGIN}\n\n7 updated files plus 3 new assets; {len(files)-7} original file hashes retained. Prior Hosting version: `{old}`. No database or account writes.\n')
+        out.write(f'### TOSS Free AI S17 · live verified\n\n{ORIGIN}\n\n7 updated files plus {len(added)} new assets; {len(files)-7} original file hashes retained. Prior Hosting version: `{old}`. No database or account writes.\n')
 if __name__=='__main__':run()

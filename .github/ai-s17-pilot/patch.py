@@ -23,11 +23,7 @@ meta['aiPilot']=pilot
 pindex.write_text(s[:m.start(2)]+json.dumps(meta,ensure_ascii=False,separators=(',',':'))+s[m.end(2):])
 d['aiPilot']=pilot;p.write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
 subprocess.run(['bash',str(here/'advance-ai-language-build.sh'),str(root)],check=True)
-path=root/'ocr/lang/ara.traineddata.gz';path.parent.mkdir(parents=True,exist_ok=True)
-request=urllib.request.Request('https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/ara.traineddata')
-with urllib.request.urlopen(request,timeout=60) as response:raw=response.read(5*1024*1024)
-assert 100000<len(raw)<5*1024*1024
-path.write_bytes(gzip.compress(raw,mtime=0))
+subprocess.run(['bash',str(here/'ocr-build.sh'),str(root)],check=True)
 for file in ('app.js','academic.js','bootstrap.js','advance-syllabus.js'):
  subprocess.run(['node','--check',str(root/file)],check=True)
 subprocess.run(['node',str(here/'test-advance-free-ai.cjs'),str(root)],check=True)
