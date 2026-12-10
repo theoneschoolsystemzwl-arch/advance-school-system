@@ -106,7 +106,20 @@ async function main() {
     throw new Error('Usage: node migration-audit.cjs PROJECT_ID OWNER_UID [APPROVED_DEMO_MANIFEST]');
   }
   const approved = manifestPath ? JSON.parse(readFileSync(manifestPath, 'utf8')) : null;
+  const { FIRESTORE_EMULATOR_HOST: firestoreHost, FIREBASE_AUTH_EMULATOR_HOST: authHost } = process.env;
+  const testMode = Boolean(firestoreHost || authHost);
+  if (testMode && (!projectId.startsWith('demo-') ||
+      ![firestoreHost, authHost].every(host => /^127\.0\.0\.1:\d+$/.test(host || '')))) {
+    throw new Error('Inventory emulator mode requires both services on loopback and a demo project');
+  }
   const app = initializeApp({ projectId });
+  if (!testMode) {
+    try {
+      await app.options.credential.getAccessToken();
+    } catch {
+      throw new Error('Authenticated Google Application Default Credentials are required for the live inventory');
+    }
+  }
   const db = getFirestore(app);
   const auth = getAuth(app);
   const root = db.collection('advanceOwnerWorkspace').doc(ownerUid);
