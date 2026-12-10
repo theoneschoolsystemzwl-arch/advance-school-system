@@ -32,6 +32,8 @@ python apply-fee-marker.py stage
 python apply-family-shared-login.py stage/role-accounts.js staged181-recycle.rules family-stage
 cp family-stage/role-accounts.js stage/role-accounts.js
 cp family-stage/firestore.rules staged181-recycle.rules
+python apply-owner-reset-links.py stage/role-accounts.js family-stage/reset-link-roles.js
+cp family-stage/reset-link-roles.js stage/role-accounts.js
 export TOSS_FAMILY_FULL_RULES="$PWD/staged181-recycle.rules"
 node fee-autosave-marker-test.cjs stage
 for f in role-accounts.js bootstrap.js employee.js app.js academic.js; do node --check "stage/$f";done
