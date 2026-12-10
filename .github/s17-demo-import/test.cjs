@@ -1,7 +1,7 @@
 
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const src=fs.readFileSync(__dirname+'/pilot.js','utf8');
-const classes=Array.from({length:11},(_,i)=>({id:'class'+i,name:'Grade '+i,active:true,sections:[{id:'A'}],subjects:[{id:'m',name:'Math',marks:100},{id:'e',name:'English',marks:50}]}));
+const classes=Array.from({length:11},(_,i)=>({id:'class'+i,name:'Grade '+i,active:true,sections:i%2?[]:[{id:'A'}],subjects:[{id:'m',name:'Math',marks:100},{id:'e',name:'English',marks:50}]}));
 const x={id:'2026',status:'Active',start:'2026-01-01',end:'2026-12-31',classes,terms:[0,1,2].map(i=>({i})),familyAccounts:{},familyEnrollments:{},rollSequences:{},yearResults:{},fridayExamResults:{},tossAttendance:{student:{}}};
 const r={parents:{},students:{},nextAdmission:121,nextAccount:21},A={sessions:[x],familyRegistry:r};const S={academic:A};
 for(let i=1;i<=20;i++){

@@ -62,16 +62,17 @@ def run():
         before[file]=fetch(file)
         (WORK/file).write_bytes(before[file])
     meta=json.loads(before['release-version.json'])
-    assert meta['edition']=='school' and meta['schoolId']=='S17' and 'demoImportPilot' not in meta
+    assert meta['edition']=='school' and meta['schoolId']=='S17' and meta.get('demoImportPilot')=='s17-demo-import-v1'
     assert current()==old
     for file,data in before.items():assert fetch(file)==data,'Unstable live baseline '+file
     assert current()==old
     p=WORK/'academic.js';s=p.read_text()
     for sym in ['function afrDates(', 'function afrSaved(', 'function taAuto(', 'function taStatus(', 'function feeStructureValues(', 'const registry=A.familyRegistry;', 'const sync=']:
         assert sym in s, 'Missing native schema anchor '+sym
-    assert s.rstrip().endswith('})();') and 's17DemoPilotVersion' not in s
-    i=s.rfind('})();');p.write_text(s[:i]+(HERE/'pilot.js').read_text()+'\n'+s[i:])
-    pilot='s17-demo-import-v1'
+    assert s.rstrip().endswith('})();') and s.count('/* S17 owner-only synthetic data pilot.')==1
+    i=s.index('/* S17 owner-only synthetic data pilot.');j=s.rfind('})();')
+    assert 's17DemoPilotVersion' in s[i:j];p.write_text(s[:i]+(HERE/'pilot.js').read_text()+'\n'+s[j:])
+    pilot='s17-demo-import-v2'
     def bust(file,asset):
         p=WORK/file;s=p.read_text()
         pattern=r'(/'+re.escape(asset)+r'\?v=)([A-Za-z0-9_.-]+)'

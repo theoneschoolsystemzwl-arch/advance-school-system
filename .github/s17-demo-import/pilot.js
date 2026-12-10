@@ -1,6 +1,6 @@
 
 /* S17 owner-only synthetic data pilot. No Auth provisioning or direct Firebase writes. */
-const s17DemoPilotVersion='s17-demo-import-v1';
+const s17DemoPilotVersion='s17-demo-import-v2';
 function s17DemoAllowed(){
  const x=current();
  return location.hostname==='toss-school-seventeen.web.app'&&BOOT?.mode==='owner'&&BOOT.cloud===true&&owner()&&WORKSPACE==='owner'&&x?.status==='Active'&&x.start==='2026-01-01'&&x.end==='2026-12-31'&&typeof afrDates==='function'&&typeof taAuto==='function'&&typeof feeStructureValues==='function';
@@ -25,8 +25,8 @@ function s17DemoPlan(first,last){
  if(!s17DemoAllowed())throw Error('School 17 active 2026 Owner only.');
  if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last>500||first>last||first<=20&&last>20)throw Error('Invalid batch.');
  const source=current(),x=clone(source),r=clone(registry);
- const cls=x.classes.filter(c=>c.active!==false&&c.subjects?.length&&c.sections?.length);
- if(cls.length<6||x.terms.length!==3)throw Error('Unexpected 2026 class/term setup. Nothing changed.');
+ const cls=x.classes.filter(c=>c.active!==false&&c.subjects?.length);
+ if(cls.length<6||x.terms.length!==3)throw Error('Unexpected 2026 class/term setup: '+cls.length+' active classes, '+x.terms.length+' terms. Nothing changed.');
  const todayDate=taToday(),attendance=days(x.start,x.end).filter(d=>d<=todayDate&&!taAuto(x,d));
  const fridays=[...new Set(x.terms.flatMap(t=>afrDates(x,t)))].sort().filter(d=>d<=todayDate);
  if(!attendance.length||!fridays.length)throw Error('No valid attendance or Friday schedule.');
@@ -48,7 +48,7 @@ function s17DemoPlan(first,last){
    const choices=cls.slice().sort((a,b)=>s17DemoRand(ac+a.id,0,1e9)-s17DemoRand(ac+b.id,0,1e9));
    for(let j=0;j<6;j++){
     while(used.has('ST'+next))next++;
-    const id='ST'+next++;used.add(id);const c=choices[j],section=c.sections[0].id,gender=j%2?'Female':'Male',role=j%2?'G':'B';
+    const id='ST'+next++;used.add(id);const c=choices[j],section=c.sections?.[0]?.id||Object.values(x.familyEnrollments).find(e=>e.classId===c.id)?.sectionId||'A',gender=j%2?'Female':'Male',role=j%2?'G':'B';
     const names=j%2?['Amina','Hiba','Noor','Mariam','Zara','Sana']:['Ahmad','Omar','Hasan','Haris','Ayan','Zaid'];
     const dob=(2022-cls.indexOf(c))+'-01-01';
     const profile={ad:id,account:ac,name:names[(n+j)%names.length]+' '+n+'-'+(j+1)+' (Demo)',admissionDate:x.start,dob,gender,birthFormNo:'DEMO-'+id,photo:s17DemoPortrait(role),loginId:id,loginStatus:'Not provisioned'};
