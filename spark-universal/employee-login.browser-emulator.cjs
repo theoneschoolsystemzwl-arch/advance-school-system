@@ -31,7 +31,7 @@ test('actual EMP login and activation forms authenticate through synthetic Fireb
    const authSDK={...Auth,getAuth(a){const u=Auth.getAuth(a);if(!auths.has(u)){Auth.connectAuthEmulator(u,${JSON.stringify('http://'+authHost)},{disableWarnings:true});auths.add(u)}return u}};
    const dbSDK={...DB,getFirestore(a){const d=DB.getFirestore(a);if(!dbs.has(d)){DB.connectFirestoreEmulator(d,${JSON.stringify(dbHost.split(':')[0])},${Number(dbHost.split(':')[1])});dbs.add(d)}return d}};
    const f={app:App,auth:authSDK,db:dbSDK,config,ownerUid,authentication:authSDK.getAuth(App.initializeApp(config,'owner-browser'))};
-   let actualOwner=true;const owner=()=>actualOwner,BOOT={cloud:true},S={employeeDirectory:{records:{T1:{employeeId:'EMP2'}}}};
+   let actualOwner=true;const owner=()=>actualOwner,BOOT={cloud:true},S={employeeDirectory:{records:{T1:{employeeId:'EMP2'}}},academic:{familyRegistry:{parents:{AC1:{identityKey:'123e4567-e89b-42d3-a456-426614174000'}}}}};
    const advanceAdminGatePermissions=()=>({}),advanceSchoolOwnerAuthority=()=>true,toast=()=>{};
    window.AdvanceFirebase={employeeContext:async()=>f,prepareLogin:async()=>{}};
    window.AdvanceVersionBadge=()=>document.createElement('span');
@@ -43,6 +43,7 @@ test('actual EMP login and activation forms authenticate through synthetic Fireb
    window.reset=async()=>{actualOwner=true;try{return await ownerCall({action:'reset',id:'T1'})}finally{actualOwner=false}};
    window.protectedAccess=()=>call(portalAuth.app,{action:'me'});
    window.issueFamily=async()=>{actualOwner=true;try{await authSDK.signInWithEmailAndPassword(f.authentication,'owner-browser@example.test',${JSON.stringify(password)});return await ownerCall({action:'create',id:'AC1',name:'Synthetic Family'})}finally{actualOwner=false}};
+   window.familyIdentity=async()=>{return (await dbSDK.getDocFromServer(dbSDK.doc(dbSDK.getFirestore(f.authentication.app),'advanceSparkAccounts','AC1'))).data().profile.identityKey};
    window.makeReset=(id,code)=>resetLink(id,code,location.origin);
    window.parseReset=hash=>parseResetFragment(hash);
   `;
@@ -80,6 +81,7 @@ test('actual EMP login and activation forms authenticate through synthetic Fireb
   await page.getByRole('button',{name:'Save New Password',exact:true}).click();
   await page.getByText('Verified session: EMP2',{exact:true}).waitFor();
   const family=await page.evaluate(()=>window.issueFamily());assert.equal(family.loginId,'AC1');
+  assert.equal(await page.evaluate(()=>window.familyIdentity()),'123e4567-e89b-42d3-a456-426614174000');
   assert.match(family.password,/^[A-Z2-9]{6}-[A-Z2-9]{6}-[A-Z2-9]{6}$/);
   const familyLink=await page.evaluate(r=>window.makeReset(r.loginId,r.password),family);
   await page.goto(familyLink);await page.reload();
