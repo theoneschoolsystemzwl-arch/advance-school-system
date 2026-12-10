@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Twelve distinct school layouts in Crystal Design Studio",
-  "notesUr": "کرسٹل ڈیزائن اسٹوڈیو میں بارہ الگ لے آؤٹ اور ہر لے آؤٹ کے لیے بارہ رنگ۔",
+  "title": "Verify installed three-second fee auto-save marker",
+  "notesUr": "تین سیکنڈ کی خودکار فیس سیونگ کی تصدیقی علامت بحال؛ فیس کے حساب اور موجودہ ڈیٹا میں کوئی تبدیلی نہیں۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []
