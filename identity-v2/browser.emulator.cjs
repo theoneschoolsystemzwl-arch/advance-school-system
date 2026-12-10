@@ -10,6 +10,7 @@ const { initializeApp, deleteApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth');
 const { createServer } = require('./server.cjs');
+const { readWorkspace } = require('./migration-audit.cjs');
 
 const projectId = 'demo-toss-identity-v2';
 const origin = 'https://127.0.0.1:8683';
@@ -26,7 +27,7 @@ test('Master identity UI enforces family ownership, employee grants and deletion
   const ownerPassword = 'fixture owner password';
   const owner = await auth.createUser({ email: ownerEmail, password: ownerPassword });
   const server = createServer({
-    db, auth, ownerUid: owner.uid, projectId, origin, permissions: ['attendance'],
+    db, auth, ownerUid: owner.uid, projectId, origin, permissions: ['attendance', 'attendance.write:fixture-class', 'attendance.write:other-class'],
     proxyHops: 0, rateKey: 'local-browser-test-rate-key-only'
   });
   const fixture = '<!doctype html><meta charset="utf-8"><script type="application/json" id="advance-installed-release">' +
@@ -74,8 +75,10 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     const options = { ignoreHTTPSErrors: true };
     const ownerPage = await browser.newPage(options);
     const familyPage = await browser.newPage(options);
+    const employeePage = await browser.newPage(options);
     ownerPage.setDefaultTimeout(10_000);
     familyPage.setDefaultTimeout(10_000);
+    employeePage.setDefaultTimeout(10_000);
     const familyPassword = 'fictional family password';
     const dialog = ownerPage.getByRole('dialog');
     await ownerPage.goto(origin);
@@ -104,6 +107,18 @@ test('Master identity UI enforces family ownership, employee grants and deletion
       parents: [{ name: 'Private fixture parent', phone: 'private phone' }]
     };
     await dashboardRef.set({ payload: JSON.stringify(sourceDashboard) });
+    const workspaceRef = db.doc('advanceOwnerWorkspace/' + owner.uid);
+    const workspace = {
+      school: { name: 'Fixture school', theme: 'fixture-theme' },
+      academic: { familyRegistry: { students: { ST1: { account: 'AC1', name: 'Fictional Browser Child' } } },
+        sessions: [{ id: 'fixture-session', status: 'Active', start: '2026-01-01', end: '2026-12-31',
+          classes: [{ id: 'fixture-class', active: true }],
+          familyAccounts: { AC1: { balanceCents: 120000 } },
+          familyEnrollments: { ST1: { account: 'AC1', classId: 'fixture-class', status: 'Active' } }
+        }] }
+    };
+    await workspaceRef.set({ revision: 1, snapshot: JSON.stringify(workspace) });
+
     await family.getByRole('button', { name: 'Review school dashboard' }).click();
     await family.getByRole('button', { name: 'Approve this dashboard for AC1' }).click();
     await dialog.getByText('Dashboard approved for AC1', { exact: true }).waitFor();
@@ -146,15 +161,6 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     const session = cookies.find(cookie => cookie.name === '__session');
     assert(session?.httpOnly && session.secure && session.sameSite === 'Strict');
 
-    ownerPage.once('dialog', confirmation => confirmation.accept());
-    await family.getByRole('button', { name: 'Permanently delete' }).click();
-    await dialog.getByText('Deleted AC1', { exact: true }).waitFor();
-    assert.equal(await dialog.getByText('ST1 · Fictional Browser Child', { exact: true }).count(), 0);
-    const profile = await familyPage.request.post(origin + '/identity-v2-api/profile', {
-      headers: { Origin: origin }, data: {}
-    });
-    assert.equal(profile.status(), 401);
-
     await dialog.getByLabel('Record type').selectOption('EMP');
     assert.equal(await dialog.getByLabel('Designation', { exact: true }).count(), 0);
     await dialog.getByLabel('Name', { exact: true }).fill('Fictional Browser Employee');
@@ -173,24 +179,84 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     await employee.getByRole('button', { name: 'Generate password reset link' }).click();
     const employeeReset = employee.getByLabel('Password reset link');
     await employeeReset.waitFor();
-    await familyPage.goto(await employeeReset.inputValue());
+    await employeePage.goto(await employeeReset.inputValue());
     const employeePassword = 'fictional employee password';
-    await familyPage.getByLabel('New password', { exact: false }).fill(employeePassword);
-    await familyPage.getByRole('button', { name: 'Save password' }).click();
-    await familyPage.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await familyPage.getByLabel('Universal ID', { exact: true }).fill('EMP1');
-    await familyPage.getByLabel('Password', { exact: true }).fill(employeePassword);
-    await familyPage.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await familyPage.getByLabel('School record ID').fill('emp1');
-    await familyPage.getByRole('button', { name: 'Find record' }).click();
-    await familyPage.getByText('EMP1 · Fictional Browser Employee · Administrator', { exact: true }).waitFor();
-    const ownerOnly = await familyPage.request.post(origin + '/identity-v2-api/owner/list', {
+    await employeePage.getByLabel('New password', { exact: false }).fill(employeePassword);
+    await employeePage.getByRole('button', { name: 'Save password' }).click();
+    await employeePage.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await employeePage.getByLabel('Universal ID', { exact: true }).fill('EMP1');
+    await employeePage.getByLabel('Password', { exact: true }).fill(employeePassword);
+    await employeePage.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await employeePage.getByLabel('School record ID').fill('emp1');
+    await employeePage.getByRole('button', { name: 'Find record' }).click();
+    await employeePage.getByText('EMP1 · Fictional Browser Employee · Administrator', { exact: true }).waitFor();
+    const ownerOnly = await employeePage.request.post(origin + '/identity-v2-api/owner/list', {
       headers: { Origin: origin }, data: {}
     });
     assert.equal(ownerOnly.status(), 401);
+    await employeePage.getByText('Student attendance', { exact: true }).click();
+    await employeePage.getByLabel('Attendance student ID').fill('ST1');
+    await employeePage.getByLabel('Attendance date').fill('2026-12-01');
+    await employeePage.getByRole('button', { name: 'Load attendance' }).click();
+    await employeePage.getByLabel('Attendance mark').selectOption('P');
+    workspace.academic.sessions[0].familyAccounts.AC1.balanceCents = 95000;
+    await workspaceRef.set({ revision: 2, snapshot: JSON.stringify(workspace) });
+    await employeePage.getByRole('button', { name: 'Save attendance' }).click();
+    await employeePage.getByText('Attendance saved for ST1 on 2026-12-01', { exact: true }).waitFor();
+    const persisted = (await workspaceRef.get()).data();
+    const resulting = JSON.parse(persisted.snapshot);
+    assert.equal(persisted.revision, 3);
+    assert.equal(resulting.academic.sessions[0].tossAttendance.student.ST1['2026-12-01'], 'P');
+    assert.equal(resulting.academic.sessions[0].familyAccounts.AC1.balanceCents, 95000);
+    assert.deepEqual(resulting.school, workspace.school);
+    const staleEdit = await employeePage.request.post(origin + '/identity-v2-api/school/attendance/save', {
+      headers: { Origin: origin }, data: { id: 'ST1', date: '2026-12-01', expected: '', mark: 'A' }
+    });
+    assert.equal(staleEdit.status(), 409);
+
+    const setClassGrant = async classId => {
+      await employee.getByLabel('Permission IDs', { exact: false }).fill('attendance.write:' + classId);
+      await employee.getByLabel('Admin Equal to Owner').uncheck();
+      await employee.getByRole('button', { name: 'Save permissions' }).click();
+      await dialog.getByText('Access saved for EMP1', { exact: true }).waitFor();
+      const login = await employeePage.request.post(origin + '/identity-v2-api/login', {
+        headers: { Origin: origin }, data: { id: 'EMP1', password: employeePassword }
+      });
+      assert.equal(login.status(), 200);
+      await employee.locator('summary').click();
+    };
+    await setClassGrant('other-class');
+    const wrongClass = await employeePage.request.post(origin + '/identity-v2-api/school/attendance/save', {
+      headers: { Origin: origin }, data: { id: 'ST1', date: '2026-12-01', expected: 'P', mark: 'A' }
+    });
+    assert.equal(wrongClass.status(), 403);
+
+    await setClassGrant('fixture-class');
+    const largeWorkspace = { ...resulting, fixtureLargeRecord: 'آ'.repeat(360000) };
+    await workspaceRef.set({ revision: 4, snapshot: JSON.stringify(largeWorkspace) });
+    const chunkedSave = await employeePage.request.post(origin + '/identity-v2-api/school/attendance/save', {
+      headers: { Origin: origin }, data: { id: 'ST1', date: '2026-12-01', expected: 'P', mark: 'A' }
+    });
+    assert.equal(chunkedSave.status(), 200);
+    const chunked = await readWorkspace(workspaceRef, db);
+    assert.equal(chunked.revision, 5);
+    assert.equal(chunked.snapshot.academic.sessions[0].tossAttendance.student.ST1['2026-12-01'], 'A');
+    assert.equal(chunked.snapshot.fixtureLargeRecord, largeWorkspace.fixtureLargeRecord);
+    assert.equal((await workspaceRef.get()).data().format, 3);
+
     ownerPage.once('dialog', confirmation => confirmation.accept());
     await employee.getByRole('button', { name: 'Permanently delete' }).click();
     await dialog.getByText('Deleted EMP1', { exact: true }).waitFor();
+    await family.locator('summary').click();
+    ownerPage.once('dialog', confirmation => confirmation.accept());
+    await family.getByRole('button', { name: 'Permanently delete' }).click();
+    await dialog.getByText('Deleted AC1', { exact: true }).waitFor();
+    assert.equal(await dialog.getByText('ST1 · Fictional Browser Child', { exact: true }).count(), 0);
+    const profile = await familyPage.request.post(origin + '/identity-v2-api/profile', {
+      headers: { Origin: origin }, data: {}
+    });
+    assert.equal(profile.status(), 401);
+
   } finally {
     await browser?.close();
     await new Promise(resolve => listener.close(resolve));

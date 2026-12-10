@@ -111,6 +111,40 @@
     }
   }
 
+  function attendanceEditor(area, status) {
+    const details = element('details');
+    details.append(element('summary', 'Student attendance'));
+    const markArea = element('div');
+    let revision = 0;
+    const loader = form(details, status, [
+      field('Attendance student ID', input('id', 'text', { required: '', maxlength: '12' })),
+      field('Attendance date', input('date', 'date', { required: '' }))
+    ], 'Load attendance', async ({ id, date }) => {
+      const request = ++revision;
+      markArea.replaceChildren();
+      id = id.trim().toUpperCase();
+      const loaded = await api('/school/attendance/read', { id, date });
+      if (request !== revision) return;
+      const select = element('select', null, { name: 'mark' });
+      for (const [value, label] of [['', 'Not marked'], ['P', 'Present'], ['A', 'Absent'], ['L', 'Leave']]) {
+        select.append(element('option', label, { value }));
+      }
+      select.value = loaded.mark;
+      let expected = loaded.mark;
+      form(markArea, status, [field('Attendance mark', select)], 'Save attendance', async ({ mark }) => {
+        const result = await api('/school/attendance/save', { id, date, mark, expected });
+        expected = result.mark;
+        status.textContent = 'Attendance saved for ' + id + ' on ' + date;
+      });
+    });
+    loader.addEventListener('input', () => {
+      revision++;
+      markArea.replaceChildren();
+    });
+    details.append(markArea);
+    area.append(details);
+  }
+
   function renderProfile({ user, children }) {
     const { area, status, dialog } = panel(limits[user.kind] + ' · ' + user.id);
     area.append(element('p', user.name));
@@ -141,6 +175,9 @@
           (record.designation ? ' · ' + record.designation : '');
       });
       area.append(result);
+      if (user.adminEqualToOwner || user.permissions.some(permission => permission.startsWith('attendance.write:'))) {
+        attendanceEditor(area, status);
+      }
     }
     area.append(button('Sign out', async () => {
       try {

@@ -64,6 +64,12 @@ function createIdentityHandler({ service, auth, ownerUid, projectId, origin, res
         case '/family/dashboard':
           result = await service.readFamilyDashboard(session);
           break;
+        case '/school/attendance/read':
+          result = await service.schoolAttendance(session, body);
+          break;
+        case '/school/attendance/save':
+          result = await service.schoolAttendance(session, body, true);
+          break;
         case '/school/record':
           result = await service.readSchoolRecord(session, body.id);
           break;

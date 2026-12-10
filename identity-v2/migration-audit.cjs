@@ -7,8 +7,9 @@ const legacyRoles = new Set(['Admin', 'Teacher', 'Employee', 'Student', 'Parent'
 const digest = text => createHash('sha256').update(text, 'utf8').digest('hex');
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 
-async function readWorkspace(root, db) {
-  const header = (await root.get()).data();
+async function readWorkspace(root, db, transaction) {
+  const header = (transaction ? await transaction.get(root) : await root.get()).data();
+  const reader = transaction || db;
   if (!header || !Number.isSafeInteger(header.revision) || header.revision < 1) {
     throw new Error('No valid owner workspace revision');
   }
@@ -28,7 +29,7 @@ async function readWorkspace(root, db) {
     const unique = [...new Set(ids)];
     const contents = new Map();
     for (let start = 0; start < unique.length; start += 12) {
-      const snapshots = await db.getAll(...unique.slice(start, start + 12).map(id => root.collection('chunks').doc(id)));
+      const snapshots = await reader.getAll(...unique.slice(start, start + 12).map(id => root.collection('chunks').doc(id)));
       for (const snap of snapshots) {
         const content = snap.data()?.content;
         if (typeof content !== 'string' || (header.format === 3 && 'g' + digest(content).slice(0, 32) + '-0' !== snap.id)) {

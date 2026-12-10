@@ -2,6 +2,8 @@
 
 const { randomUUID } = require('node:crypto');
 const credentials = require('./credentials.cjs');
+const { readWorkspace } = require('./migration-audit.cjs');
+const { attendanceTarget, patchAttendance, publishAttendanceWorkspace, enrollmentIdentity, marks } = require('./school-attendance.cjs');
 const { familyDashboard } = require('./family-dashboard.cjs');
 
 const prefixes = new Set(['EMP', 'AC', 'ST', 'TV', 'PV']);
@@ -31,11 +33,12 @@ function summary(row) {
   return { internalId, id, kind, name, familyInternalId, expiresAt, designation, permissions, adminEqualToOwner };
 }
 
-function createIdentityService(db, allowedPermissions, clock = Date.now) {
+function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUid) {
   const records = db.collection('tossIdentityV2Records');
   const numbers = db.collection('tossIdentityV2Numbers');
   const attempts = db.collection('tossIdentityV2Attempts');
   const legacyFamilyDashboards = db.collection('advanceFamilyDashboards');
+  const ownerWorkspace = ownerUid ? db.collection('advanceOwnerWorkspace').doc(ownerUid) : null;
   const get = async (tx, ref) => (await tx.get(ref)).data();
 
   function recordRef(internalId) {
@@ -76,6 +79,18 @@ function createIdentityService(db, allowedPermissions, clock = Date.now) {
     const roster = students.map(student => student.internalId);
     const digest = credentials.hashToken(JSON.stringify([family.internalId, prepared.digest, roster]));
     return { dashboard: prepared.dashboard, digest, roster };
+  }
+
+  async function prepareDashboardApproval(tx, family) {
+    const prepared = await prepareDashboard(tx, family);
+    let attendance = [];
+    if (ownerWorkspace) {
+      const { snapshot } = await readWorkspace(ownerWorkspace, db, tx);
+      attendance = prepared.dashboard.children.map(student =>
+        enrollmentIdentity(snapshot, prepared.dashboard.sessionId, family.id, student.id));
+    }
+    return { ...prepared, attendance,
+      reviewDigest: credentials.hashToken(JSON.stringify([prepared.digest, attendance])) };
   }
 
   return {
@@ -214,8 +229,8 @@ function createIdentityService(db, allowedPermissions, clock = Date.now) {
       return db.runTransaction(async tx => {
         const family = await get(tx, recordRef(internalId));
         requireCondition(family?.kind === 'AC', 404, 'Family not found');
-        const { dashboard, digest } = await prepareDashboard(tx, family);
-        return { id: family.id, name: family.name, dashboard, digest };
+        const { dashboard, reviewDigest } = await prepareDashboardApproval(tx, family);
+        return { id: family.id, name: family.name, dashboard, digest: reviewDigest };
       });
     },
 
@@ -225,9 +240,10 @@ function createIdentityService(db, allowedPermissions, clock = Date.now) {
         const ref = recordRef(internalId);
         const family = await get(tx, ref);
         requireCondition(family?.kind === 'AC', 404, 'Family not found');
-        const prepared = await prepareDashboard(tx, family);
-        requireCondition(prepared.digest === digest, 409, 'School dashboard changed; review the new version');
-        tx.update(ref, { dashboardApproval: { digest, roster: prepared.roster } });
+        const prepared = await prepareDashboardApproval(tx, family);
+        requireCondition(prepared.reviewDigest === digest, 409, 'School dashboard changed; review the new version');
+        tx.update(ref, { dashboardApproval: { digest: prepared.digest, roster: prepared.roster,
+          sessionId: prepared.dashboard.sessionId, attendance: prepared.attendance } });
         return { ok: true };
       });
     },
@@ -242,6 +258,43 @@ function createIdentityService(db, allowedPermissions, clock = Date.now) {
           JSON.stringify(prepared.roster) === JSON.stringify(approval.roster),
         409, 'School dashboard changed and is awaiting Owner review');
         return prepared.dashboard;
+      });
+    },
+
+    async schoolAttendance(session, input, write = false) {
+      const { id, date, expected, mark } = input;
+      requireCondition(typeof id === 'string' && /^ST[1-9][0-9]{0,8}$/.test(id) &&
+        typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+        (!write || (marks.has(expected) && marks.has(mark))), 400, 'Invalid attendance request');
+      requireCondition(ownerWorkspace, 503, 'School workspace is unavailable');
+      return this.withSession(session, async (tx, _ref, actor) => {
+        requireCondition(actor.kind === 'EMP' &&
+          (actor.adminEqualToOwner === true || actor.permissions.some(permission =>
+            permission.startsWith('attendance.write:') && allowedPermissions.has(permission))),
+        403, 'Attendance access denied');
+        const alias = await get(tx, numbers.doc(id));
+        const student = alias && await get(tx, recordRef(alias.internalId));
+        requireCondition(student?.kind === 'ST' && student.id === id, 404, 'Student not found');
+        const family = await get(tx, recordRef(student.familyInternalId));
+        const approval = family?.dashboardApproval;
+        const rosterIndex = approval?.roster.indexOf(student.internalId) ?? -1;
+        const approvedEnrollment = approval?.attendance?.[rosterIndex];
+        requireCondition(family?.kind === 'AC' && approval?.sessionId && approvedEnrollment,
+          409, 'The student enrollment needs Owner review');
+        const workspace = await readWorkspace(ownerWorkspace, db, tx);
+        requireCondition(enrollmentIdentity(workspace.snapshot, approval.sessionId, family.id, id) === approvedEnrollment,
+          409, 'The student enrollment changed; Owner review is required');
+        const now = new Date(clock());
+        const target = attendanceTarget(workspace.snapshot, family, student, approval.sessionId, date, now);
+        requireCondition(target, 409, 'Student, class or date is not editable in the linked school session');
+        const permission = 'attendance.write:' + target.classId;
+        requireCondition(actor.adminEqualToOwner === true ||
+          (allowedPermissions.has(permission) && actor.permissions.includes(permission)), 403, 'Class access denied');
+        if (!write || target.mark === mark) return { id, date, mark: target.mark };
+        requireCondition(target.mark === expected, 409, 'Attendance changed elsewhere; reload before saving');
+        patchAttendance(target, id, date, mark);
+        await publishAttendanceWorkspace(tx, ownerWorkspace, workspace, now);
+        return { id, date, mark };
       });
     },
 
