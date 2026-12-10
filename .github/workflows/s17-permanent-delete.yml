@@ -9,6 +9,10 @@ on:
         description: Check School 17 Delete queue flag with a masked Firestore read
         type: boolean
         default: false
+      school_preview_ac1_only:
+        description: Process only the existing Owner-requested AC1 parent preview; never execute deletion
+        type: boolean
+        default: false
   schedule:
     - cron: "2-59/5 * * * *"
 permissions:
@@ -19,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   iam-only:
-    if: inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    if: inputs.school_preview_ac1_only != true && inputs.school_delete_health_only != true && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[diagnostic-config-only]')) && github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -504,6 +508,36 @@ jobs:
           export TOSS_EXPECT_HOSTING=ff588607c34cfc4697a2b576a8eafd3b727cb348a6ef56887dc9e48417d1a48c
           export TOSS_EXPECT_WRITERS=4cd078c2d879902dda8538fdd1eaf58c92ea0759fecbde4eda4e6a24490c19d4
           export TOSS_CACHE_SAFE_AFTER=1796831483298
+          # Manual recovery is PREVIEW ONLY for the exact requested parent.
+          # It cannot activate a dormant worker, create confirmations, or delete.
+          if [ "${{ inputs.school_preview_ac1_only }}" = true ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          p=Path('production-queue-runner.mjs')
+          s=p.read_text()
+          old="""  const recovered=await createInitialActivationLock({db,projectId,ownerUid}).recoverExpired();
+            console.log('Execution disabled; no deletion attempted. Expired uncommitted activation recovered:',recovered);"""
+          # Preserve exact reviewed runner anchors; no execution or lock recovery.
+          a=s.index('  const recovered=await createInitialActivationLock')
+          b=s.index('\n }else{',a)
+          s=s[:a]+"  console.log('AC1 preview unavailable: school queue is not active.');"+s[b:]
+          a=s.index('  // Execute previously confirmed request first;')
+          b=s.index('\n }\n}catch',a)
+          s=s[:a]+"""  const p=await q.previewOne();
+            console.log('S17_AC1_PREVIEW_ONLY:',p.status,'blocker count:',p.blockerCount??0);"""+s[b:]
+          assert 'q.executeOne(' not in s and '.recoverExpired(' not in s
+          p.write_text(s)
+          p=Path('execution-queue.mjs');s=p.read_text()
+          old="previews.where('status','==','preview-requested').limit(1).get()"
+          assert s.count(old)==1
+          s=s.replace(old,"previews.where('status','==','preview-requested').where('id','==','AC1').where('role','==','Parent').limit(1).get()",1)
+          p.write_text(s)
+          PY
+            node --check production-queue-runner.mjs
+            node --check execution-queue.mjs
+            node production-queue-runner.mjs
+            exit 0
+          fi
           set +e
           node activation-runner.mjs
           result=$?
