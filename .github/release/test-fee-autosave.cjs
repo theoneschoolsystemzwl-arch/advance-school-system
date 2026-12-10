@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const source=fs.readFileSync(path.join(process.argv[2]||'.','academic.js'),'utf8');
 const section=source.slice(source.indexOf('// TOSS positive payment auto-save.'),source.indexOf('function ledgerPaymentForm(x,p,row){'));
-assert.ok(section.includes('3000'));assert.ok(source.includes('if(!(automatic&&ledgerAutoEnabled()&&amount>0)&&!confirm'));
+assert.equal(source.split('toss-fee-autosave-3sec-v1').length,2);assert.ok(section.includes('toss-fee-autosave-3sec-v1'));assert.ok(section.includes('3000'));assert.ok(source.includes('if(!(automatic&&ledgerAutoEnabled()&&amount>0)&&!confirm'));
 assert.ok(source.includes('await BOOT.flush();saveNotice.remove();ledgerPending=null;render();toast('));
 const listeners={},timers=new Map(),calls=[];let seq=0,meta={edition:'school',schoolId:'S17'};
 const document={getElementById:()=>({textContent:JSON.stringify(meta)}),addEventListener:(name,fn)=>listeners[name]=fn,querySelector:()=>null};
