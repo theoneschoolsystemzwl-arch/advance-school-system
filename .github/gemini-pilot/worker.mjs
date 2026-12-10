@@ -2,6 +2,16 @@
 const PROJECT='toss-school-seventeen',ORIGIN='https://toss-school-seventeen.web.app',MODEL='gemini-3.5-flash-lite';
 const API='https://generativelanguage.googleapis.com/v1beta/models/'+MODEL+':generateContent';
 const JWKS='https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+// Retry only transient provider overload, never quota or bad requests. No paid fallback.
+export async function geminiProviderFetch(fetcher,url,options,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+ for(let attempt=0;attempt<3;attempt++){
+  const r=await fetcher(url,options);
+  if(![502,503,504].includes(r.status)||attempt===2)return r;
+  await pause(attempt===0?600:1200);
+ }
+ throw Error('Gemini retry stopped');
+}
+
 let jwksCache=null;
 function b64url(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),v=>v.charCodeAt(0))}
 function decode(s){return JSON.parse(new TextDecoder().decode(b64url(s)))}
@@ -43,7 +53,7 @@ export async function geminiIntent(body,key,fetcher=(input,init)=>fetch(input,in
  /** @type {Array<{text?: string, inlineData?: {mimeType:string,data:string}}>} */
  const parts=[{text:body.audio?'Transcribe this non-sensitive test voice command verbatim in the selected language only. Do not execute or infer.':body.text||'Prepare a syllabus outline from this public textbook.'}];if(body.image)parts.push({inlineData:body.image});if(body.audio)parts.push({inlineData:body.audio});
  const request={systemInstruction:{parts:[{text:(body.audio?'You transcribe test audio only. Return JSON with kind reply and message equal to the transcript. If non-permitted language or unclear, message must request repeat. No tool actions.':system)+' Response language: '+body.language}]},contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:fields,required:['kind','message']},temperature:0.2,maxOutputTokens:2500}};
- const response=await fetcher(API,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(request),redirect:'manual',signal:AbortSignal.timeout(25000)});
+ const response=await geminiProviderFetch(fetcher,API,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(request),redirect:'manual',signal:AbortSignal.timeout(25000)});
  if(!response.ok){const error=Object.assign(new Error(response.status===429?'Free quota exhausted. Try later. No paid fallback.':response.status===403?'Gemini key or free model access not enabled.':'Gemini unavailable. No paid fallback.'),{status:response.status});throw error}
  const data=await response.json(),text=data.candidates?.[0]?.content?.parts?.filter(x=>!x.thought).map(x=>x.text||'').join('');
  const result=validateResult(JSON.parse(text));if(body.audio&&result.kind!=='reply')throw Error('Unexpected voice response');return result;
@@ -79,7 +89,7 @@ export async function geminiAgent(body,key,fetcher=(input,init)=>fetch(input,ini
   contents.push({role:'model',parts:[part]},{role:'user',parts:[{functionResponse:{name:call.name,response:{status:step.status},...(call.id?{id:call.id}:{})}}]});
  }
  const request={systemInstruction:{parts:[{text:AGENT_SYS+' Respond in '+body.language}]},contents,tools:[{functionDeclarations:agentDeclarations}],toolConfig:{functionCallingConfig:{mode:'AUTO'}},generationConfig:{temperature:0.2,maxOutputTokens:1800}};
- const r=await fetcher(API,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(request),redirect:'manual',signal:AbortSignal.timeout(25000)});
+ const r=await geminiProviderFetch(fetcher,API,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(request),redirect:'manual',signal:AbortSignal.timeout(25000)});
  if(!r.ok){throw Object.assign(Error('Gemini agent unavailable'),{status:r.status});}
  const d=await r.json(),parts=d.candidates?.[0]?.content?.parts||[],calls=parts.filter(p=>p.functionCall);
  if(calls.length){if(calls.length!==1||!validAgentArgs(calls[0].functionCall.name,calls[0].functionCall.args))throw Error('Unsupported tool call');return {agent:'gemini-tools-v1',parts:[calls[0]]};}
@@ -99,6 +109,6 @@ export default {async fetch(req,env){
  if(env.FREE_ONLY!=='true'||!env.GEMINI_API_KEY)return reply({error:'Free Gemini not connected'},503);
  const size=Number(req.headers.get('Content-Length')||0);if(size>1600000)return reply({error:'File too large'},413);
  try{const raw=await req.text();if(raw.length>1600000)return reply({error:'File too large'},413);return reply(await (new URL(req.url).pathname==='/agent'?geminiAgent:geminiIntent)(JSON.parse(raw),env.GEMINI_API_KEY))}
- catch(e){return reply({error:e.status===429?'Free quota exhausted. No paid fallback.':e.status?'Gemini service unavailable. No paid fallback.':'Input or AI response was rejected. No action taken.'},e.status===429?429:e.status?502:400)}
+ catch(e){return reply({error:e.status===429?'Free quota exhausted. No paid fallback.':[502,503,504].includes(e.status)?'Google Gemini temporarily unavailable (HTTP '+e.status+'). Retried 3 times; no new tool response.':e.status?'Gemini API rejected request (HTTP '+e.status+'). No paid fallback.':'Input or AI response was rejected. No action taken.'},e.status===429?429:e.status?502:400)}
 }};
 export { validateInput,validateResult,verify };

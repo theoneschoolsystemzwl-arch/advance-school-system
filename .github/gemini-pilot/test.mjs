@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {geminiIntent,geminiAgent,validateInput,validateResult,verify} from './worker.mjs';
+import {geminiIntent,geminiAgent,geminiProviderFetch,validateInput,validateResult,verify} from './worker.mjs';
 import fs from 'node:fs';import vm from 'node:vm';
 const sample={consent:true,language:'ur',text:'account REF_A جنوری میں AMT_A فیس جمع کرو'};
 let sent;
@@ -84,3 +84,10 @@ await ctx.tossAgentRun(fixture,'Please settle AC1 January invoice completely',sc
 });
 assert.equal(requestCount,3);assert.equal(writes,countBefore+1);assert.match(output.at(-1),/saved successfully/);
 console.log('PASS real API function call contract, thought-signature round trip, masked local names, multi-turn agent tool execution and verified native save result (mock only).');
+
+let attempts=0;const waits=[];
+const recovered=await geminiProviderFetch(async()=>new Response('',{status:++attempts<3?503:200}),'https://example.invalid',{},async ms=>waits.push(ms));
+assert.equal(recovered.status,200);assert.equal(attempts,3);assert.deepEqual(waits,[600,1200]);
+attempts=0;const quota=await geminiProviderFetch(async()=>{attempts++;return new Response('',{status:429})},'https://example.invalid',{},async()=>{throw Error('must not retry quota')});
+assert.equal(quota.status,429);assert.equal(attempts,1);
+console.log('PASS 503 overload recovery, bounded retries, never retry free quota errors.');
