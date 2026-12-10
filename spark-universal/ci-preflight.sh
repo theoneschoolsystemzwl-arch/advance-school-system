@@ -29,11 +29,15 @@ python apply-recycle-ui.py stage
 python apply-employee-settings.py stage
 python apply-employee-intake-navigation.py stage
 python apply-fee-marker.py stage
+python apply-family-shared-login.py stage/role-accounts.js staged181-recycle.rules family-stage
+cp family-stage/role-accounts.js stage/role-accounts.js
+cp family-stage/firestore.rules staged181-recycle.rules
+export TOSS_FAMILY_FULL_RULES="$PWD/staged181-recycle.rules"
 node fee-autosave-marker-test.cjs stage
 for f in role-accounts.js bootstrap.js employee.js app.js academic.js; do node --check "stage/$f";done
 npm install --no-save --package-lock=false firebase@12.9.0 @firebase/rules-unit-testing@5.0.0 playwright@1.51.1 jsdom@26.1.0 esbuild@0.25.0
 export TOSS_SPARK_FULL_RULES="$PWD/staged181-recycle.rules"
 export TOSS_CHROMIUM="$(command -v google-chrome || command -v chromium)"
 node --test employee-login.test.cjs employee-role-workspace.test.cjs retired-role-allocation.test.cjs employee-role-ui.dom.test.cjs employee-role-ui.browser.cjs
-npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test --test-concurrency=1 employee-login.integration.test.cjs employee-role-transition.integration.test.cjs employee-number-recycle.integration.test.cjs employee-login.rules.test.cjs employee-login.browser-emulator.cjs'
+npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test --test-concurrency=1 employee-login.integration.test.cjs employee-role-transition.integration.test.cjs employee-number-recycle.integration.test.cjs employee-login.rules.test.cjs employee-login.browser-emulator.cjs family-shared-login.integration.test.cjs'
 npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-toss-isolation-a --config firebase.emulator.json 'node --test school-isolation.integration.test.cjs'
