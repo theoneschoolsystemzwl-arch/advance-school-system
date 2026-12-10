@@ -2213,10 +2213,6 @@ jobs:
           token_format: access_token
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
           service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
-      - name: Publish only the tested manifest compatibility rules
-        env:
-          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: python3 .release-input/.github/release/publish-reusable-workspace-rules.py
       - name: Ensure live Firebase version is the reviewed baseline
         run: |
           curl -fsSL --retry 3 -H 'Cache-Control: no-cache' "https://advance-school-system-zwl-2026.web.app/release-version.json?v=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -o /tmp/advance-live.json
@@ -2262,7 +2258,11 @@ jobs:
           export TOSS_TEST_TLS_KEY="$RUNNER_TEMP/toss-identity-tls/key.pem"
           export TOSS_TEST_TLS_CERT="$RUNNER_TEMP/toss-identity-tls/cert.pem"
           cd .release-input/identity-v2
-          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-toss-identity-v2 --config firebase.emulator.json 'node --test browser.emulator.cjs && node --test firestore.emulator.cjs'
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-toss-identity-v2 --config firebase.emulator.json 'node --test browser.emulator.cjs'
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-toss-identity-v2 --config firebase.emulator.json 'node --test firestore.emulator.cjs'
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-toss-identity-v2 --config firebase.emulator.json 'node --test visitor-registration.browser.cjs'
+      - name: Verify fee auto-save before any production mutation
+        run: node .release-input/.github/release/test-fee-autosave.cjs hosting-public
       - name: Set up Google Cloud CLI for the Master identity runtime
         uses: google-github-actions/setup-gcloud@v2
       - name: Deploy verified Master V2 identity runtime
@@ -2271,7 +2271,10 @@ jobs:
           node --check hosting-public/bootstrap.js
           node --check hosting-public/employee.js
           node --check hosting-public/identity-v2-web.js
-          node .release-input/.github/release/test-fee-autosave.cjs hosting-public
+      - name: Publish only the tested manifest compatibility rules
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: python3 .release-input/.github/release/publish-reusable-workspace-rules.py
       - name: Publish production hosting only
         run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project advance-school-system-zwl-2026 --non-interactive
       - name: Verify live release and assets
