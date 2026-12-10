@@ -9,7 +9,7 @@ def autosave_replace(old,new):
     assert s.count(old)==1, ('fee autosave anchor',old[:120],s.count(old))
     s=s.replace(old,new,1)
 autosave_replace('function ledgerPaymentForm(x,p,row){', r'''
-// TOSS positive payment auto-save. One intent per attached form; never retry a failed save.
+// TOSS positive payment auto-save. One intent per attached form; never retry a failed save. toss-fee-autosave-3sec-v1
 let ledgerAutoDraft=null;
 function ledgerAutoEnabled(){
  try{const r=JSON.parse(document.getElementById('advance-installed-release')?.textContent||'{}');return (r.edition==='master'&&r.schoolId==='MASTER')||(r.edition==='school'&&/^S(?:0[1-9]|1[0-7])$/.test(r.schoolId))}catch{return false}
