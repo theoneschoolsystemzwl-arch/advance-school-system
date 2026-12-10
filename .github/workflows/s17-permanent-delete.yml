@@ -1506,7 +1506,7 @@ jobs:
           PY
 
   simple-delete-ui-rollout:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[simple-delete-ui]')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && (contains(github.event.head_commit.message, '[simple-delete-ui]') || contains(github.event.head_commit.message, '[delete-dialog-color]'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
@@ -1523,6 +1523,8 @@ jobs:
             rules: a427dc7eccd0637c0cac75e062f602824ad565757553326f6e38540db4123d20
             hosting: c11eeb0de991432b07b7d263486a7fa01a4fb05c058cf8714ea9479aa275d1c4
             writers: c577e144ea92222a584cf1f4b2d3ef01c6abfe67ce677aa639b821428be143c5
+            colorHosting: ff588607c34cfc4697a2b576a8eafd3b727cb348a6ef56887dc9e48417d1a48c
+            colorWriters: 4cd078c2d879902dda8538fdd1eaf58c92ea0759fecbde4eda4e6a24490c19d4
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1590,8 +1592,8 @@ jobs:
           SCHOOL_PROJECT: ${{ matrix.project }}
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
           EXPECTED_RULES: ${{ matrix.rules }}
-          EXPECTED_HOSTING: ${{ matrix.hosting }}
-          EXPECTED_WRITERS: ${{ matrix.writers }}
+          EXPECTED_HOSTING: ${{ contains(github.event.head_commit.message, '[delete-dialog-color]') && matrix.colorHosting || matrix.hosting }}
+          EXPECTED_WRITERS: ${{ contains(github.event.head_commit.message, '[delete-dialog-color]') && matrix.colorWriters || matrix.writers }}
           HOSTING_TOKEN: ${{ steps.oldrelease.outputs.access_token }}
           RULES_ACCESS_TOKEN: ${{ steps.oldrelease.outputs.access_token }}
         run: |
@@ -1609,8 +1611,8 @@ jobs:
           SCHOOL_PROJECT: ${{ matrix.project }}
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
           EXPECTED_RULES: ${{ matrix.rules }}
-          EXPECTED_HOSTING: ${{ matrix.hosting }}
-          EXPECTED_WRITERS: ${{ matrix.writers }}
+          EXPECTED_HOSTING: ${{ contains(github.event.head_commit.message, '[delete-dialog-color]') && matrix.colorHosting || matrix.hosting }}
+          EXPECTED_WRITERS: ${{ contains(github.event.head_commit.message, '[delete-dialog-color]') && matrix.colorWriters || matrix.writers }}
           TOSS_VISITOR_PHASE: check
         run: |
           cat > visitor-proof-certification.mjs <<'JS'
@@ -1673,11 +1675,12 @@ jobs:
       - name: Publish per-form Owner password Delete controls with exact readback
         working-directory: .reviewed-pilot/.github/permanent-delete-pilot
         env:
+          TOSS_COLOR_ONLY: ${{ contains(github.event.head_commit.message, '[delete-dialog-color]') }}
           SCHOOL_PROJECT: ${{ matrix.project }}
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
           EXPECTED_RULES: ${{ matrix.rules }}
-          EXPECTED_HOSTING: ${{ matrix.hosting }}
-          EXPECTED_WRITERS: ${{ matrix.writers }}
+          EXPECTED_HOSTING: ${{ contains(github.event.head_commit.message, '[delete-dialog-color]') && matrix.colorHosting || matrix.hosting }}
+          EXPECTED_WRITERS: ${{ contains(github.event.head_commit.message, '[delete-dialog-color]') && matrix.colorWriters || matrix.writers }}
           HOSTING_TOKEN: ${{ steps.newrelease.outputs.access_token }}
           RULES_ACCESS_TOKEN: ${{ steps.newrelease.outputs.access_token }}
         run: |
@@ -1791,13 +1794,23 @@ jobs:
           names=sorted(p.lstrip('/') for p in files if p.endswith(('.js','.mjs','.html')))
           with ThreadPoolExecutor(max_workers=5) as pool:blobs=dict(zip(names,pool.map(h.fetch,names)))
           assert sha(json.dumps([(p,sha(blobs[p])) for p in names]).encode())==expected['writerAuditHash'],'Old source changed'
-          changed=['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js','employee.js','academic.js']
+          color_only=os.environ.get('TOSS_COLOR_ONLY')=='true'
+          changed=['index.html'] if color_only else ['owner-permanent-delete-pilot.js','owner-permanent-delete-queue.js','bootstrap.js','employee.js','academic.js']
           with tempfile.TemporaryDirectory() as td:
            work=Path(td)
-           for n in changed:(work/n).write_bytes(blobs[n])
-           subprocess.run(['python3','visitor-profile-shortcut.py',str(work),project],check=True)
-           for n in changed:subprocess.run(['node','--check',str(work/n)],check=True)
-           subprocess.run(['node','visitor-profile-shortcut-test.cjs',str(work),project],check=True)
+           if color_only:
+            original=blobs['index.html'].decode('utf-8')
+            style='<style id="toss-delete-dialog-contrast-v1">\n/* Scoped visual fix only. Do not alter school themes, fields or handlers. */\nhtml body dialog:has([data-permanent-user-form]) {\n color-scheme: dark !important;\n background: #142033 !important; color: #f8fafc !important;\n border: 1px solid #9aacc7 !important;\n}\nhtml body dialog:has([data-permanent-user-form]) :is(h1,h2,h3,h4,p,label,small,summary,span) {\n color: #f8fafc !important;\n}\nhtml body dialog:has([data-permanent-user-form]) :is(details.panel,form[data-permanent-user-form]) {\n background: #1b2a40 !important; color: #f8fafc !important;\n border-color: #91a5c4 !important;\n}\nhtml body dialog:has([data-permanent-user-form]) :is(input:not([type=checkbox]),select,textarea) {\n background: #233551 !important; color: #f8fafc !important;\n border: 1px solid #91a5c4 !important; opacity: 1 !important;\n -webkit-text-fill-color: #f8fafc !important;\n}\nhtml body dialog:has([data-permanent-user-form]) :is(input,textarea)::placeholder {\n color: #cbd5e1 !important; opacity: 1 !important;\n -webkit-text-fill-color: #cbd5e1 !important;\n}\nhtml body dialog:has([data-permanent-user-form]) select option {\n background: #233551 !important; color: #f8fafc !important;\n}\nhtml body dialog:has([data-permanent-user-form]) input[type=checkbox] {\n accent-color: #60a5fa !important; opacity: 1 !important;\n}\nhtml body dialog:has([data-permanent-user-form]) button {\n background: #dbeafe !important; color: #142033 !important;\n border: 1px solid #93c5fd !important; opacity: 1 !important;\n -webkit-text-fill-color: #142033 !important;\n}\nhtml body dialog:has([data-permanent-user-form]) button.danger {\n background: #a82240 !important; color: #fff !important;\n border-color: #fda4af !important; -webkit-text-fill-color: #fff !important;\n}\nhtml body dialog:has([data-permanent-user-form]) button:disabled {\n background: #37475e !important; color: #cbd5e1 !important;\n border-color: #91a5c4 !important; opacity: 1 !important;\n -webkit-text-fill-color: #cbd5e1 !important;\n}\nhtml body dialog:has([data-permanent-user-form]) :focus-visible {\n outline: 3px solid #facc15 !important; outline-offset: 2px !important;\n}\n</style>'
+            assert original.count('</head>')==1 and 'toss-delete-dialog-contrast-v1' not in original
+            patched=original.replace('</head>',style+'\n</head>',1)
+            assert patched.replace(style+'\n','',1)==original
+            (work/'index.html').write_bytes(patched.encode('utf-8'))
+            print('PASS: only scoped delete dialog colors changed; all JavaScript unchanged.')
+           else:
+            for n in changed:(work/n).write_bytes(blobs[n])
+            subprocess.run(['python3','visitor-profile-shortcut.py',str(work),project],check=True)
+            for n in changed:subprocess.run(['node','--check',str(work/n)],check=True)
+            subprocess.run(['node','visitor-profile-shortcut-test.cjs',str(work),project],check=True)
            after={n:(work/n).read_bytes() for n in changed};assert all(after[n]!=blobs[n] for n in changed)
            wanted=dict(files);uploads={}
            for n,data in after.items():
@@ -1856,8 +1869,8 @@ jobs:
           SCHOOL_PROJECT: ${{ matrix.project }}
           GOOGLE_CLOUD_PROJECT: ${{ matrix.project }}
           EXPECTED_RULES: ${{ matrix.rules }}
-          EXPECTED_HOSTING: ${{ matrix.hosting }}
-          EXPECTED_WRITERS: ${{ matrix.writers }}
+          EXPECTED_HOSTING: ${{ contains(github.event.head_commit.message, '[delete-dialog-color]') && matrix.colorHosting || matrix.hosting }}
+          EXPECTED_WRITERS: ${{ contains(github.event.head_commit.message, '[delete-dialog-color]') && matrix.colorWriters || matrix.writers }}
           TOSS_VISITOR_PHASE: certify
         run: node visitor-proof-certification.mjs
 
