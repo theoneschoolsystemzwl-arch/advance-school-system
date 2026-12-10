@@ -1,0 +1,105 @@
+'use strict';
+
+const { IdentityError } = require('./service.cjs');
+
+// Firebase Hosting forwards only this cookie to a backend rewrite.
+const cookieName = '__session';
+const sessionCookie = value => cookieName + '=' + value + '; Path=/; Secure; HttpOnly; SameSite=Strict';
+
+function createIdentityHandler({ service, auth, ownerUid, projectId, origin, resetPage, clientKey }) {
+  const site = new URL(origin);
+  const resetUrl = new URL(resetPage, site);
+  if (site.protocol !== 'https:' || site.origin !== origin || resetUrl.origin !== origin || !ownerUid || !projectId) {
+    throw new Error('Invalid identity service configuration');
+  }
+
+  async function verifyOwner(req) {
+    const match = /^Bearer ([A-Za-z0-9_.-]{1,8192})$/.exec(req.get('Authorization') || '');
+    if (!match) throw new IdentityError(401, 'Owner sign-in required');
+    let owner;
+    try {
+      owner = await auth.verifyIdToken(match[1], true);
+    } catch {
+      throw new IdentityError(401, 'Owner sign-in required');
+    }
+    const now = Math.floor(Date.now() / 1000);
+    if (owner.uid !== ownerUid || owner.aud !== projectId || owner.iss !== 'https://securetoken.google.com/' + projectId ||
+        !Number.isInteger(owner.auth_time) || owner.auth_time > now || now - owner.auth_time > 300) {
+      throw new IdentityError(403, 'Recent owner sign-in required');
+    }
+  }
+
+  return async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Referrer-Policy', 'no-referrer');
+    try {
+      if (req.method !== 'POST') throw new IdentityError(405, 'POST required');
+      if (req.get('Origin') !== origin) throw new IdentityError(403, 'Invalid request origin');
+      if (!req.is('application/json') || !req.body || typeof req.body !== 'object' || Array.isArray(req.body) ||
+          Buffer.byteLength(JSON.stringify(req.body)) > 8192) {
+        throw new IdentityError(400, 'Invalid request body');
+      }
+      const body = req.body;
+      const session = (req.get('Cookie') || '').split(';').map(cookie => cookie.trim())
+        .find(cookie => cookie.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
+      let result;
+      switch (req.path) {
+        case '/login': {
+          const key = clientKey(req);
+          if (!key) throw new IdentityError(503, 'Login unavailable');
+          const login = await service.login(body, key);
+          res.set('Set-Cookie', sessionCookie(login.token));
+          result = { user: login.user };
+          break;
+        }
+        case '/reset':
+          await service.resetPassword(body);
+          res.set('Set-Cookie', sessionCookie('') + '; Max-Age=0');
+          result = { ok: true };
+          break;
+        case '/profile':
+          result = await service.profile(session);
+          break;
+        case '/logout':
+          await service.logout(session);
+          res.set('Set-Cookie', sessionCookie('') + '; Max-Age=0');
+          result = { ok: true };
+          break;
+        case '/owner/list':
+          await verifyOwner(req);
+          result = await service.list();
+          break;
+        case '/owner/create':
+          await verifyOwner(req);
+          result = await service.create(body);
+          break;
+        case '/owner/access':
+          await verifyOwner(req);
+          result = await service.setEmployeeAccess(body);
+          break;
+        case '/owner/delete':
+          await verifyOwner(req);
+          result = await service.remove(body.internalId);
+          break;
+        case '/owner/reset': {
+          await verifyOwner(req);
+          const { internalId, token } = await service.issueReset(body.internalId);
+          const link = new URL(resetUrl);
+          link.hash = new URLSearchParams({ internalId, token });
+          result = { link: link.href };
+          break;
+        }
+        default:
+          throw new IdentityError(404, 'Unknown identity action');
+      }
+      return res.status(200).json(result);
+    } catch (error) {
+      if (error.code === 'IDENTITY_BUSY') return res.status(503).json({ error: 'Try again shortly' });
+      if (error instanceof IdentityError) return res.status(error.status).json({ error: error.message });
+      return res.status(500).json({ error: 'Identity service unavailable' });
+    }
+  };
+}
+
+module.exports = { createIdentityHandler };

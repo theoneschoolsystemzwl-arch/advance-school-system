@@ -1,0 +1,202 @@
+'use strict';
+
+const { randomUUID } = require('node:crypto');
+const credentials = require('./credentials.cjs');
+
+const prefixes = new Set(['EMP', 'AC', 'ST', 'TV', 'PV']);
+const visitor = kind => kind === 'TV' || kind === 'PV';
+const lifetime = { reset: 30 * 60_000, session: 8 * 3600_000, visitor: 24 * 3600_000 };
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const displayId = /^(EMP|AC|TV|PV)[1-9][0-9]{0,8}$/;
+
+class IdentityError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function requireCondition(condition, status, message) {
+  if (!condition) throw new IdentityError(status, message);
+}
+
+function summary(row) {
+  const { internalId, id, kind, name, familyInternalId, expiresAt, designation, permissions, adminEqualToOwner } = row;
+  return { internalId, id, kind, name, familyInternalId, expiresAt, designation, permissions, adminEqualToOwner };
+}
+
+function createIdentityService(db, allowedPermissions, clock = Date.now) {
+  const records = db.collection('tossIdentityV2Records');
+  const numbers = db.collection('tossIdentityV2Numbers');
+  const attempts = db.collection('tossIdentityV2Attempts');
+  const get = async (tx, ref) => (await tx.get(ref)).data();
+
+  function recordRef(internalId) {
+    requireCondition(typeof internalId === 'string' && uuid.test(internalId), 400, 'Invalid internal ID');
+    return records.doc(internalId);
+  }
+
+  async function rateLimit(key) {
+    const ref = attempts.doc(credentials.hashToken(key));
+    await db.runTransaction(async tx => {
+      const previous = await get(tx, ref);
+      const now = clock();
+      const count = previous?.until > now ? previous.count : 0;
+      requireCondition(count < 8, 429, 'Try again later');
+      const until = count ? previous.until : now + 15 * 60_000;
+      tx.set(ref, { count: count + 1, until, cleanupAt: new Date(until) });
+    });
+  }
+
+  function requireActive(row) {
+    requireCondition(row && (row.expiresAt === null || row.expiresAt > clock()), 401, 'Invalid or expired credentials');
+  }
+
+  return {
+    async create({ kind, name, familyInternalId }) {
+      requireCondition(prefixes.has(kind), 400, 'Invalid identity type');
+      requireCondition(typeof name === 'string' && name.trim().length > 0 && name.length <= 160, 400, 'Invalid name');
+      const internalId = randomUUID();
+      return db.runTransaction(async tx => {
+        const familyRef = kind === 'ST' ? recordRef(familyInternalId) : null;
+        if (familyRef) {
+          const family = await get(tx, familyRef);
+          requireCondition(family?.kind === 'AC', 400, 'A valid family is required');
+        }
+        const allocator = numbers.doc('allocator-' + kind);
+        const allocation = await get(tx, allocator);
+        const used = await tx.get(numbers.where('kind', '==', kind));
+        const occupied = new Set(used.docs.map(doc => doc.data().number));
+        let number = 1;
+        while (occupied.has(number)) number++;
+        const id = kind + number;
+        const row = {
+          id, kind, internalId, name: name.trim(),
+          familyInternalId: kind === 'ST' ? familyInternalId : null,
+          expiresAt: visitor(kind) ? clock() + lifetime.visitor : null,
+          designation: '', permissions: [], adminEqualToOwner: false,
+          credential: null, reset: null, session: null
+        };
+        if (familyRef) tx.update(familyRef, { childrenUpdatedAt: clock() });
+        tx.set(allocator, { revision: (allocation?.revision ?? 0) + 1 });
+        tx.create(numbers.doc(id), { internalId, kind, number });
+        tx.create(records.doc(internalId), row);
+        return summary(row);
+      });
+    },
+
+    async list() {
+      const snapshot = await records.get();
+      return snapshot.docs.map(doc => summary(doc.data()));
+    },
+
+    async setEmployeeAccess({ internalId, designation, permissions, adminEqualToOwner }) {
+      requireCondition(typeof designation === 'string' && designation.length <= 100, 400, 'Invalid designation');
+      requireCondition(Array.isArray(permissions) && permissions.length <= allowedPermissions.size &&
+        permissions.every(permission => allowedPermissions.has(permission)), 400, 'Invalid permissions');
+      requireCondition(typeof adminEqualToOwner === 'boolean', 400, 'Invalid administrative access');
+      return db.runTransaction(async tx => {
+        const ref = recordRef(internalId);
+        const row = await get(tx, ref);
+        requireCondition(row?.kind === 'EMP', 404, 'Employee not found');
+        const changes = { designation: designation.trim(), permissions: [...new Set(permissions)], adminEqualToOwner };
+        tx.update(ref, { ...changes, session: null });
+        return summary({ ...row, ...changes });
+      });
+    },
+
+    async remove(internalId) {
+      return db.runTransaction(async tx => {
+        const target = await get(tx, recordRef(internalId));
+        requireCondition(target && prefixes.has(target.kind), 404, 'Identity not found');
+        const children = target.kind === 'AC'
+          ? (await tx.get(records.where('familyInternalId', '==', internalId))).docs.map(doc => doc.data())
+          : [];
+        const deleted = [target, ...children];
+        requireCondition(deleted.length <= 250, 409, 'Family exceeds transaction capacity');
+        for (const row of deleted) {
+          tx.delete(records.doc(row.internalId));
+          tx.delete(numbers.doc(row.id));
+        }
+        return deleted.map(summary);
+      });
+    },
+
+    async issueReset(internalId) {
+      const token = credentials.newToken();
+      await db.runTransaction(async tx => {
+        const ref = recordRef(internalId);
+        const row = await get(tx, ref);
+        requireActive(row);
+        requireCondition(row.kind !== 'ST', 400, 'Students use their family login');
+        tx.update(ref, { reset: { digest: credentials.hashToken(token), until: clock() + lifetime.reset }, session: null });
+      });
+      return { internalId, token };
+    },
+
+    async resetPassword({ internalId, token, password }) {
+      requireCondition(credentials.validToken(token) && credentials.validPassword(password), 400, 'Invalid token or password');
+      const ref = recordRef(internalId);
+      const digest = credentials.hashToken(token);
+      const checkReset = row => {
+        requireActive(row);
+        requireCondition(row.reset?.digest === digest && row.reset.until > clock(), 401, 'Invalid or expired reset link');
+      };
+      checkReset((await ref.get()).data());
+      const credential = await credentials.hashPassword(password);
+      await db.runTransaction(async tx => {
+        checkReset(await get(tx, ref));
+        tx.update(ref, { credential, reset: null, session: null });
+      });
+    },
+
+    async login({ id, password }, clientKey) {
+      requireCondition(typeof id === 'string' && displayId.test(id) && credentials.validPassword(password), 401, 'Invalid or expired credentials');
+      await rateLimit('client:' + clientKey);
+      await rateLimit('login:' + id);
+      const alias = (await numbers.doc(id).get()).data();
+      const ref = alias && records.doc(alias.internalId);
+      const row = ref && (await ref.get()).data();
+      const credential = row?.credential;
+      const passwordMatches = await credentials.verifyPassword(password, credential);
+      requireCondition(passwordMatches, 401, 'Invalid or expired credentials');
+      const token = credentials.newToken();
+      const user = await db.runTransaction(async tx => {
+        const current = await get(tx, ref);
+        requireActive(current);
+        requireCondition(current.credential?.digest === credential.digest && !current.reset, 401, 'Invalid or expired credentials');
+        const until = Math.min(clock() + lifetime.session, current.expiresAt ?? Infinity);
+        tx.update(ref, { session: { digest: credentials.hashToken(token), until } });
+        return summary(current);
+      });
+      return { user, token: user.internalId + '.' + token };
+    },
+
+    async withSession(session, operation) {
+      const [internalId, token, extra] = typeof session === 'string' ? session.split('.') : [];
+      requireCondition(!extra && uuid.test(internalId) && credentials.validToken(token), 401, 'Invalid session');
+      const ref = recordRef(internalId);
+      return db.runTransaction(async tx => {
+        const row = await get(tx, ref);
+        requireActive(row);
+        requireCondition(row.session?.digest === credentials.hashToken(token) && row.session.until > clock(), 401, 'Invalid session');
+        return operation(tx, ref, row);
+      });
+    },
+
+    async profile(session) {
+      return this.withSession(session, async (tx, _ref, row) => {
+        const children = row.kind === 'AC'
+          ? (await tx.get(records.where('familyInternalId', '==', row.internalId))).docs.map(doc => summary(doc.data()))
+          : [];
+        return { user: summary(row), children };
+      });
+    },
+
+    async logout(session) {
+      await this.withSession(session, (tx, ref) => tx.update(ref, { session: null }));
+    }
+  };
+}
+
+module.exports = { createIdentityService, IdentityError };
