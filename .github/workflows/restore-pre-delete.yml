@@ -14,12 +14,12 @@ jobs:
   restore:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 2
       matrix:
-        project: [advance-school-system-zwl-2026, toss-school-one, toss-school-two, toss-school-three, toss-school-four, toss-school-five, toss-school-six, toss-school-seven, toss-school-eight, toss-school-nine, toss-school-ten, toss-school-eleven, toss-school-twelve, toss-school-thirteen, toss-school-fourteen, toss-school-fifteen, toss-school-sixteen, toss-school-seventeen]
+        project: [toss-school-six, toss-school-seven, toss-school-ten, toss-school-eleven, toss-school-twelve, toss-school-thirteen, toss-school-fourteen, toss-school-fifteen, toss-school-sixteen, toss-school-seventeen]
     steps:
       - uses: actions/checkout@v4
         with:

@@ -12,12 +12,12 @@ def request(base,path,method='GET',data=None,**query):
  assert path.startswith(site if base=='https://firebasehosting.googleapis.com/v1beta1/' else prefix),path
  url=base+path+('?' + urllib.parse.urlencode(query) if query else '')
  req=urllib.request.Request(url,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},data=None if data is None else json.dumps(data).encode(),method=method)
- for n in range(3):
+ for n in range(7):
   try:
    with urllib.request.urlopen(req,timeout=45) as res:return json.load(res)
   except urllib.error.HTTPError as e:
-   if e.code not in (429,500,502,503,504) or method!='GET' or n==2:raise RuntimeError(f'{method} {path}: HTTP {e.code}') from None
-   time.sleep(2**n)
+   if e.code not in (429,500,502,503,504) or method not in ('GET','PATCH') or n==6:raise RuntimeError(f'{method} {path}: HTTP {e.code}') from None
+   time.sleep(min(60,8*2**n))
 def host(path,method='GET',data=None,**query):return request('https://firebasehosting.googleapis.com/v1beta1/',path,method,data,**query)
 def rules(path,method='GET',data=None,**query):return request('https://firebaserules.googleapis.com/v1/',path,method,data,**query)
 def pages(api,path,key,**params):
