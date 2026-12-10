@@ -1,20 +1,22 @@
 // Owner-only number release/reuse. The required cleanup proof must come from
 // a reviewed privileged cleanup service, never the browser or this function.
 function employeeCleanupProof(f,db,id){return f.db.doc(db,'advanceVerifiedEmployeeCleanup',id)}
-function verifiedEmployeeCleanup(p,project,id,emp,a){
+function verifiedEmployeeCleanup(p,project,id,emp,a,workspace){
  return p?.verified===true&&p.authDeleted===true&&p.workspacePurged===true&&p.privateRecordsPurged===true&&
   p.projectId===project&&p.roleId===id&&p.employeeId===emp&&p.identityKey===a.profile?.identityKey&&p.uid===a.uid&&
+  p.alias===a.alias&&Array.isArray(p.retiredAliases)&&JSON.stringify(p.retiredAliases)===JSON.stringify(a.retiredAliases||[])&&
+  workspace?.revision===p.workspaceRevision&&
   typeof p.workspaceSha256==='string'&&/^[a-f0-9]{64}$/.test(p.workspaceSha256)&&Number.isSafeInteger(p.workspaceRevision)&&p.workspaceRevision>0;
 }
 async function employeeReleaseNumber(f,id){
  if(!owner()||f.authentication.currentUser?.uid!==f.ownerUid)throw Error('Actual Owner authorization required');
  const db=f.db.getFirestore(f.authentication.app),registryRef=f.db.doc(db,'advanceStaffRegistry','identity'),old=refs(f,f.authentication.app,id);
  return f.db.runTransaction(db,async tx=>{
-  const registry=(await tx.get(registryRef)).data(),a=(await tx.get(old.account)).data(),p=(await tx.get(employeeCleanupProof(f,db,id))).data();
+  const registry=(await tx.get(registryRef)).data(),a=(await tx.get(old.account)).data(),p=(await tx.get(employeeCleanupProof(f,db,id))).data(),workspace=(await tx.get(f.db.doc(db,'advanceOwnerWorkspace',f.ownerUid))).data();
   const emp=registry?.ids?.[id];
   if(!universalEmployeeId(emp)||!a||a.id!==id||a.status!=='deleted'||a.profile?.loginId!==emp||!employeeIncarnation(a.profile?.identityKey)||
     a.uid===f.ownerUid||registry.retiredIds?.[id]||registry.freeEmp?.[emp]||Object.entries(registry.ids).some(([k,v])=>k!==id&&v===emp)||
-    !verifiedEmployeeCleanup(p,f.config.projectId,id,emp,a))throw Error('Verified complete demo cleanup and Auth deletion required; number remains reserved');
+    !verifiedEmployeeCleanup(p,f.config.projectId,id,emp,a,workspace))throw Error('Verified complete demo cleanup and Auth deletion required; number remains reserved');
   const er=employeeLoginRefs(f,f.authentication.app,emp);
   const b=(await tx.get(er.binding)).data(),r=(await tx.get(er.publicRoute)).data();
   if(b?.roleId!==id||b.alias!==a.alias||r?.alias!==a.alias)throw Error('Employee route requires review');
