@@ -1,0 +1,37 @@
+name: TOSS Spark identity preflight (no deployment)
+on:
+  push:
+    branches: [development/toss-universal-id-spark]
+    paths: ['spark-universal/**', '.github/workflows/spark-identity-preflight.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: toss-spark-identity-preflight
+  cancel-in-progress: true
+jobs:
+  synthetic-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 896100a0b577d0da243f74898dba90f1feb1d0d3
+          path: reviewed-baseline
+          persist-credentials: false
+          sparse-checkout: firestore-owner.rules
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5323b293c8144e9b236c3d64ffe08109e3cec9d5
+          path: reviewed-release
+          persist-credentials: false
+          sparse-checkout: .github/release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reconstruct exact baseline, run browser and synthetic tenant tests
+        run: bash spark-universal/ci-preflight.sh "$GITHUB_WORKSPACE/reviewed-baseline" "$GITHUB_WORKSPACE/reviewed-release"
