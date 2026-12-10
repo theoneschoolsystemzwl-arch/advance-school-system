@@ -27,12 +27,13 @@ function createServer({ db, auth, origin, projectId, ownerUid, permissions, prox
 }
 
 if (require.main === module) {
+  const { configuredTenant } = require('./tenant-scope.cjs');
+  const { projectId, ownerUid, origin } = configuredTenant(process.env);
   const { initializeApp } = require('firebase-admin/app');
   const { getFirestore } = require('firebase-admin/firestore');
   const { getAuth } = require('firebase-admin/auth');
   const {
-    TOSS_IDENTITY_PROJECT: projectId, TOSS_IDENTITY_OWNER_UID: ownerUid,
-    TOSS_IDENTITY_ORIGIN: origin, TOSS_IDENTITY_PERMISSIONS: grants = '',
+    TOSS_IDENTITY_PERMISSIONS: grants = '',
     TOSS_IDENTITY_PROXY_HOPS: proxyHops, TOSS_IDENTITY_RATE_KEY: rateKey, PORT = '8080'
   } = process.env;
   const firebase = initializeApp({ projectId });
@@ -44,3 +45,4 @@ if (require.main === module) {
 }
 
 module.exports = { createServer };
+
