@@ -4,12 +4,16 @@ on:
     branches: [main]
     paths: ['.github/workflows/toss-owner-whatsapp.yml', '.github/whatsapp-owner/**']
   workflow_dispatch:
+  workflow_run:
+    workflows: ['Advance production hosting', 'Update Schools Ten through Seventeen from verified master releases', 'School Seventeen - free AI pilot only']
+    types: [completed]
+    branches: [main]
 permissions:
   contents: read
   id-token: write
 jobs:
   s17:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.name != 'Advance production hosting'))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     concurrency:
@@ -31,7 +35,7 @@ jobs:
         run: python3 .github/whatsapp-owner/deploy.py S17
   master:
     needs: s17
-    if: github.ref == 'refs/heads/main'
+    if: always() && github.ref == 'refs/heads/main' && ((github.event_name != 'workflow_run' && needs.s17.result == 'success') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.name == 'Advance production hosting'))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     concurrency:
