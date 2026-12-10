@@ -31,6 +31,7 @@ test('reviewed Spark source creates EMP activation and authenticates against syn
  "allow create: if owner(); allow update: if owner() || (request.auth != null && request.auth.token.firebase.sign_in_provider=='password' && resource.data.status=='pending' && resource.data.expiresAt>request.time && resource.data.alias==request.auth.token.email && request.resource.data.status=='active' && request.resource.data.uid==request.auth.uid && request.resource.data.activatedAt==request.time && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','uid','activatedAt']) && getAfter(/databases/$(database)/documents/advanceSparkRoutes/$(id)).data.alias==resource.data.alias); } "+
  snippet+" } }";
  const env=await initializeTestEnvironment({projectId,firestore:{rules}});
+ await env.clearFirestore();
  const source=readFileSync(process.env.TOSS_SPARK_STAGED_SOURCE||__dirname+'/stage/role-accounts.js','utf8');
  const start=source.indexOf('const E='),end=source.indexOf('async function call(');
  const claim=source.slice(source.indexOf('async function claimAccount('),source.indexOf('function activate('));
@@ -65,10 +66,26 @@ test('reviewed Spark source creates EMP activation and authenticates against syn
   assert.equal(await api.employeeRoleKey({f,app:member.app,auth:member.auth},'EMP2'),'T1');
   const active=(await dbSdk.getDocFromServer(dbSdk.doc(member.db,'advanceSparkAccounts/T1'))).data();
   assert.equal(active.profile.loginId,'EMP2');assert.equal(active.uid,member.auth.currentUser.uid);
+  const priorUid=member.auth.currentUser.uid;
+  await authSdk.signOut(member.auth);
+  await authSdk.signInWithEmailAndPassword(member.auth,(await dbSdk.getDocFromServer(refs.publicRoute)).data().alias,'synthetic member password');
+  assert.equal(member.auth.currentUser.uid,priorUid);
+  assert.equal(await api.employeeRoleKey({f,app:member.app,auth:member.auth},'EMP2'),'T1');
   const next=await api.ownerCall({action:'reset',id:'T1',loginId:'EMP2'});
   assert.notEqual(next.password,issue.password);
   await assertFails(dbSdk.getDocFromServer(refs.binding));
   await assertFails(dbSdk.getDocFromServer(refs.publicRoute));
   await assertFails(dbSdk.getDocFromServer(dbSdk.doc(member.db,'advanceSparkAccounts/T1')));
+  await authSdk.signOut(member.auth);
+  const newRole=await api.claimAccount({f,app:member.app,auth:member.auth},entered,{code:next.password.replaceAll('-',''),legacy:false},'new synthetic password');
+  assert.equal(newRole,'T1');
+  assert.notEqual(member.auth.currentUser.uid,priorUid);
+  const replacement=(await dbSdk.getDocFromServer(dbSdk.doc(member.db,'advanceSparkAccounts/T1'))).data();
+  assert.equal(replacement.uid,member.auth.currentUser.uid);
+  await authSdk.signOut(member.auth);
+  await authSdk.signInWithEmailAndPassword(member.auth,email,'synthetic member password');
+  await assertFails(dbSdk.getDocFromServer(refs.binding));
+  await assertFails(dbSdk.getDocFromServer(dbSdk.doc(member.db,'advanceSparkAccounts/T1')));
+  await authSdk.signOut(member.auth);
  }finally{await env.cleanup();await appSdk.deleteApp(member.app);await appSdk.deleteApp(own.app);}
 });
