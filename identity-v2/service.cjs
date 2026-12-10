@@ -11,6 +11,8 @@ const { legacyEmployee } = require('./staff-migration.cjs');
 const { legacyFamily } = require('./family-migration.cjs');
 const { familyDashboard } = require('./family-dashboard.cjs');
 
+const employeeProfileFields = new Set(['fatherName', 'email', 'phone', 'cnic', 'dob', 'address',
+  'qualification', 'experience', 'joiningDate', 'salary', 'hours', 'subject']);
 const prefixes = new Set(['EMP', 'AC', 'ST', 'TV', 'PV']);
 const visitor = kind => kind === 'TV' || kind === 'PV';
 const lifetime = { reset: 30 * 60_000, session: 8 * 3600_000, visitor: 24 * 3600_000 };
@@ -34,8 +36,8 @@ function requireCondition(condition, status, message) {
 }
 
 function summary(row) {
-  const { internalId, id, kind, name, familyInternalId, expiresAt, designation, permissions, adminEqualToOwner } = row;
-  return { internalId, id, kind, name, familyInternalId, expiresAt, designation, permissions, adminEqualToOwner };
+  const { internalId, id, kind, name, familyInternalId, expiresAt, designation, permissions, adminEqualToOwner, profile } = row;
+  return { internalId, id, kind, name, familyInternalId, expiresAt, designation, permissions, adminEqualToOwner, profile };
 }
 
 function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUid, auth) {
@@ -135,9 +137,15 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
   }
 
   return {
-    async create({ kind, name, familyInternalId }) {
+    async create({ kind, name, familyInternalId, profile }) {
       requireCondition(prefixes.has(kind), 400, 'Invalid identity type');
       requireCondition(typeof name === 'string' && name.trim().length > 0 && name.length <= 160, 400, 'Invalid name');
+      if (profile !== undefined) {
+        requireCondition(kind === 'EMP' && profile && typeof profile === 'object' && !Array.isArray(profile) &&
+          Object.entries(profile).every(([key, value]) => employeeProfileFields.has(key) &&
+            typeof value === 'string' && value.length <= (key === 'address' || key === 'experience' ? 2000 : 300)),
+        400, 'Invalid employee profile');
+      }
       const internalId = randomUUID();
       return db.runTransaction(async tx => {
         const familyRef = kind === 'ST' ? recordRef(familyInternalId) : null;
@@ -164,6 +172,8 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
         while (occupied.has(number)) number++;
         const id = kind + number;
         const row = newRecord(kind, id, name.trim(), internalId, kind === 'ST' ? familyInternalId : null);
+        if (kind === 'EMP') row.profile = Object.fromEntries(Object.entries(profile || {}).map(([key, value]) =>
+          [key, value.trim()]));
         if (familyRef) tx.update(familyRef, { childrenUpdatedAt: clock() });
         tx.set(allocator, { revision: (allocation?.revision ?? 0) + 1 });
         tx.create(numbers.doc(id), { internalId, kind, number });

@@ -523,13 +523,57 @@
     });
   }
 
+  function mountEmployeeForm(host) {
+    if (!host || host.dataset.identityEmployeeMounted === '1') return;
+    host.dataset.identityEmployeeMounted = '1';
+    host.replaceChildren(element('h2', 'Add Employee'));
+    const status = element('p', null, { role: 'status' });
+    const area = element('section');
+    host.append(status, area);
+    if (!window.AdvanceIdentityOwnerToken?.available()) {
+      status.textContent = 'Owner sign-in is required to register a Universal Employee ID.';
+      return;
+    }
+    let ownerToken;
+    const contactFields = window.AdvanceIdentityEmployeeFields;
+    if (!Array.isArray(contactFields) || contactFields.length === 0 ||
+        contactFields.some(field => !Array.isArray(field) || field[0] === 'designation')) {
+      status.textContent = 'Employee form fields could not load. Refresh the school application.';
+      return;
+    }
+    form(area, status, [field('Owner password', input('password', 'password', {
+      required: '', autocomplete: 'current-password'
+    }))], 'Verify Owner', async ({ password }) => {
+      ownerToken = await window.AdvanceIdentityOwnerToken(password);
+      if (!host.isConnected) return;
+      await api('/owner/list', {}, ownerToken);
+      area.replaceChildren();
+      const controls = contactFields.map(([name, label, type, required]) => {
+        const attrs = { maxlength: name === 'address' || name === 'experience' ? '1000' : '160' };
+        if (required && name !== 'email') attrs.required = '';
+        if (name === 'salary') { attrs.min = '0'; attrs.step = '0.01'; }
+        return field(label, input(name, type, attrs));
+      });
+      form(area, status, controls, 'Create Employee', async values => {
+        const { name, ...profile } = values;
+        const employee = await api('/owner/create', { kind: 'EMP', name, profile }, ownerToken);
+        ownerToken = undefined;
+        area.replaceChildren(button('Employee Designation & Permissions', openOwner));
+        status.textContent = 'Created ' + employee.id + ' · ' + employee.name;
+      });
+    });
+  }
+
   function mount() {
+    const employeeHost = document.querySelector('[data-identity-employee-entry]');
+    if (employeeHost) mountEmployeeForm(employeeHost);
     const ownerSettings = document.querySelector('#owner-settings');
     const ownerToken = window.AdvanceIdentityOwnerToken;
     if (ownerSettings && ownerToken?.available() && !ownerSettings.querySelector('[data-identity-owner]')) {
-      const entry = button('Universal ID settings', openOwner);
+      const entry = button('Employee Designation & Permissions', openOwner);
       entry.dataset.identityOwner = '';
-      ownerSettings.append(entry);
+      entry.className = 'toss-settings-tile';
+      (ownerSettings.querySelector('.toss-settings-general') || ownerSettings).append(entry);
     }
     const login = document.querySelector('header.top [data-action="login"]');
     if (login && !login.parentElement.querySelector('[data-identity-login]')) {
@@ -554,6 +598,7 @@
   } catch {
     return;
   }
+  window.AdvanceIdentityEmployees = { mount: mountEmployeeForm };
   const reset = new URL(location.href);
   if (reset.searchParams.has('identityReset')) {
     const params = new URLSearchParams(reset.hash.slice(1));

@@ -92,6 +92,12 @@ test('employee permissions and visitor types are isolated', async () => {
   ]);
   assert.deepEqual([employee.id, teacher.id, parent.id], ['EMP1', 'TV1', 'PV1']);
   assert.equal(employee.designation, '');
+  const profile = { fatherName: 'Fictional parent', email: '', phone: '03000000000',
+    joiningDate: '2026-12-10', salary: '25000' };
+  const registered = await service.create({ kind: 'EMP', name: 'Profile fixture', profile });
+  assert.deepEqual(registered.profile, profile);
+  await assert.rejects(service.create({ kind: 'EMP', name: 'Invalid profile',
+    profile: { designation: 'Admin' } }), { status: 400 });
   const access = { designation: 'Admin', permissions: ['attendance'], adminEqualToOwner: true };
   await assert.rejects(service.setEmployeeAccess({ ...access, internalId: teacher.internalId }), { status: 404 });
   await assert.rejects(service.setEmployeeAccess({

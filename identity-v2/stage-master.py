@@ -87,6 +87,39 @@ if args.hosting_config:
         "serviceId": args.run_service, "region": args.run_region, "pinTag": True
     }})
 
+employee = root / "employee.js"
+if not employee.is_file():
+    raise SystemExit("The staged Employee module is required for the normal registration entry")
+employee_source = employee.read_text()
+field_export = "window.AdvanceIdentityEmployeeFields = fields.filter(([name]) => name !== 'designation');"
+if field_export not in employee_source:
+    field_anchor = "const guard=()=>"
+    mount_anchor = "if(tab===16){const q=unifiedStaffRegistration;return agreement(q.role||unifiedStaffStartRole(),q.existing,q.source,true)}"
+    folder_anchor = "function folder(){guard();"
+    if any(employee_source.count(anchor) != 1 for anchor in (field_anchor, mount_anchor, folder_anchor)):
+        raise SystemExit("Unexpected normal Employee registration entry points")
+    designation_field = ",['designation','Designation','text']"
+    canonical_fields = re.search(r"const fields=(\[\[.*?\]\]);", employee_source)
+    if canonical_fields is None or canonical_fields[0].count(designation_field) != 1:
+        raise SystemExit("Unexpected canonical Employee designation field")
+    employee_source = employee_source[:canonical_fields.start()] + canonical_fields[0].replace(designation_field, "", 1) + employee_source[canonical_fields.end():]
+    employee_source = employee_source.replace("const designation=f.querySelector('[name=designation]');", "", 1)
+    employee_source = employee_source.replace("designation.placeholder=role==='Employee'?'Guard / Canteen / Cleaner / Other':'';", "", 1)
+    employee_source = employee_source.replace(field_anchor, field_export + "\n" + field_anchor, 1)
+    employee_source = employee_source.replace(mount_anchor,
+        "if(tab===16){const q=unifiedStaffRegistration;if(!q.existing&&!q.source){"
+        "host.dataset.identityEmployeeEntry='1';if(window.AdvanceIdentityEmployees)"
+        "return window.AdvanceIdentityEmployees.mount(host)}"
+        "return agreement(q.role||unifiedStaffStartRole(),q.existing,q.source,true)}", 1)
+    employee_source = employee_source.replace(folder_anchor, folder_anchor +
+        "if(window.AdvanceIdentityEmployees){unifiedStaffRegistration={role:'',existing:null,source:null};"
+        "if(tab!==16||group!==3||!academicContentOpen){group=3;tab=16;academicContentOpen=true;"
+        "ownerSettingsOpen=false;render();return}"
+        "return window.AdvanceIdentityEmployees.mount(document.querySelector('#employee-directory-page'))}", 1)
+elif (employee_source.count(field_export) != 1 or
+      employee_source.count("window.AdvanceIdentityEmployees.mount(") != 2):
+    raise SystemExit("Unexpected staged Employee registration hooks")
+
 script = f'<script src="/identity-v2-web.js?v={release_id}" defer></script>'
 if scripts:
     html = re.sub(script_pattern, "", html, count=1)
@@ -100,6 +133,7 @@ index.write_text(html.replace("</body>", script + "</body>", 1))
 if not bridge_installed:
     bootstrap.write_text(source.replace(anchor, bridge + "\n" + anchor, 1))
 (root / "identity-v2-web.js").write_bytes((here / "web.js").read_bytes())
+employee.write_text(employee_source)
 
 if hosting_config is not None:
     args.hosting_config.write_text(json.dumps(hosting_config, indent=2) + "\n")

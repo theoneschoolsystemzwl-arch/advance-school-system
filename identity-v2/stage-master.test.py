@@ -28,6 +28,11 @@ class StageIdentityTests(unittest.TestCase):
         firebase = {"projectId": project, "authDomain": project + ".firebaseapp.com"}
         (self.public / "index.html").write_text(html)
         (self.public / "bootstrap.js").write_text("const config=" + json.dumps(firebase) + ";\nwindow.AdvanceFirebase={};")
+        employee = "const fields=[['name','Full name','text',true],['designation','Designation','text']];\n"
+        employee += "const guard=()=>{};function folder(){guard();agreement('Employee')}\n"
+        employee += "function mountDirectory(){const host=document.getElementById('employee-directory-page');"
+        employee += "if(tab===16){const q=unifiedStaffRegistration;return agreement(q.role||unifiedStaffStartRole(),q.existing,q.source,true)}}"
+        (self.public / "employee.js").write_text(employee)
         self.config.write_text(json.dumps({"hosting": {"site": project, "public": "public",
             "rewrites": [{"source": "**", "destination": "/index.html"}]}}))
 
@@ -67,6 +72,21 @@ class StageIdentityTests(unittest.TestCase):
             "serviceId": "toss-identity-v2", "region": "us-central1", "pinTag": True}})
         self.assertEqual(rewrites[1], {"source": "**", "destination": "/index.html"})
         self.assert_rejected_without_changes(*self.school_options())
+
+    def test_normal_registration_hooks_are_staged_and_unknown_source_is_rejected(self):
+        self.fixture()
+        employee = self.public / "employee.js"
+        employee.write_text(employee.read_text().replace("function folder(){guard();", "function folder(){otherGuard();"))
+        self.assert_rejected_without_changes()
+        self.fixture()
+        result = self.stage()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        staged = employee.read_text()
+        self.assertEqual(staged.count("window.AdvanceIdentityEmployeeFields ="), 1)
+        self.assertIn("fields.filter(([name]) => name !== 'designation')", staged)
+        self.assertNotIn("['designation','Designation','text']", staged)
+        self.assertEqual(staged.count("window.AdvanceIdentityEmployees.mount("), 2)
+        self.assertIn("!q.existing&&!q.source", staged)
 
     def test_school_requires_explicit_scope_and_backend(self):
         self.fixture("school", "S01", "toss-school-one")

@@ -43,6 +43,14 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     }
     ownerToken.available = () => !location.search.includes('identityReset');
     window.AdvanceIdentityOwnerToken = ownerToken;
+    window.AdvanceIdentityEmployeeFields = [
+      ['name','Full name','text',true],['fatherName','Father name','text'],
+      ['email','Email','email',true],['phone','Mobile number','tel',true],
+      ['cnic','CNIC','text'],['dob','Date of birth','date'],['address','Address','text'],
+      ['qualification','Qualification','text'],['experience','Experience','text'],
+      ['joiningDate','Joining date','date',true],['salary','Monthly salary (PKR)','number'],
+      ['hours','Duty hours','text'],['subject','Subject / responsibility','text']
+    ];
   `;
   const listener = https({
     key: readFileSync(process.env.TOSS_TEST_TLS_KEY),
@@ -65,7 +73,10 @@ test('Master identity UI enforces family ownership, employee grants and deletion
       server(req, res);
     } else {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.end(fixture);
+      const markup = req.url.startsWith('/?employeeForm=1')
+        ? fixture.replace('<section id="owner-settings"></section>', '<main data-identity-employee-entry></main>')
+        : fixture;
+      res.end(markup);
     }
   });
   let browser;
@@ -83,7 +94,7 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     const familyPassword = 'fictional family password';
     const dialog = ownerPage.getByRole('dialog');
     await ownerPage.goto(origin);
-    await ownerPage.getByRole('button', { name: 'Universal ID settings' }).click();
+    await ownerPage.getByRole('button', { name: 'Employee Designation & Permissions' }).click();
     await dialog.getByLabel('Owner password').fill(ownerPassword);
     await dialog.getByRole('button', { name: 'Verify Owner' }).click();
     const dashboardRef = db.doc('advanceFamilyDashboards/AC1');
@@ -399,6 +410,24 @@ test('Master identity UI enforces family ownership, employee grants and deletion
       headers: { Origin: origin }, data: {}
     });
     assert.equal(profile.status(), 401);
+
+    const registration = await browser.newPage(options);
+    await registration.goto(origin + '/?employeeForm=1');
+    await registration.getByLabel('Owner password', { exact: true }).fill(ownerPassword);
+    await registration.getByRole('button', { name: 'Verify Owner', exact: true }).click();
+    await registration.getByLabel('Full name', { exact: true }).fill('Fictional Normal Entry');
+    await registration.getByLabel('Father name', { exact: true }).fill('Fictional Father');
+    await registration.getByLabel('Mobile number', { exact: true }).fill('03000000000');
+    await registration.getByLabel('Joining date', { exact: true }).fill('2026-12-10');
+    assert.equal(await registration.getByLabel('Designation', { exact: true }).count(), 0);
+    await registration.getByRole('button', { name: 'Create Employee', exact: true }).click();
+    await registration.getByText('Created EMP1 · Fictional Normal Entry', { exact: true }).waitFor();
+    const nextNumber = (await db.doc('tossIdentityV2Numbers/EMP1').get()).data();
+    const nextEmployee = (await db.doc('tossIdentityV2Records/' + nextNumber.internalId).get()).data();
+    assert.notEqual(nextNumber.internalId, migratedAlias.internalId);
+    assert.equal(nextEmployee.profile.fatherName, 'Fictional Father');
+    assert.equal(nextEmployee.profile.phone, '03000000000');
+    assert.equal(nextEmployee.designation, '');
 
   } finally {
     await browser?.close();
