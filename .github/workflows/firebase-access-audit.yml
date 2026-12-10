@@ -2,7 +2,7 @@ name: Advance Firebase access audit
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/firebase-access-audit.yml']
+    paths: ['.github/workflows/firebase-access-audit.yml', '.github/identity-audit/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +10,7 @@ permissions:
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - name: Authenticate to existing Advance project
         id: auth
@@ -60,3 +60,11 @@ jobs:
               'run.services.get','run.services.list','run.services.create','run.services.update','run.services.setIamPolicy',
               'serviceusage.services.enable','serviceusage.services.use']})
           PY
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/identity-audit
+      - name: Read aggregate Master and school inventory
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: python3 .github/identity-audit/inventory.py
