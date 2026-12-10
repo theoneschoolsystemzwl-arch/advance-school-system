@@ -136,6 +136,46 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
     return { ...plan, legacyAuth: verifiedLegacyLink(roleId, plan.role, account) };
   }
 
+  const attendancePermission = /^attendance\.write:([A-Za-z0-9_-]{1,100})$/;
+  const permissionLabels = {
+    'employees.read': 'View employees',
+    'families.read': 'View families',
+    'students.read': 'View students',
+    'visitors.read': 'View visitors',
+    'fees.write': 'Manage fees'
+  };
+
+  function configuredPermission(permission) {
+    if (typeof permission !== 'string') return false;
+    if (attendancePermission.test(permission)) {
+      return allowedPermissions.has('attendance.write') || allowedPermissions.has(permission);
+    }
+    return permission !== 'attendance.write' && allowedPermissions.has(permission);
+  }
+
+  function attendanceOptions(snapshot) {
+    const classes = new Map();
+    for (const session of snapshot?.academic?.sessions || []) {
+      if (['Closed', 'Historical'].includes(session.status)) continue;
+      for (const schoolClass of session.classes || []) {
+        const permission = 'attendance.write:' + schoolClass.id;
+        if (schoolClass.active === false || !attendancePermission.test(permission) ||
+            !configuredPermission(permission)) continue;
+        const label = String(schoolClass.name || schoolClass.id) + ' · ' +
+          String(session.name || session.year || session.id);
+        const labels = classes.get(permission) || [];
+        if (!labels.includes(label)) labels.push(label);
+        classes.set(permission, labels);
+      }
+    }
+    return [...classes].map(([id, labels]) => ({ id, label: 'Student attendance · ' + labels.join(' / ') }));
+  }
+
+  async function permissionWorkspace(tx) {
+    if (!ownerWorkspace || !(await tx.get(ownerWorkspace)).exists) return null;
+    return (await readWorkspace(ownerWorkspace, db, tx)).snapshot;
+  }
+
   return {
     async create({ kind, name, familyInternalId, profile }) {
       requireCondition(prefixes.has(kind), 400, 'Invalid identity type');
@@ -246,15 +286,33 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
       return snapshot.docs.map(doc => summary(doc.data()));
     },
 
+    async accessOptions() {
+      return db.runTransaction(async tx => {
+        const snapshot = await permissionWorkspace(tx);
+        const permissions = Object.entries(permissionLabels)
+          .filter(([id]) => allowedPermissions.has(id))
+          .map(([id, label]) => ({ id, label }));
+        permissions.push(...attendanceOptions(snapshot));
+        return { permissions };
+      }, { readOnly: true });
+    },
+
     async setEmployeeAccess({ internalId, designation, permissions, adminEqualToOwner }) {
       requireCondition(typeof designation === 'string' && designation.length <= 100, 400, 'Invalid designation');
-      requireCondition(Array.isArray(permissions) && permissions.length <= allowedPermissions.size &&
-        permissions.every(permission => allowedPermissions.has(permission)), 400, 'Invalid permissions');
+      requireCondition(Array.isArray(permissions) &&
+        permissions.every(configuredPermission), 400, 'Invalid permissions');
       requireCondition(typeof adminEqualToOwner === 'boolean', 400, 'Invalid administrative access');
       return db.runTransaction(async tx => {
         const ref = recordRef(internalId);
         const row = await get(tx, ref);
         requireCondition(row?.kind === 'EMP' && !row.deleting, 404, 'Employee not found');
+        const attendance = permissions.filter(permission => attendancePermission.test(permission));
+        if (attendance.length) {
+          const options = attendanceOptions(await permissionWorkspace(tx));
+          const available = new Set(options.map(option => option.id));
+          requireCondition(attendance.every(permission => available.has(permission)), 400,
+            'Choose an active class from the current school workspace');
+        }
         const changes = { designation: designation.trim(), permissions: [...new Set(permissions)], adminEqualToOwner };
         tx.update(ref, { ...changes, session: null, lastSuccessfulLoginAt: null });
         return summary({ ...row, ...changes });
@@ -492,7 +550,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
       return this.withSession(session, async (tx, _ref, actor) => {
         requireCondition(actor.kind === 'EMP' &&
           (actor.adminEqualToOwner === true || actor.permissions.some(permission =>
-            permission.startsWith('attendance.write:') && allowedPermissions.has(permission))),
+            attendancePermission.test(permission) && configuredPermission(permission))),
         403, 'Attendance access denied');
         const alias = await get(tx, numbers.doc(id));
         const student = alias && await get(tx, recordRef(alias.internalId));
@@ -511,7 +569,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
         requireCondition(target, 409, 'Student, class or date is not editable in the linked school session');
         const permission = 'attendance.write:' + target.classId;
         requireCondition(actor.adminEqualToOwner === true ||
-          (allowedPermissions.has(permission) && actor.permissions.includes(permission)), 403, 'Class access denied');
+          (configuredPermission(permission) && actor.permissions.includes(permission)), 403, 'Class access denied');
         if (!write || target.mark === mark) return { id, date, mark: target.mark };
         requireCondition(target.mark === expected, 409, 'Attendance changed elsewhere; reload before saving');
         patchAttendance(target, id, date, mark);

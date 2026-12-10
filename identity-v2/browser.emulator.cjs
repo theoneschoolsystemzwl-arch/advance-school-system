@@ -117,7 +117,7 @@ test('Master identity UI enforces family ownership, employee grants and deletion
         students: { ST1: { ad: 'ST1', account: 'AC1', name: 'Fictional Browser Child' } }
       },
         sessions: [{ id: 'fixture-session', status: 'Active', start: '2026-01-01', end: '2026-12-31',
-          classes: [{ id: 'fixture-class', active: true }],
+          classes: [{ id: 'fixture-class', name: 'Class One', active: true }, { id: 'other-class', name: 'Other Class', active: true }],
           familyAccounts: { AC1: { number: 'AC1', balanceCents: 120000, previousBalanceCents: 0 } },
           familyEnrollments: { ST1: { ad: 'ST1', account: 'AC1', classId: 'fixture-class', status: 'Active', feeReferences: { monthlyFee: 150000 } } },
           tossAttendance: { student: { ST1: { '2026-12-01': 'P' } } }
@@ -248,7 +248,7 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     const employee = dialog.locator('details').filter({ hasText: 'EMP1 · Fictional Browser Employee' });
     await employee.locator('summary').click();
     await employee.getByLabel('Designation', { exact: true }).fill('Administrator');
-    await employee.getByLabel('Permission IDs', { exact: false }).fill('attendance');
+    await employee.getByRole('checkbox', { name: 'View students', exact: true }).check();
     await employee.getByLabel('Admin Equal to Owner').check();
     await employee.getByRole('button', { name: 'Save permissions' }).click();
     await dialog.getByText('Access saved for EMP1', { exact: true }).waitFor();
@@ -294,7 +294,8 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     assert.equal(staleEdit.status(), 409);
 
     const setClassGrant = async classId => {
-      await employee.getByLabel('Permission IDs', { exact: false }).fill('attendance.write:' + classId);
+      for (const control of await employee.locator('input[name="permission"]').all()) await control.uncheck();
+      await employee.locator('input[name="permission"][value="attendance.write:' + classId + '"]').check();
       await employee.getByLabel('Admin Equal to Owner').uncheck();
       await employee.getByRole('button', { name: 'Save permissions' }).click();
       await dialog.getByText('Access saved for EMP1', { exact: true }).waitFor();
@@ -327,7 +328,8 @@ test('Master identity UI enforces family ownership, employee grants and deletion
       headers: { Origin: origin }, data: { id: 'AC1', monthKey: '2026-12' }
     });
     assert.equal(feesDenied.status(), 403);
-    await employee.getByLabel('Permission IDs', { exact: false }).fill('fees.write');
+    for (const control of await employee.locator('input[name="permission"]').all()) await control.uncheck();
+    await employee.getByRole('checkbox', { name: 'Manage fees', exact: true }).check();
     await employee.getByRole('button', { name: 'Save permissions' }).click();
     await dialog.getByText('Access saved for EMP1', { exact: true }).waitFor();
     await employee.locator('summary').click();

@@ -110,6 +110,10 @@ function createIdentityHandler({ service, auth, ownerUid, projectId, origin, res
           await verifyOwner(req);
           result = await service.importLegacyFamily(body);
           break;
+        case '/owner/access-options':
+          await verifyOwner(req);
+          result = await service.accessOptions();
+          break;
         case '/owner/list':
           await verifyOwner(req);
           result = await service.list();

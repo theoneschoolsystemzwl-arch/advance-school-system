@@ -361,18 +361,30 @@
     });
   }
 
-  function manageRecord(status, row, ownerCall, refresh) {
+  function manageRecord(status, row, ownerCall, refresh, permissionOptions) {
     const card = element('details');
     card.append(element('summary', row.id + ' · ' + row.name));
     if (row.kind === 'EMP') {
       const designation = input('designation', 'text', { maxlength: '100', value: row.designation });
-      const permissions = input('permissions', 'text', { value: row.permissions.join(', ') });
+      const permissions = element('fieldset');
+      permissions.append(element('legend', 'Permissions'));
+      const choices = new Map(permissionOptions.map(option => [option.id, option.label]));
+      for (const permission of row.permissions) {
+        if (!choices.has(permission)) choices.set(permission, permission);
+      }
+      const selected = new Map();
+      for (const [id, label] of choices) {
+        const control = input('permission', 'checkbox', { value: id });
+        control.checked = row.permissions.includes(id);
+        selected.set(id, control);
+        permissions.append(field(label, control));
+      }
       const equal = input('equal', 'checkbox', row.adminEqualToOwner ? { checked: '' } : {});
-      form(card, status, [field('Designation', designation), field('Permission IDs (comma separated)', permissions),
+      form(card, status, [field('Designation', designation), permissions,
         field('Admin Equal to Owner', equal)], 'Save permissions', async values => {
         await ownerCall('/owner/access', {
           internalId: row.internalId, designation: values.designation,
-          permissions: values.permissions.split(',').map(value => value.trim()).filter(Boolean),
+          permissions: [...selected].filter(([, control]) => control.checked).map(([id]) => id),
           adminEqualToOwner: equal.checked
         });
         await refresh('Access saved for ' + row.id);
@@ -499,7 +511,7 @@
       return api(path, values, token);
     };
     const refresh = async message => {
-      const records = await ownerCall('/owner/list');
+      const [records, options] = await Promise.all([ownerCall('/owner/list'), ownerCall('/owner/access-options')]);
       if (!dialog.open || !area.isConnected) return;
       area.replaceChildren();
       createRecord(view, records, ownerCall, refresh);
@@ -509,7 +521,7 @@
         const rows = records.filter(row => row.kind === kind);
         if (rows.length === 0) continue;
         area.append(element('h3', label));
-        for (const row of rows) area.append(manageRecord(status, row, ownerCall, refresh));
+        for (const row of rows) area.append(manageRecord(status, row, ownerCall, refresh, options.permissions));
       }
       status.textContent = message || '';
     };
