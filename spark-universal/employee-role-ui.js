@@ -55,3 +55,18 @@ function employeeDesignationControls(box,r){
  });
  section.append(action,status);box.append(section);
 }
+
+function employeeIdentitySettings(){
+ guard();if(!owner())throw Error('Actual Owner only');
+ const box=panel('Owner Settings · Employee IDs',false),list=E('section'),detail=E('section');
+ const employees=Object.values(data().records).filter(r=>r.status!=='Deleted'&&!r.identityRetired&&/^EMP[1-9][0-9]{0,8}$/.test(r.employeeId||'')&&r.employeeId!=='EMP1')
+  .sort((a,b)=>Number(a.employeeId.slice(3))-Number(b.employeeId.slice(3)));
+ box.append(E('p','Each Employee has one EMP login. Assign designation and permissions here.'),list,detail);
+ if(!employees.length)list.append(E('p','No Employee records yet.'));
+ for(const r of employees){
+  const row=E('section');row.className='panel';row.append(E('strong',r.employeeId+' · '+r.name),E('p',r.designation||'Designation not assigned'));
+  row.append(B('Manage designation',()=>{detail.replaceChildren();employeeDesignationControls(detail,r)}),
+   B('Permissions & login',()=>{selectedFolder=r.role;selectedProfile=r.id;ensureDirectory();profileView(r.id)}));
+  list.append(row);
+ }
+}
