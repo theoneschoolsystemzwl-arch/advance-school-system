@@ -85,19 +85,6 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     await ownerPage.getByRole('button', { name: 'Universal ID settings' }).click();
     await dialog.getByLabel('Owner password').fill(ownerPassword);
     await dialog.getByRole('button', { name: 'Verify Owner' }).click();
-    await dialog.getByLabel('Record type').selectOption('AC');
-    await dialog.getByLabel('Name', { exact: true }).fill('Fictional Browser Family');
-    await dialog.getByRole('button', { name: 'Create identity' }).click();
-    await dialog.getByText('Created AC1', { exact: true }).waitFor();
-
-    await dialog.getByLabel('Record type').selectOption('ST');
-    await dialog.getByLabel('Family', { exact: true }).selectOption({ label: 'AC1 · Fictional Browser Family' });
-    await dialog.getByLabel('Name', { exact: true }).fill('Fictional Browser Child');
-    await dialog.getByRole('button', { name: 'Create identity' }).click();
-    await dialog.getByText('Created ST1', { exact: true }).waitFor();
-
-    const family = dialog.locator('details').filter({ hasText: 'AC1 · Fictional Browser Family' });
-    await family.locator('summary').click();
     const dashboardRef = db.doc('advanceFamilyDashboards/AC1');
     const sourceDashboard = {
       sessionId: 'fixture-session',
@@ -110,14 +97,49 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     const workspaceRef = db.doc('advanceOwnerWorkspace/' + owner.uid);
     const workspace = {
       school: { name: 'Fixture school', theme: 'fixture-theme' },
-      academic: { familyRegistry: { students: { ST1: { account: 'AC1', name: 'Fictional Browser Child' } } },
+      employeeDirectory: { records: {
+        T1: { id: 'T1', name: 'Fictional Legacy Teacher', role: 'Teacher', employeeId: 'EMP2' }
+      } },
+      academic: { familyRegistry: {
+        parents: { AC1: { number: 'AC1', name: 'Fictional Browser Family' } },
+        students: { ST1: { ad: 'ST1', account: 'AC1', name: 'Fictional Browser Child' } }
+      },
         sessions: [{ id: 'fixture-session', status: 'Active', start: '2026-01-01', end: '2026-12-31',
           classes: [{ id: 'fixture-class', active: true }],
           familyAccounts: { AC1: { balanceCents: 120000 } },
           familyEnrollments: { ST1: { account: 'AC1', classId: 'fixture-class', status: 'Active' } }
         }] }
     };
-    await workspaceRef.set({ revision: 1, snapshot: JSON.stringify(workspace) });
+    const legacySnapshot = JSON.stringify(workspace);
+    await workspaceRef.set({ revision: 1, snapshot: legacySnapshot });
+    const review = async () => {
+      await dialog.getByLabel('Existing family ID').fill('AC1');
+      await dialog.getByRole('button', { name: 'Review family import' }).click();
+      await dialog.getByRole('button', { name: 'Import AC1 into V2' }).waitFor();
+    };
+    await dialog.getByText('Import existing family', { exact: true }).click();
+    await review();
+    await workspaceRef.set({ revision: 2, snapshot: legacySnapshot });
+    await dialog.getByRole('button', { name: 'Import AC1 into V2' }).click();
+    await dialog.getByText('Owner workspace changed; review the family again', { exact: true }).waitFor();
+    await review();
+    await dialog.getByRole('button', { name: 'Import AC1 into V2' }).click();
+    await dialog.getByText('Imported AC1 with 1 student record(s)', { exact: true }).waitFor();
+    assert.deepEqual((await workspaceRef.get()).data(), { revision: 2, snapshot: legacySnapshot });
+    const familyNumber = (await db.doc('tossIdentityV2Numbers/AC1').get()).data();
+    const studentNumber = (await db.doc('tossIdentityV2Numbers/ST1').get()).data();
+    assert.notEqual(familyNumber.internalId, studentNumber.internalId);
+    const importedStudent = (await db.doc('tossIdentityV2Records/' + studentNumber.internalId).get()).data();
+    assert.equal(importedStudent.familyInternalId, familyNumber.internalId);
+    assert.equal(importedStudent.credential, null);
+    await dialog.getByText('Import existing family', { exact: true }).click();
+    await review();
+    await dialog.getByRole('button', { name: 'Import AC1 into V2' }).click();
+    await dialog.getByText('A family or student number already exists in V2', { exact: true }).waitFor();
+    const family = dialog.locator('details').filter({ has: ownerPage.locator('summary').filter({
+      hasText: 'AC1 · Fictional Browser Family'
+    }) });
+    await family.locator('summary').click();
 
     await family.getByRole('button', { name: 'Review school dashboard' }).click();
     await family.getByRole('button', { name: 'Approve this dashboard for AC1' }).click();
@@ -161,8 +183,22 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     const session = cookies.find(cookie => cookie.name === '__session');
     assert(session?.httpOnly && session.secure && session.sameSite === 'Strict');
 
+    const legacyEmployee = await auth.createUser({ uid: 'fixture-legacy-employee' });
+    await db.doc('advanceStaffRegistry/identity').set({ ids: { O1: 'EMP1', T1: 'EMP2' } });
+    await db.doc('advanceSparkAccounts/T1').set({ uid: legacyEmployee.uid, role: 'Teacher', status: 'active' });
+    await dialog.getByText('Import existing employee', { exact: true }).click();
+    await dialog.getByLabel('Legacy employee ID').fill('T1');
+    await dialog.getByRole('button', { name: 'Review employee import' }).click();
+    await dialog.getByRole('button', { name: 'Import EMP2 into V2' }).click();
+    await dialog.getByText('Imported EMP2', { exact: true }).waitFor();
+    const migratedAlias = (await db.doc('tossIdentityV2Numbers/EMP2').get()).data();
+    const migrated = (await db.doc('tossIdentityV2Records/' + migratedAlias.internalId).get()).data();
+    assert.deepEqual([migrated.designation, migrated.permissions, migrated.credential], ['Teacher', [], null]);
+    assert.equal((await auth.getUser(legacyEmployee.uid)).uid, legacyEmployee.uid);
+
     await dialog.getByLabel('Record type').selectOption('EMP');
-    assert.equal(await dialog.getByLabel('Designation', { exact: true }).count(), 0);
+    const createForm = dialog.locator('form').filter({ has: ownerPage.getByRole('button', { name: 'Create identity' }) });
+    assert.equal(await createForm.getByLabel('Designation', { exact: true }).count(), 0);
     await dialog.getByLabel('Name', { exact: true }).fill('Fictional Browser Employee');
     await dialog.getByRole('button', { name: 'Create identity' }).click();
     await dialog.getByText('Created EMP1', { exact: true }).waitFor();
@@ -200,12 +236,12 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     await employeePage.getByRole('button', { name: 'Load attendance' }).click();
     await employeePage.getByLabel('Attendance mark').selectOption('P');
     workspace.academic.sessions[0].familyAccounts.AC1.balanceCents = 95000;
-    await workspaceRef.set({ revision: 2, snapshot: JSON.stringify(workspace) });
+    await workspaceRef.set({ revision: 3, snapshot: JSON.stringify(workspace) });
     await employeePage.getByRole('button', { name: 'Save attendance' }).click();
     await employeePage.getByText('Attendance saved for ST1 on 2026-12-01', { exact: true }).waitFor();
     const persisted = (await workspaceRef.get()).data();
     const resulting = JSON.parse(persisted.snapshot);
-    assert.equal(persisted.revision, 3);
+    assert.equal(persisted.revision, 4);
     assert.equal(resulting.academic.sessions[0].tossAttendance.student.ST1['2026-12-01'], 'P');
     assert.equal(resulting.academic.sessions[0].familyAccounts.AC1.balanceCents, 95000);
     assert.deepEqual(resulting.school, workspace.school);
@@ -233,13 +269,13 @@ test('Master identity UI enforces family ownership, employee grants and deletion
 
     await setClassGrant('fixture-class');
     const largeWorkspace = { ...resulting, fixtureLargeRecord: 'آ'.repeat(360000) };
-    await workspaceRef.set({ revision: 4, snapshot: JSON.stringify(largeWorkspace) });
+    await workspaceRef.set({ revision: 5, snapshot: JSON.stringify(largeWorkspace) });
     const chunkedSave = await employeePage.request.post(origin + '/identity-v2-api/school/attendance/save', {
       headers: { Origin: origin }, data: { id: 'ST1', date: '2026-12-01', expected: 'P', mark: 'A' }
     });
     assert.equal(chunkedSave.status(), 200);
     const chunked = await readWorkspace(workspaceRef, db);
-    assert.equal(chunked.revision, 5);
+    assert.equal(chunked.revision, 6);
     assert.equal(chunked.snapshot.academic.sessions[0].tossAttendance.student.ST1['2026-12-01'], 'A');
     assert.equal(chunked.snapshot.fixtureLargeRecord, largeWorkspace.fixtureLargeRecord);
     assert.equal((await workspaceRef.get()).data().format, 3);
@@ -247,6 +283,11 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     ownerPage.once('dialog', confirmation => confirmation.accept());
     await employee.getByRole('button', { name: 'Permanently delete' }).click();
     await dialog.getByText('Deleted EMP1', { exact: true }).waitFor();
+    const migratedEmployee = dialog.locator('details').filter({ hasText: 'EMP2 · Fictional Legacy Teacher' });
+    await migratedEmployee.locator('summary').click();
+    ownerPage.once('dialog', confirmation => confirmation.accept());
+    await migratedEmployee.getByRole('button', { name: 'Permanently delete' }).click();
+    await dialog.getByText('Deleted EMP2', { exact: true }).waitFor();
     await family.locator('summary').click();
     ownerPage.once('dialog', confirmation => confirmation.accept());
     await family.getByRole('button', { name: 'Permanently delete' }).click();

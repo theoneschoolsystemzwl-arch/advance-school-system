@@ -4,6 +4,8 @@ const { randomUUID } = require('node:crypto');
 const credentials = require('./credentials.cjs');
 const { readWorkspace } = require('./migration-audit.cjs');
 const { attendanceTarget, patchAttendance, publishAttendanceWorkspace, enrollmentIdentity, marks } = require('./school-attendance.cjs');
+const { legacyEmployee } = require('./staff-migration.cjs');
+const { legacyFamily } = require('./family-migration.cjs');
 const { familyDashboard } = require('./family-dashboard.cjs');
 
 const prefixes = new Set(['EMP', 'AC', 'ST', 'TV', 'PV']);
@@ -39,6 +41,8 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
   const attempts = db.collection('tossIdentityV2Attempts');
   const legacyFamilyDashboards = db.collection('advanceFamilyDashboards');
   const ownerWorkspace = ownerUid ? db.collection('advanceOwnerWorkspace').doc(ownerUid) : null;
+  const staffRegistry = db.collection('advanceStaffRegistry').doc('identity');
+  const legacyAccounts = db.collection('advanceSparkAccounts');
   const get = async (tx, ref) => (await tx.get(ref)).data();
 
   function recordRef(internalId) {
@@ -93,6 +97,33 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
       reviewDigest: credentials.hashToken(JSON.stringify([prepared.digest, attendance])) };
   }
 
+  function newRecord(kind, id, name, internalId, familyInternalId = null) {
+    return { id, kind, internalId, name, familyInternalId,
+      expiresAt: visitor(kind) ? clock() + lifetime.visitor : null,
+      designation: '', permissions: [], adminEqualToOwner: false,
+      credential: null, reset: null, session: null };
+  }
+
+  async function legacyFamilyPlan(tx, id) {
+    requireCondition(typeof id === 'string' && /^AC[1-9][0-9]{0,8}$/.test(id), 400, 'Invalid family ID');
+    requireCondition(ownerWorkspace, 503, 'School workspace is unavailable');
+    const plan = legacyFamily(await readWorkspace(ownerWorkspace, db, tx), id);
+    requireCondition(plan, 409, 'Legacy family or student links could not be verified');
+    requireCondition(plan.students.length <= 248, 409, 'Legacy family exceeds transaction capacity');
+    return plan;
+  }
+
+  async function legacyEmployeePlan(tx, roleId) {
+    requireCondition(typeof roleId === 'string' && /^[ATE][1-9][0-9]{0,8}$/.test(roleId), 400, 'Invalid legacy employee ID');
+    requireCondition(ownerWorkspace, 503, 'School workspace is unavailable');
+    const workspace = await readWorkspace(ownerWorkspace, db, tx);
+    const registry = await get(tx, staffRegistry);
+    const account = await get(tx, legacyAccounts.doc(roleId));
+    const plan = legacyEmployee(workspace, registry, account, roleId, ownerUid);
+    requireCondition(plan, 409, 'Legacy employee identity could not be verified');
+    return plan;
+  }
+
   return {
     async create({ kind, name, familyInternalId }) {
       requireCondition(prefixes.has(kind), 400, 'Invalid identity type');
@@ -111,17 +142,60 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
         let number = 1;
         while (occupied.has(number)) number++;
         const id = kind + number;
-        const row = {
-          id, kind, internalId, name: name.trim(),
-          familyInternalId: kind === 'ST' ? familyInternalId : null,
-          expiresAt: visitor(kind) ? clock() + lifetime.visitor : null,
-          designation: '', permissions: [], adminEqualToOwner: false,
-          credential: null, reset: null, session: null
-        };
+        const row = newRecord(kind, id, name.trim(), internalId, kind === 'ST' ? familyInternalId : null);
         if (familyRef) tx.update(familyRef, { childrenUpdatedAt: clock() });
         tx.set(allocator, { revision: (allocation?.revision ?? 0) + 1 });
         tx.create(numbers.doc(id), { internalId, kind, number });
         tx.create(records.doc(internalId), row);
+        return summary(row);
+      });
+    },
+
+    async previewLegacyFamily(id) {
+      return db.runTransaction(tx => legacyFamilyPlan(tx, id));
+    },
+
+    async importLegacyFamily({ id, digest }) {
+      requireCondition(typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest), 400, 'Invalid import fingerprint');
+      return db.runTransaction(async tx => {
+        const plan = await legacyFamilyPlan(tx, id);
+        requireCondition(plan.digest === digest, 409, 'Owner workspace changed; review the family again');
+        const allocatorRefs = ['AC', 'ST'].map(kind => numbers.doc('allocator-' + kind));
+        const ids = [id, ...plan.students.map(student => student.id)];
+        const aliasRefs = ids.map(displayId => numbers.doc(displayId));
+        const reads = await tx.getAll(...allocatorRefs, ...aliasRefs);
+        const [familyAllocator, studentAllocator, ...aliases] = reads;
+        requireCondition(aliases.every(alias => !alias.exists), 409, 'A family or student number already exists in V2');
+        const family = newRecord('AC', id, plan.name, randomUUID());
+        const children = plan.students.map(student => newRecord('ST', student.id, student.name, randomUUID(), family.internalId));
+        for (const [index, row] of [family, ...children].entries()) {
+          tx.create(aliasRefs[index], { internalId: row.internalId, kind: row.kind, number: Number(row.id.slice(2)) });
+          tx.create(records.doc(row.internalId), row);
+        }
+        tx.set(allocatorRefs[0], { revision: (familyAllocator.data()?.revision ?? 0) + 1 });
+        tx.set(allocatorRefs[1], { revision: (studentAllocator.data()?.revision ?? 0) + 1 });
+        return { family: summary(family), children: children.map(summary) };
+      });
+    },
+
+    async previewLegacyEmployee(roleId) {
+      return db.runTransaction(tx => legacyEmployeePlan(tx, roleId));
+    },
+
+    async importLegacyEmployee({ roleId, digest }) {
+      requireCondition(typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest), 400, 'Invalid import fingerprint');
+      return db.runTransaction(async tx => {
+        const plan = await legacyEmployeePlan(tx, roleId);
+        requireCondition(plan.digest === digest, 409, 'Legacy employee changed; review the account again');
+        const allocatorRef = numbers.doc('allocator-EMP');
+        const aliasRef = numbers.doc(plan.id);
+        const allocator = await get(tx, allocatorRef);
+        requireCondition(!(await tx.get(aliasRef)).exists, 409, 'The employee number already exists in V2');
+        const row = newRecord('EMP', plan.id, plan.name, randomUUID());
+        row.designation = plan.role;
+        tx.create(aliasRef, { internalId: row.internalId, kind: row.kind, number: Number(row.id.slice(3)) });
+        tx.create(records.doc(row.internalId), row);
+        tx.set(allocatorRef, { revision: (allocator?.revision ?? 0) + 1 });
         return summary(row);
       });
     },

@@ -86,6 +86,22 @@ function createIdentityHandler({ service, auth, ownerUid, projectId, origin, res
           await verifyOwner(req);
           result = await service.approveFamilyDashboard(body);
           break;
+        case '/owner/migration/employee/preview':
+          await verifyOwner(req);
+          result = await service.previewLegacyEmployee(body.roleId);
+          break;
+        case '/owner/migration/employee/import':
+          await verifyOwner(req);
+          result = await service.importLegacyEmployee(body);
+          break;
+        case '/owner/migration/family/preview':
+          await verifyOwner(req);
+          result = await service.previewLegacyFamily(body.id);
+          break;
+        case '/owner/migration/family/import':
+          await verifyOwner(req);
+          result = await service.importLegacyFamily(body);
+          break;
         case '/owner/list':
           await verifyOwner(req);
           result = await service.list();

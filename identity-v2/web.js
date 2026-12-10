@@ -311,6 +311,64 @@
     return card;
   }
 
+  function importLegacyFamily({ area, status }, ownerCall, refresh) {
+    const section = element('details');
+    section.append(element('summary', 'Import existing family'));
+    const preview = element('section');
+    const lookup = form(section, status, [field('Existing family ID', input('id', 'text', {
+      required: '', maxlength: '11'
+    }))], 'Review family import', async ({ id }) => {
+      preview.replaceChildren();
+      const plan = await ownerCall('/owner/migration/family/preview', { id: id.trim().toUpperCase() });
+      const list = element('ul');
+      for (const child of plan.students) list.append(element('li', child.id + ' · ' + child.name));
+      preview.append(element('h3', plan.id + ' · ' + plan.name), list);
+      const apply = button('Import ' + plan.id + ' into V2', async () => {
+        apply.disabled = true;
+        try {
+          await ownerCall('/owner/migration/family/import', { id: plan.id, digest: plan.digest });
+          await refresh('Imported ' + plan.id + ' with ' + plan.students.length + ' student record(s)');
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          apply.disabled = false;
+        }
+      });
+      preview.append(apply);
+    });
+    lookup.addEventListener('input', () => preview.replaceChildren());
+    section.append(preview);
+    area.append(section);
+  }
+
+  function importLegacyEmployee({ area, status }, ownerCall, refresh) {
+    const section = element('details');
+    section.append(element('summary', 'Import existing employee'));
+    const preview = element('section');
+    const lookup = form(section, status, [field('Legacy employee ID', input('roleId', 'text', {
+      required: '', maxlength: '10'
+    }))], 'Review employee import', async ({ roleId }) => {
+      preview.replaceChildren();
+      const plan = await ownerCall('/owner/migration/employee/preview', { roleId: roleId.trim().toUpperCase() });
+      preview.append(element('p', plan.roleId + ' → ' + plan.id + ' · ' + plan.name + ' · ' + plan.role));
+      const apply = button('Import ' + plan.id + ' into V2', async () => {
+        apply.disabled = true;
+        try {
+          await ownerCall('/owner/migration/employee/import', { roleId: plan.roleId, digest: plan.digest });
+          await refresh('Imported ' + plan.id);
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          apply.disabled = false;
+        }
+      });
+      preview.append(apply);
+    });
+    lookup.addEventListener('input', () => preview.replaceChildren());
+    section.append(preview);
+    area.append(section);
+  }
+
   function openOwner() {
     const view = panel('Universal ID settings');
     const { dialog, area, status } = view;
@@ -325,6 +383,8 @@
       if (!dialog.open || !area.isConnected) return;
       area.replaceChildren();
       createRecord(view, records, ownerCall, refresh);
+      importLegacyFamily(view, ownerCall, refresh);
+      importLegacyEmployee(view, ownerCall, refresh);
       for (const [kind, label] of Object.entries(limits)) {
         const rows = records.filter(row => row.kind === kind);
         if (rows.length === 0) continue;
