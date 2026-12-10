@@ -68,11 +68,11 @@ def run():
         (WORK/file).write_bytes(data)
     d=json.loads((WORK/'release-version.json').read_text())
     assert d['edition']=='school' and d['schoolId']=='S17', 'Unexpected site; stop before changes.'
-    if d['aiPilot']=='gemini-free-owner-local-v2':
+    if d['aiPilot']=='gemini-free-owner-focus-v3':
         subprocess.run(['node',str(HERE/'test.mjs')],check=True)
         print('Already on current S17 Gemini UI; no Hosting release needed.',flush=True)
         return
-    assert d['aiPilot']=='gemini-free-owner-inline-v1', 'Unexpected live baseline; stop before changes.'
+    assert d['aiPilot']=='gemini-free-owner-local-v2', 'Unexpected live baseline; stop before changes.'
     assert current()==old, 'Another release changed S17 during snapshot; no publish.'
     subprocess.run(['node',str(HERE/'test.mjs')],check=True)
     subprocess.run([sys.executable,str(HERE/'prepare.py'),str(WORK),ENDPOINT],check=True)

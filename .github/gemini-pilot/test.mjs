@@ -47,3 +47,21 @@ assert.equal(ctx.tossSchoolLocalPlan('Open teacher pay generate',schoolRows).sec
 assert.equal(ctx.tossSchoolLocalPlan('Open Friday test',schoolRows).section,'friday test');
 assert.equal(ctx.tossSchoolLocalPlan('Open fees AC25',schoolRows).section,'fees');
 console.log('PASS exact reported Urdu and English AC25 July PKR 10000 payment intent; negative/query payment safeguard, local ID/name/relationship and staff/attendance/pay/exam routing. No cloud record transmission or live write.');
+for(const command of ['اکاؤنٹ نمبر پچیس کی دسمبر کی فیس پیڈ کر دو','Pay AC25 December fee','Mark AC25 December fee as paid']){
+ const a=ctx.tossSchoolLocalPlan(command,schoolRows);assert.equal(a.kind,'payment',command);assert.equal(a.id,'AC25');assert.equal(a.month,12);assert.equal(a.fullPayment,true);
+}
+for(const command of ['اکاؤنٹ نمبر دو کھولو','Open account number two']){
+ const a=ctx.tossSchoolLocalPlan(command,schoolRows);assert.equal(a.kind,'account');assert.equal(a.id,'AC2');
+}
+const feb=ctx.tossSchoolLocalPlan('اکاؤنٹ نمبر دو کی فروری دکھاؤ',schoolRows);assert.equal(feb.section,'fees');assert.equal(feb.record.id,'AC2');assert.equal(feb.month,2);
+const dec=ctx.tossSchoolLocalPlan('دسمبر دکھاؤ',schoolRows,[],{account:'AC2'});assert.equal(dec.record.id,'AC2');assert.equal(dec.month,12);
+assert.notEqual(ctx.tossSchoolLocalPlan('Do not pay AC25 December fee',schoolRows).kind,'payment');
+assert.notEqual(ctx.tossSchoolLocalPlan('Pay AC25 December fee twenty',schoolRows).fullPayment,true);
+assert.notEqual(ctx.tossSchoolLocalPlan('Pay AC25 December and January fee',schoolRows).kind,'payment');
+assert.equal(ctx.tossSchoolLocalPlan('AC25 December fee paid?',schoolRows)?.kind==='payment',false);
+lock='';saveResult=true;row.balance=250000;row.previousDue=50000;
+const full={kind:'payment',id:'AC1',month:1,year:2026,fullPayment:true};
+const fullRun=()=>ctx.tossGeminiNative(fixture,full,()=>{},v=>steps.push(v),v=>steps.push(v),async()=>{});
+const oldWrites=writes;confirmed=true;await fullRun();assert.equal(writes,oldWrites+1);assert.equal(ctx.tossSchoolFocusAccount(fixture,'fees'),'AC1');assert.equal(ctx.tossSchoolFocusMonth(fixture),'2026-01');
+confirmed=false;await fullRun();assert.equal(writes,oldWrites+1);confirmed=true;row.balance=0;await fullRun();assert.equal(writes,oldWrites+1);assert.match(steps.at(-1),/Already paid/);
+console.log('PASS exact AC2 single-account focus and follow-up month, AC25 full December payment parsing, exact real balance, cancellation and paid-zero idempotency (mock).');
