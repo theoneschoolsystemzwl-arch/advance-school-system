@@ -16,7 +16,20 @@ code=(here/'browser.js').read_text().replace('__CONFIGURED_GEMINI_BACKEND__',end
 p.write_text(s[:s.index(start)]+code+'\n'+s[s.index(end):])
 # Restrict only the AI-focused view. The ordinary browse/search experience is unchanged.
 replace(p,"const matches=accounts.filter(p=>{const a=ledgerParentProfile(x,p);","const matches=accounts.filter(p=>{const focused=tossSchoolFocusAccount(x,'fees');if(focused&&p.number!==focused)return false;const a=ledgerParentProfile(x,p);")
-replace(p,"function parentList(x,leaveOnly=false){let rows=Object.values(registry.parents).map(","function parentList(x,leaveOnly=false){const focused=tossSchoolFocusAccount(x,'parents');let rows=Object.values(registry.parents).filter(p=>!focused||p.number===focused).map(")
+# The parent-list builder has changed across school releases; locate the exact function,
+# and filter its own records rather than editing unrelated tables.
+s=p.read_text()
+m=re.search(r'function parentList\([^)]*\)\s*\{',s)
+assert m, 'Cannot locate parent list function'
+end=s.find('\nfunction ',m.end())
+if end<0:end=s.find('function ',m.end())
+assert end>m.end()
+block=s[m.start():end]
+pattern=r'Object\.values\(registry\.parents(?:\s*\|\|\s*\{\})?\)'
+where=list(re.finditer(pattern,block))
+assert len(where)==1, ('Parent list source',block[:550])
+block=re.sub(pattern,lambda a:a.group(0)+".filter(p=>!tossSchoolFocusAccount(x,'parents')||p.number===tossSchoolFocusAccount(x,'parents'))",block,count=1)
+p.write_text(s[:m.start()]+block+s[end:])
 replace(p,"q.months.map((r,j)=>","q.months.map((r,j)=>tossSchoolFocusMonth(x)&&r.monthKey!==tossSchoolFocusMonth(x)?'':")
 replace(p,"ledgerAccount=id;ledgerSearch='';ledgerMonthKey='';group=2;tab=12;academicContentOpen=true;render()}","ledgerAccount=id;ledgerSearch='';ledgerMonthKey=tossSchoolFocusAccount(x,'fees')===id?tossSchoolFocusMonth(x):'';group=2;tab=12;academicContentOpen=true;render()}")
 for file,names in [('index.html',['bootstrap.js','compact.css']),('bootstrap.js',['app.js','academic.js'])]:
