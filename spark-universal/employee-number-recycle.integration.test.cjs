@@ -183,7 +183,9 @@ test('verified cleanup releases EMP number and reuses it with a new immutable id
    await api.ownerCall({action:'delete',id:'T3'});
    await assertFails(dbSdk.getDocFromServer(dbSdk.doc(member.db,'advanceSparkAccounts/T3')));
    await assert.rejects(api.ownerCall({action:'employeeReleaseNumber',id:'T3'}),/Verified complete/);
-   const proof={verified:true,authDeleted:true,workspacePurged:true,privateRecordsPurged:true,projectId,roleId:'T3',employeeId:'EMP5',identityKey:oldIdentity,uid:oldUid5,workspaceSha256:'a'.repeat(64),workspaceRevision:1};
+   const proof={verified:true,authDeleted:true,workspacePurged:true,privateRecordsPurged:true,projectId,roleId:'T3',employeeId:'EMP5',identityKey:oldIdentity,uid:oldUid5,alias:oldAlias,retiredAliases:beforeDelete.retiredAliases||[],workspaceSha256:'a'.repeat(64),workspaceRevision:1};
+   // The synthetic Owner workspace is fenced by its live revision.
+   await env.withSecurityRulesDisabled(async c=>dbSdk.setDoc(dbSdk.doc(c.firestore(),'advanceOwnerWorkspace',ownerUser.uid),{revision:2}));
    const proofRef=dbSdk.doc(own.db,'advanceVerifiedEmployeeCleanup','T3');
    await assertFails(dbSdk.setDoc(proofRef,proof));
    await authSdk.deleteUser(member.auth.currentUser);
@@ -192,6 +194,12 @@ test('verified cleanup releases EMP number and reuses it with a new immutable id
    await env.withSecurityRulesDisabled(async c=>dbSdk.setDoc(dbSdk.doc(c.firestore(),'advanceVerifiedEmployeeCleanup','T3'),{...proof,projectId:'demo-wrong-school'}));
    await assert.rejects(api.ownerCall({action:'employeeReleaseNumber',id:'T3'}),/Verified complete/);
    await env.withSecurityRulesDisabled(async c=>dbSdk.setDoc(dbSdk.doc(c.firestore(),'advanceVerifiedEmployeeCleanup','T3'),proof));
+   await assert.rejects(api.ownerCall({action:'employeeReleaseNumber',id:'T3'}),/Verified complete/);
+   await env.withSecurityRulesDisabled(async c=>dbSdk.setDoc(dbSdk.doc(c.firestore(),'advanceVerifiedEmployeeCleanup','T3'),{...proof,workspaceRevision:2,alias:'school-'+'f'.repeat(48)+'@'+projectId+'.firebaseapp.com'}));
+   await assert.rejects(api.ownerCall({action:'employeeReleaseNumber',id:'T3'}),/Verified complete/);
+   await env.withSecurityRulesDisabled(async c=>dbSdk.setDoc(dbSdk.doc(c.firestore(),'advanceVerifiedEmployeeCleanup','T3'),{...proof,workspaceRevision:2,retiredAliases:['wrong-alias']}));
+   await assert.rejects(api.ownerCall({action:'employeeReleaseNumber',id:'T3'}),/Verified complete/);
+   await env.withSecurityRulesDisabled(async c=>dbSdk.setDoc(dbSdk.doc(c.firestore(),'advanceVerifiedEmployeeCleanup','T3'),{...proof,workspaceRevision:2}));
    const release=await api.ownerCall({action:'employeeReleaseNumber',id:'T3'});
    assert.equal(release.loginId,'EMP5');
    const tombstone=(await dbSdk.getDocFromServer(dbSdk.doc(own.db,'advanceSparkAccounts/T3'))).data();
