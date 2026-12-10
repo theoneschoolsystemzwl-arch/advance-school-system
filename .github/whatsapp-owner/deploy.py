@@ -2,7 +2,7 @@
 from pathlib import Path
 import gzip,hashlib,json,os,re,sys,time
 import urllib.request,urllib.parse,urllib.error
-from patch import apply,verify,CSS_NAME
+from patch import apply,verify,CSS_NAME,JS_NAME
 WORDS=('one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen')
 SITES={f'S{i:02}':'toss-school-'+word for i,word in enumerate(WORDS,1)}
 SITES['MASTER']='advance-school-system-zwl-2026'
@@ -46,20 +46,20 @@ def run():
     release=fetch('release-version.json');meta=json.loads(release)
     assert meta['schoolId']==slot and meta['edition']==('master' if slot=='MASTER' else 'school')
     baseline=fetch('index.html');(work/'index.html').write_bytes(baseline)
-    if '/'+CSS_NAME in original:(work/CSS_NAME).write_bytes(fetch(CSS_NAME))
+    for f in (CSS_NAME,JS_NAME):
+        if '/'+f in original:(work/f).write_bytes(fetch(f))
     assert current()==old
-    changed=apply(work);verify(work)
+    changed=apply(work,slot);verify(work,slot)
     if not changed:
-        assert '/'+CSS_NAME in original
+        assert '/'+CSS_NAME in original and '/'+JS_NAME in original
         print('LIVE VERIFIED: owner WhatsApp already present',origin,flush=True);return
-    assert '/'+CSS_NAME not in original
     wanted=dict(original);uploads={};raw={}
-    for filename in ('index.html',CSS_NAME):
+    for filename in ('index.html',CSS_NAME,JS_NAME):
         data=(work/filename).read_bytes();raw[filename]=data
         compressed=gzip.compress(data,compresslevel=9,mtime=0);digest=sha(compressed)
         wanted['/'+filename]=digest;uploads[digest]=compressed
-    assert set(wanted)==set(original)|{'/'+CSS_NAME}
-    assert {p for p in original if wanted[p]!=original[p]}=={'/index.html'}
+    assert set(wanted)==set(original)|{'/'+CSS_NAME,'/'+JS_NAME}
+    assert {p for p in original if wanted[p]!=original[p]}<= {'/index.html','/'+CSS_NAME,'/'+JS_NAME}
     assert current()==old and fetch('index.html')==baseline and fetch('release-version.json')==release
     new=api(sp+'/versions','POST',{'config':info.get('config',{})})['name']
     assert re.fullmatch(re.escape(sp)+r'/versions/[A-Za-z0-9_-]+',new) and new!=old
@@ -90,5 +90,5 @@ def run():
         raise
     print('LIVE VERIFIED:',origin,new,'all other asset hashes retained:',len(original)-1,flush=True)
     with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
-        f.write(f'### Owner WhatsApp contact live verified - {slot}\n\n{origin}\n\nOnly index.html and new CSS changed; {len(original)-1} other assets untouched; no database or account operations.\n')
+        f.write(f'### Owner WhatsApp contact live verified - {slot}\n\n{origin}\n\nOnly index.html and WhatsApp-specific CSS/JS changed; {len(original)-1} other assets untouched; no database or account operations.\n')
 if __name__=='__main__':run()

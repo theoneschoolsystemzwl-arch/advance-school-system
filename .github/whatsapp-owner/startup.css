@@ -1,0 +1,25 @@
+/* School 17 only: reserve the same splash geometry before and after branding loads. */
+@media screen {
+html:has(#developer-startup) body{overflow:hidden!important}
+html body #root:has(>#developer-startup){height:100vh!important;min-height:0!important;max-height:100vh!important;overflow:hidden!important;padding:0!important}
+html body #root #developer-startup,html[data-advance-theme] body #root #developer-startup{
+ position:fixed!important;inset:0!important;width:100%!important;max-width:540px!important;height:100vh!important;min-height:0!important;max-height:100vh!important;margin:0 auto!important;
+ box-sizing:border-box!important;overflow:hidden!important;display:grid!important;grid-template-rows:minmax(0,1fr) auto auto;gap:clamp(8px,2vw,16px)!important;
+ padding:clamp(10px,3vw,20px)!important;transform:none!important;animation:none!important;transition:none!important;justify-content:stretch!important;align-items:stretch!important;
+}
+@supports(height:100svh){
+ html body #root:has(>#developer-startup),html body #root #developer-startup,html[data-advance-theme] body #root #developer-startup{height:100svh!important;max-height:100svh!important}
+}
+html body #root #developer-startup .startup-school-intro{min-height:0!important;min-width:0!important;max-width:100%!important;overflow-y:auto!important;overflow-x:hidden!important;justify-content:safe center!important;gap:clamp(6px,2vw,14px)!important}
+html body #root #developer-startup :is(.startup-school-heading,.startup-owner){min-width:0!important;max-width:100%!important;flex-shrink:0!important;gap:6px!important}
+html body #root #developer-startup .startup-school-heading img{width:clamp(64px,21vw,100px)!important;height:clamp(64px,21vw,100px)!important;flex-shrink:0!important;object-fit:contain!important}
+html body #root #developer-startup .startup-owner img{width:clamp(54px,17vw,76px)!important;height:clamp(54px,17vw,76px)!important;flex-shrink:0!important;object-fit:contain!important}
+html body #root #developer-startup :is(.startup-school-heading,.startup-owner) img[hidden]{display:block!important;visibility:hidden!important}
+html body #root #developer-startup :is(.startup-school-heading,.startup-owner) :is(h1,p,strong,small){min-width:0!important;max-width:100%!important;overflow-wrap:anywhere!important;margin:0!important;line-height:1.25!important;display:block!important;min-height:1.25em!important}
+html body #root #developer-startup .startup-school-heading h1{height:2.5em!important;overflow:auto!important}
+html body #root #developer-startup .startup-school-heading p{height:2.5em!important;overflow:auto!important}
+html body #root #developer-startup .startup-owner :is(strong,small){height:1.25em!important;overflow:auto!important}
+html body #root #developer-startup :is(.startup-developer,.startup-progress){min-width:0!important;max-width:100%!important;overflow-wrap:anywhere!important;flex-shrink:0!important}
+html body #root #developer-startup #developer-status{height:2.5em!important;overflow:auto!important;line-height:1.25!important}
+body:has(#developer-startup) #toss-owner-whatsapp{display:none!important}
+}

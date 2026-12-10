@@ -5,7 +5,7 @@ on:
     paths: ['.github/workflows/toss-owner-whatsapp.yml', '.github/whatsapp-owner/**']
   workflow_dispatch:
   workflow_run:
-    workflows: ['Advance production hosting', 'Distribute verified Advance master release to schools', 'Update School Eight from verified master releases', 'Update School Nine from verified master releases', 'Update Schools Ten through Seventeen from verified master releases', 'School Seventeen - free AI pilot only']
+    workflows: ['Advance production hosting', 'Distribute verified Advance master release to schools', 'Update School Eight from verified master releases', 'Update School Nine from verified master releases', 'Update Schools Ten through Seventeen from verified master releases', 'Remove School Seventeen experimental AI']
     types: [completed]
     branches: [main]
 permissions:
@@ -97,7 +97,7 @@ jobs:
           done
           exit "$failed"
   last:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.name == 'Update Schools Ten through Seventeen from verified master releases' || github.event.workflow_run.name == 'School Seventeen - free AI pilot only')))
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.name == 'Update Schools Ten through Seventeen from verified master releases' || github.event.workflow_run.name == 'Remove School Seventeen experimental AI')))
     runs-on: ubuntu-latest
     timeout-minutes: 18
     concurrency:
@@ -118,7 +118,7 @@ jobs:
           HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |
           failed=0
-          for slot in S10 S11 S12 S13 S14 S15 S16 S17; do
+          for slot in S17 S10 S11 S12 S13 S14 S15 S16; do
             echo "::group::$slot"
             python3 .github/whatsapp-owner/deploy.py "$slot" || failed=1
             echo "::endgroup::"
