@@ -61,6 +61,9 @@ function createIdentityHandler({ service, auth, ownerUid, projectId, origin, res
         case '/profile':
           result = await service.profile(session);
           break;
+        case '/school/record':
+          result = await service.readSchoolRecord(session, body.id);
+          break;
         case '/logout':
           await service.logout(session);
           res.set('Set-Cookie', sessionCookie('') + '; Max-Age=0');

@@ -88,6 +88,18 @@
       for (const child of children) list.append(element('li', child.id + ' · ' + child.name));
       area.append(element('h3', 'Children'), list);
     }
+    if (user.kind === 'EMP') {
+      const result = element('p', null, { 'aria-live': 'polite' });
+      form(area, status, [field('School record ID', input('recordId', 'text', {
+        required: '', maxlength: '12', autocomplete: 'off'
+      }))], 'Find record', async ({ recordId }) => {
+        result.textContent = '';
+        const record = await api('/school/record', { id: recordId.trim().toUpperCase() });
+        result.textContent = record.id + ' · ' + record.name +
+          (record.designation ? ' · ' + record.designation : '');
+      });
+      area.append(result);
+    }
     area.append(button('Sign out', async () => {
       try {
         await api('/logout');

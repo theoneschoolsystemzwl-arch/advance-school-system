@@ -159,3 +159,46 @@ test('HTTP owner guard and session transport', async () => {
   assert.deepEqual(login.body, { user: { id: 'EMP1' } });
   assert.match(login.headers['Set-Cookie'], /Secure; HttpOnly; SameSite=Strict/);
 });
+
+test('school record access follows current grants and internal family ownership', async () => {
+  const service = createIdentityService(database(), new Set(['students.read']));
+  const family = await service.create({ kind: 'AC', name: 'First family' });
+  const other = await service.create({ kind: 'AC', name: 'Second family' });
+  const child = await service.create({ kind: 'ST', name: 'First child', familyInternalId: family.internalId });
+  const otherChild = await service.create({ kind: 'ST', name: 'Other child', familyInternalId: other.internalId });
+  const employee = await service.create({ kind: 'EMP', name: 'School employee' });
+  const visitor = await service.create({ kind: 'TV', name: 'Visiting teacher' });
+  const password = 'fictional record access password';
+  async function enroll(row) {
+    await service.resetPassword({ ...await service.issueReset(row.internalId), password });
+    return (await service.login({ id: row.id, password }, row.internalId)).token;
+  }
+
+  const parentSession = await enroll(family);
+  assert.deepEqual(await service.readSchoolRecord(parentSession, child.id), {
+    id: child.id, kind: 'ST', name: 'First child', designation: '', expiresAt: null
+  });
+  await assert.rejects(service.readSchoolRecord(parentSession, otherChild.id), { status: 404 });
+  await assert.rejects(service.readSchoolRecord(parentSession, other.id), { status: 403 });
+  await service.remove(child.internalId);
+  const reused = await service.create({ kind: 'ST', name: 'Reused number', familyInternalId: other.internalId });
+  assert.equal(reused.id, child.id);
+  await assert.rejects(service.readSchoolRecord(parentSession, reused.id), { status: 404 });
+
+  const visitorSession = await enroll(visitor);
+  await assert.rejects(service.readSchoolRecord(visitorSession, otherChild.id), { status: 403 });
+
+  const firstSession = await enroll(employee);
+  await assert.rejects(service.readSchoolRecord(firstSession, otherChild.id), { status: 403 });
+  const access = { internalId: employee.internalId, designation: 'Staff', permissions: ['students.read'] };
+  await service.setEmployeeAccess({ ...access, adminEqualToOwner: false });
+  await assert.rejects(service.readSchoolRecord(firstSession, otherChild.id), { status: 401 });
+  const staffSession = (await service.login({ id: employee.id, password }, employee.internalId)).token;
+  assert.equal((await service.readSchoolRecord(staffSession, otherChild.id)).id, otherChild.id);
+  await assert.rejects(service.readSchoolRecord(staffSession, visitor.id), { status: 403 });
+  await service.setEmployeeAccess({ ...access, adminEqualToOwner: true });
+  const adminSession = (await service.login({ id: employee.id, password }, employee.internalId)).token;
+  assert.equal((await service.readSchoolRecord(adminSession, visitor.id)).kind, 'TV');
+  await service.setEmployeeAccess({ ...access, adminEqualToOwner: false });
+  await assert.rejects(service.readSchoolRecord(adminSession, visitor.id), { status: 401 });
+});

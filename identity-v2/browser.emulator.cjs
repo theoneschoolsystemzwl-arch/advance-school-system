@@ -18,7 +18,7 @@ if (![authHost, process.env.FIRESTORE_EMULATOR_HOST].every(host => /^127\.0\.0\.
   throw new Error('Local Auth and Firestore emulators are required');
 }
 
-test('Master identity UI enrolls a family, opens its children and revokes access on deletion', async () => {
+test('Master identity UI enforces family ownership, employee grants and deletion revocation', async () => {
   const firebase = initializeApp({ projectId });
   const db = getFirestore(firebase);
   const auth = getAuth(firebase);
@@ -110,6 +110,11 @@ test('Master identity UI enrolls a family, opens its children and revokes access
     await familyPage.getByLabel('Password', { exact: true }).fill(familyPassword);
     await familyPage.getByRole('button', { name: 'Sign in', exact: true }).click();
     await familyPage.getByText('ST1 · Fictional Browser Child', { exact: true }).waitFor();
+    const childRecord = await familyPage.request.post(origin + '/identity-v2-api/school/record', {
+      headers: { Origin: origin }, data: { id: 'ST1' }
+    });
+    assert.equal(childRecord.status(), 200);
+    assert.equal((await childRecord.json()).name, 'Fictional Browser Child');
     const cookies = await familyPage.context().cookies();
     const session = cookies.find(cookie => cookie.name === '__session');
     assert(session?.httpOnly && session.secure && session.sameSite === 'Strict');
@@ -138,6 +143,24 @@ test('Master identity UI enrolls a family, opens its children and revokes access
     await employee.locator('summary').click();
     assert.equal(await employee.getByLabel('Designation', { exact: true }).inputValue(), 'Administrator');
     assert.equal(await employee.getByLabel('Admin Equal to Owner').isChecked(), true);
+    await employee.getByRole('button', { name: 'Generate password reset link' }).click();
+    const employeeReset = employee.getByLabel('Password reset link');
+    await employeeReset.waitFor();
+    await familyPage.goto(await employeeReset.inputValue());
+    const employeePassword = 'fictional employee password';
+    await familyPage.getByLabel('New password', { exact: false }).fill(employeePassword);
+    await familyPage.getByRole('button', { name: 'Save password' }).click();
+    await familyPage.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await familyPage.getByLabel('Universal ID', { exact: true }).fill('EMP1');
+    await familyPage.getByLabel('Password', { exact: true }).fill(employeePassword);
+    await familyPage.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await familyPage.getByLabel('School record ID').fill('emp1');
+    await familyPage.getByRole('button', { name: 'Find record' }).click();
+    await familyPage.getByText('EMP1 · Fictional Browser Employee · Administrator', { exact: true }).waitFor();
+    const ownerOnly = await familyPage.request.post(origin + '/identity-v2-api/owner/list', {
+      headers: { Origin: origin }, data: {}
+    });
+    assert.equal(ownerOnly.status(), 401);
     ownerPage.once('dialog', confirmation => confirmation.accept());
     await employee.getByRole('button', { name: 'Permanently delete' }).click();
     await dialog.getByText('Deleted EMP1', { exact: true }).waitFor();

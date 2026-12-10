@@ -8,6 +8,11 @@ const visitor = kind => kind === 'TV' || kind === 'PV';
 const lifetime = { reset: 30 * 60_000, session: 8 * 3600_000, visitor: 24 * 3600_000 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const displayId = /^(EMP|AC|TV|PV)[1-9][0-9]{0,8}$/;
+const recordId = /^(EMP|AC|ST|TV|PV)[1-9][0-9]{0,8}$/;
+const recordPermissions = Object.freeze({
+  EMP: 'employees.read', AC: 'families.read', ST: 'students.read',
+  TV: 'visitors.read', PV: 'visitors.read'
+});
 
 class IdentityError extends Error {
   constructor(status, message) {
@@ -184,6 +189,28 @@ function createIdentityService(db, allowedPermissions, clock = Date.now) {
       });
     },
 
+    async readSchoolRecord(session, id) {
+      const match = typeof id === 'string' && recordId.exec(id);
+      requireCondition(match, 400, 'Invalid school record ID');
+      const kind = match[1];
+      return this.withSession(session, async (tx, _ref, actor) => {
+        const permission = recordPermissions[kind];
+        const employeeAccess = actor.kind === 'EMP' && (actor.adminEqualToOwner === true ||
+          (allowedPermissions.has(permission) && actor.permissions.includes(permission)));
+        const familyAccess = actor.kind === 'AC' && kind === 'ST';
+        requireCondition(employeeAccess || familyAccess, 403, 'Record access denied');
+
+        const alias = await get(tx, numbers.doc(id));
+        const target = alias && await get(tx, recordRef(alias.internalId));
+        requireCondition(target?.id === id && target.kind === kind &&
+          (!familyAccess || target.familyInternalId === actor.internalId), 404, 'School record not found');
+        return {
+          id: target.id, kind: target.kind, name: target.name,
+          designation: target.designation, expiresAt: target.expiresAt
+        };
+      });
+    },
+
     async profile(session) {
       return this.withSession(session, async (tx, _ref, row) => {
         const children = row.kind === 'AC'
@@ -199,4 +226,4 @@ function createIdentityService(db, allowedPermissions, clock = Date.now) {
   };
 }
 
-module.exports = { createIdentityService, IdentityError };
+module.exports = { createIdentityService, IdentityError, schoolRecordPermissions: Object.values(recordPermissions) };
