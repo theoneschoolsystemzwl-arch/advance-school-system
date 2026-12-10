@@ -1,7 +1,7 @@
 {
   "kind": "bugfix",
-  "title": "Three-second fee auto-save, visitor dashboards, record saves, startup and backup",
-  "notesUr": "تین سیکنڈ میں فیس محفوظ، تصدیق شدہ رسید، وزیٹر ڈیش بورڈ، درست ریکارڈ کا Save، اسٹارٹ اپ اور بیک اپ۔",
+  "title": "Staff form cloud save controls and package configuration validation",
+  "notesUr": "ہر اسٹاف فارم کا واضح Cloud Save، منتخب پیکیج کے مطابق کنفیگریشن؛ اصل ریکارڈ اور اجازتیں محفوظ۔",
   "requiredFeatures": [],
   "masterOnly": false,
   "excludedSchoolIds": []
