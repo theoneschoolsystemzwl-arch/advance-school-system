@@ -16,8 +16,11 @@ function tossIdentityKey(key) {
 }
 function tossCleanupVerified(id,emp,old) {
   let p = get(tossCleanupProof(id)).data;
+  let workspace = /databases/$(database)/documents/advanceOwnerWorkspace/$(request.auth.uid);
   return p.verified == true && p.authDeleted == true && p.workspacePurged == true && p.privateRecordsPurged == true &&
     p.roleId == id && p.employeeId == emp && p.identityKey == old.profile.identityKey && p.uid == old.uid &&
+    p.alias == old.alias && p.retiredAliases == old.get('retiredAliases',[]) &&
+    get(workspace).data.revision == p.workspaceRevision && getAfter(workspace).data.revision == p.workspaceRevision &&
     tossIdentityKey(p.identityKey) && p.projectId is string && p.projectId.matches('[a-z0-9-]+') &&
     old.alias.matches('school-[a-f0-9]{48}@' + p.projectId + '[.]firebaseapp[.]com') && p.workspaceSha256.matches('[a-f0-9]{64}') && p.workspaceRevision is int && p.workspaceRevision > 0;
 }
