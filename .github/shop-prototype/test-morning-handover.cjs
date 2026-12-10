@@ -1,0 +1,5 @@
+const a=require('node:assert/strict'),{morningHandover}=require('./morning-handover.cjs');
+const actor={schoolId:'S17',active:true,canManageShopHandover:true},o={schoolId:'S17',id:'one',accountId:'AC1',studentId:'ST1',status:'charge-posted',lines:[{sku:'BOOK',name:'Book',quantity:2,priceMinor:5000}]};
+const base={schoolId:'S17',actor,orders:[o,{...o,schoolId:'S16',id:'two'},{...o,status:'awaiting-receipt',id:'three'},{...o,status:'handed-over',id:'four'}],notifications:[],now:new Date('2026-12-10T02:00:00Z')};
+const n=morningHandover(base);a.equal(n.key,'shop-handover:S17:2026-12-10');a.equal(n.orders.length,1);a.equal(n.orders[0].lines[0].quantity,2);a.equal('priceMinor' in n.orders[0].lines[0],false);a.equal(morningHandover({...base,notifications:[n]}),null);a.equal(morningHandover({...base,now:new Date('2026-12-10T01:59:59Z')}),null);a.throws(()=>morningHandover({...base,actor:{...actor,schoolId:'S16'}}));
+console.log('PASS Pakistan morning time, tenant-private authorized work list, eligible statuses, no duplicate daily notification');
