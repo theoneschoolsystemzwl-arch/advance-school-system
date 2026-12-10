@@ -6,9 +6,22 @@ The Owner authorizes management with a recently authenticated and revocation-che
 
 `adminEqualToOwner` records a grant for application operations. Owner identity-management operations remain bound to the project Owner's Firebase UID. Integration must enforce the grant in the relevant application operations before connecting real accounts. Deletion here covers V2 identity rows and their number mappings. The legacy school workspace, fees, admissions, Firebase Auth users and other related data require a verified migration and reference mapping.
 
-Run the component checks with `node --test-reporter=tap identity-v2/service.test.cjs` from the repository root. To run the Firestore checks, install Firebase CLI 14.27.0 and Firebase Admin SDK 13.6.0, make the Admin SDK resolvable from the test, and run the following in this directory.
+Run the component checks with `node --test-reporter=tap identity-v2/service.test.cjs` from the repository root. To run the Firestore checks, install Firebase CLI 14.27.0 and Firebase Admin SDK 14.6.0, make the Admin SDK resolvable from the test, and run the following in this directory.
 
 ```sh
 firebase emulators:exec --only firestore --project demo-toss-identity-v2 \
   --config firebase.emulator.json 'node --test-reporter=tap firestore.emulator.cjs'
+```
+
+## Master pilot artifact
+
+`server.cjs` starts the JSON service with Firebase Admin on Node 22. The runtime uses its project service identity and expects `TOSS_IDENTITY_PROJECT`, `TOSS_IDENTITY_OWNER_UID`, `TOSS_IDENTITY_ORIGIN` (the approved HTTPS Hosting origin), `TOSS_IDENTITY_RATE_KEY` (a secret of at least 32 characters), `TOSS_IDENTITY_PROXY_HOPS` (the validated number of trusted proxy hops), and `TOSS_IDENTITY_PERMISSIONS` (comma-separated permission IDs). Verify the trusted edge prevents alternate routes with a shorter proxy chain before enabling IP throttling in the live service. The Firebase Hosting rewrite forwards the `__session` cookie to the same-origin backend.
+
+`stage-master.py` applies the pilot UI and Owner reauthentication bridge to a copy of the staged Master artifact. It can add a pinned Cloud Run rewrite to that artifact's Firebase Hosting config when the Master service and region are supplied. It is separate from the active production workflow and the school distributor. The pilot UI manages V2 records through Owner Settings and provides V2 login and reset flows.
+
+The HTTPS browser test uses synthetic accounts in the Auth and Firestore emulators. Install the locked runtime packages and Playwright Core, and supply the paths to a local TLS key and certificate with `TOSS_TEST_TLS_KEY` and `TOSS_TEST_TLS_CERT`. The Chromium executable defaults to `/usr/bin/chromium` and can be set with `TOSS_CHROMIUM`.
+
+```sh
+firebase emulators:exec --only auth,firestore --project demo-toss-identity-v2 \
+  --config firebase.emulator.json 'node --test browser.emulator.cjs && node --test firestore.emulator.cjs'
 ```
