@@ -1,0 +1,12 @@
+const a=require('node:assert/strict'),{addCanonicalShopCharge}=require('./canonical-fee-ledger.cjs');
+const original={school:{name:'Synthetic'},academic:{activeId:'2026',familyRegistry:{students:{ST1:{},ST2:{}}},sessions:[{id:'2026',status:'Active',start:'2026-01-01',end:'2026-12-31',familyAccounts:{AC1:{status:'Active',feeLedgerMonths:{'2026-10':{shop:500,shopPaid:100,receipt:{no:'old'},discount:200}}},AC2:{status:'Active'}},familyEnrollments:{ST1:{account:'AC1',status:'Active',admissionDate:'2026-01-01'},ST2:{account:'AC2',status:'Active'}}}]}};
+const envelope={schoolId:'S17',revision:20,snapshot:JSON.stringify(original)};
+const charge={key:'shop:S17:order-1',schoolId:'S17',accountId:'AC1',studentId:'ST1',sessionId:'2026',kind:'charge',amountMinor:9000,paidMinor:0};
+const now=new Date('2026-10-04T20:00:00Z'),result=addCanonicalShopCharge(envelope,charge,now),p=JSON.parse(result.snapshot).academic.sessions[0].familyAccounts;
+a.equal(p.AC1.feeLedgerMonths['2026-10'].shop,9500);a.equal(p.AC1.feeLedgerMonths['2026-10'].shopPaid,100);a.deepEqual(p.AC1.feeLedgerMonths['2026-10'].receipt,{no:'old'});a.equal(p.AC1.feeLedgerMonths['2026-10'].discount,200);a.deepEqual(p.AC2,original.academic.sessions[0].familyAccounts.AC2);
+a.equal(addCanonicalShopCharge(result,charge,now).replay,true);
+a.throws(()=>addCanonicalShopCharge(result,{...charge,amountMinor:1000},now),/Conflicting/);
+for(const bad of [{...charge,studentId:'ST2'},{...charge,schoolId:'S16'},{...charge,sessionId:'2025'},{...charge,paidMinor:9000}])a.throws(()=>addCanonicalShopCharge(envelope,bad,now));
+a.throws(()=>addCanonicalShopCharge(envelope,charge,new Date('2027-01-01T00:00:00Z')),/Current active session/);
+a.deepEqual(JSON.parse(envelope.snapshot),original);
+console.log('PASS existing monthly fee ledger shop field, zero paid addition, previous payment/receipt preservation, duplicate and cross-family denial');
