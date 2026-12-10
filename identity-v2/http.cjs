@@ -8,7 +8,7 @@ const { IdentityError } = require('./service.cjs');
 const cookieName = '__session';
 const sessionCookie = value => cookieName + '=' + value + '; Path=/; Secure; HttpOnly; SameSite=Strict';
 
-function createIdentityHandler({ service, auth, ownerUid, projectId, origin, resetPage, clientKey }) {
+function createIdentityHandler({ service, auth, ownerUid, projectId, origin, resetPage, clientKey, externalSession = false }) {
   const site = new URL(origin);
   const resetUrl = new URL(resetPage, site);
   if (site.protocol !== 'https:' || site.origin !== origin || resetUrl.origin !== origin || !ownerUid || !projectId) {
@@ -36,14 +36,36 @@ function createIdentityHandler({ service, auth, ownerUid, projectId, origin, res
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'no-referrer');
     try {
-      if (req.method !== 'POST') throw new IdentityError(405, 'POST required');
       if (req.get('Origin') !== origin) throw new IdentityError(403, 'Invalid request origin');
+      if (externalSession) {
+        res.set('Vary', 'Origin');
+        res.set('Access-Control-Allow-Origin', origin);
+        if (req.method === 'OPTIONS') {
+          const requested = (req.get('Access-Control-Request-Headers') || '').toLowerCase().split(',').map(v => v.trim()).filter(Boolean);
+          if (req.get('Access-Control-Request-Method') !== 'POST' ||
+              requested.some(v => !['content-type', 'authorization', 'x-toss-session'].includes(v))) {
+            throw new IdentityError(403, 'Invalid preflight');
+          }
+          res.set('Access-Control-Allow-Methods', 'POST');
+          res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-TOSS-Session');
+          return res.status(204).end();
+        }
+        if (req.get('Cookie')) throw new IdentityError(400, 'Cookies not accepted by external identity runtime');
+      }
+      if (req.method !== 'POST') throw new IdentityError(405, 'POST required');
       if (!req.is('application/json') || !req.body || typeof req.body !== 'object' || Array.isArray(req.body) ||
           Buffer.byteLength(JSON.stringify(req.body)) > 8192) {
         throw new IdentityError(400, 'Invalid request body');
       }
       const body = req.body;
-      const session = (req.get('Cookie') || '').split(';').map(cookie => cookie.trim())
+      const headerSession = req.get('X-TOSS-Session');
+      if (externalSession && headerSession && !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.[A-Za-z0-9_-]{43}$/.test(headerSession)) {
+        throw new IdentityError(401, 'Invalid session');
+      }
+      if (externalSession && req.path.startsWith('/owner/') && headerSession) {
+        throw new IdentityError(400, 'Owner and member sessions must be separate');
+      }
+      const session = externalSession ? headerSession : (req.get('Cookie') || '').split(';').map(cookie => cookie.trim())
         .find(cookie => cookie.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
       let result;
       switch (req.path) {
@@ -51,13 +73,13 @@ function createIdentityHandler({ service, auth, ownerUid, projectId, origin, res
           const key = clientKey(req);
           if (!key) throw new IdentityError(503, 'Login unavailable');
           const login = await service.login(body, key);
-          res.set('Set-Cookie', sessionCookie(login.token));
-          result = { user: login.user };
+          if (!externalSession) res.set('Set-Cookie', sessionCookie(login.token));
+          result = externalSession ? { user: login.user, session: login.token } : { user: login.user };
           break;
         }
         case '/reset':
           await service.resetPassword(body);
-          res.set('Set-Cookie', sessionCookie('') + '; Max-Age=0');
+          if (!externalSession) res.set('Set-Cookie', sessionCookie('') + '; Max-Age=0');
           result = { ok: true };
           break;
         case '/profile':
@@ -83,7 +105,7 @@ function createIdentityHandler({ service, auth, ownerUid, projectId, origin, res
           break;
         case '/logout':
           await service.logout(session);
-          res.set('Set-Cookie', sessionCookie('') + '; Max-Age=0');
+          if (!externalSession) res.set('Set-Cookie', sessionCookie('') + '; Max-Age=0');
           result = { ok: true };
           break;
         case '/owner/family-dashboard/preview':
