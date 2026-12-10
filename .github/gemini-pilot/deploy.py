@@ -1,5 +1,5 @@
 """School-17 Gemini Free hosting-only release. No database/auth writes or other schools.
-Owner-only diagnostic query parameter; standard dashboard unchanged, no write actions.
+Owner-only diagnostic from the standard dashboard; no write actions.
 """
 from pathlib import Path
 import gzip, hashlib, json, os, re, subprocess, sys, time
@@ -14,7 +14,7 @@ WORK=Path('gemini-s17-build')
 ENDPOINT='https://toss-gemini-s17.tosszwl786.workers.dev/intent'
 PUBLISH=os.environ.get('GEMINI_PUBLISH')=='true'
 if PUBLISH: assert os.environ.get('GEMINI_DIAGNOSTIC_ONLY')=='true', 'Only gated read-only diagnostic mode may publish before the real provider test'
-FILES=['index.html','bootstrap.js','academic.js','compact.css','release-version.json']
+FILES=['index.html','bootstrap.js','academic.js','app.js','release-version.json']
 AI_ASSETS=[]
 FIXTURE=[]
 def api(path,method='GET',body=None,**query):
@@ -67,7 +67,7 @@ def run():
         expected[file]=sha(data)
         (WORK/file).write_bytes(data)
     d=json.loads((WORK/'release-version.json').read_text())
-    assert d['edition']=='school' and d['schoolId']=='S17' and d['aiPilot']=='free-ai-ur-en-ar-v3', 'Unexpected live baseline; stop before changes.'
+    assert d['edition']=='school' and d['schoolId']=='S17' and d['aiPilot']=='gemini-free-owner-test-v1', 'Unexpected live baseline; stop before changes.'
     assert current()==old, 'Another release changed S17 during snapshot; no publish.'
     subprocess.run(['node',str(HERE/'test.mjs')],check=True)
     subprocess.run([sys.executable,str(HERE/'prepare.py'),str(WORK),ENDPOINT],check=True)

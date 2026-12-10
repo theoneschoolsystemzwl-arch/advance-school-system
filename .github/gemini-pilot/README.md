@@ -32,4 +32,8 @@ This is a real API implementation but not a verified live service until provisio
 Local tests: node .github/gemini-pilot/test.mjs (mock provider only). No paid API invocation.
 
 ## Diagnostic release
-The live website remains on the existing AI by default. Only the School-17 owner using `?gemini-test=1` sees the Gemini diagnostic when tapping AI, and the test cannot save fees or publish records. This allows a real authenticated API test without replacing the existing AI. A failed request is explicitly shown as an error; no paid fallback. No other school is updated.
+On School-17 the Owner dashboard button is labeled Gemini AI FREE · TEST and opens the
+Gemini diagnostic directly, without a special URL. Non-owner behavior stays unchanged.
+Test mode cannot save fees or publish records. A real authenticated provider reply is still
+required before enabling write actions. A failed request shows an error; no paid fallback.
+No other school is updated.
