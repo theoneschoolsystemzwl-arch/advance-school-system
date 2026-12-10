@@ -6,10 +6,10 @@ Firebase Spark retains Firebase Auth for each authenticated principal internally
 
 ## Tests
 - `node --test employee-login.test.cjs`
-- Install Firebase SDK and rules-unit-testing in an isolated folder.
+- Install firebase@12.9.0 and @firebase/rules-unit-testing@5.0.0 in an isolated folder.
 - Place the reviewed current Master public role-accounts.js in `stage/` (release 181, SHA 5323b293c8144e9b236c3d64ffe08109e3cec9d5).
 - `python apply-employee-login.py stage`; `node --check stage/role-accounts.js`.
-- `npx firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test employee-login.rules.test.cjs employee-login.integration.test.cjs'`
+- `npx firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test --test-concurrency=1 employee-login.rules.test.cjs employee-login.integration.test.cjs'`
 
 The integration fixture invokes the actual staged account issue/activation/reset code against synthetic Firebase Auth and Firestore; the rules fixture is deliberately limited, not the production ruleset. No production data or accounts are created.
 
