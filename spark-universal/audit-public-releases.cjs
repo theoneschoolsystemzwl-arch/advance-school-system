@@ -29,5 +29,7 @@ async function audit(t){
   results.push(...await Promise.all(targets.slice(i,i+3).map(async t=>{try{return await audit(t)}catch(e){return {school:t.id,project:t.project,error:e.message}}})));
  }
  console.log(JSON.stringify(results,null,2));console.log('Audited '+results.filter(r=>!r.error).length+'/'+targets.length+' school releases');
+ const expected='f19480b76c4b63fa37b167da9c070e152372bb7f';
+ console.log('Release 182 and exact marker independently verified: '+results.filter(r=>r.sha===expected&&r.markerCount===1&&r.threeSecondCode).length+'/'+targets.length);
  if(results.some(r=>r.error))process.exitCode=1;
 })().catch(e=>{console.error(e.message);process.exitCode=1});
