@@ -41,8 +41,14 @@ def sha(data):return hashlib.sha256(data).hexdigest()
 def run():
     work=Path('wa-build-'+slot);work.mkdir(exist_ok=True)
     old=current(); info=api(old); original=inventory(old)
-    assert info['status']=='FINALIZED' and len(original)==int(info['fileCount'])
-    assert '/index.html' in original and '/release-version.json' in original
+    assert info['status']=='FINALIZED'
+    # Some Firebase CLI-created finalized versions omit fileCount. Preserve a
+    # complete, independently repeated paginated inventory instead of guessing a count.
+    if info.get('fileCount') is not None:
+        assert len(original)==int(info['fileCount'])
+    else:
+        assert current()==old and inventory(old)==original and api(old)['status']=='FINALIZED'
+    assert {'/index.html','/release-version.json','/academic.js','/bootstrap.js','/compact.css'} <= set(original)
     release=fetch('release-version.json');meta=json.loads(release)
     assert meta['schoolId']==slot and meta['edition']==('master' if slot=='MASTER' else 'school')
     baseline=fetch('index.html');(work/'index.html').write_bytes(baseline)
