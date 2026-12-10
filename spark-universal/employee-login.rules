@@ -1,6 +1,6 @@
 // Insert inside match /databases/{database}/documents, after existing owner().
 function tossEmployeeId(emp) {
-  return emp.matches('EMP[1-9][0-9]{0,8}') && emp != 'EMP1';
+  return emp is string && emp.matches('EMP[1-9][0-9]{0,8}') && emp != 'EMP1';
 }
 function tossEmployeeBinding(emp) {
   return /databases/$(database)/documents/advanceEmployeeLoginBindings/$(emp);
