@@ -1,7 +1,17 @@
 'use strict';
 
 (() => {
-  const endpoint = '/identity-v2-api';
+  const configuredEndpoint = document.currentScript?.dataset.tossIdentityEndpoint || '';
+  let endpoint = '/identity-v2-api';
+  if (configuredEndpoint) {
+    const candidate = new URL(configuredEndpoint);
+    if (candidate.protocol !== 'https:' || !/^[a-z0-9-]+\.onrender\.com$/.test(candidate.hostname) ||
+        candidate.port || candidate.username || candidate.password || candidate.search || candidate.hash ||
+        candidate.pathname !== '/identity-v2-api') throw new Error('Invalid external identity endpoint');
+    endpoint = candidate.href;
+  }
+  // External member sessions exist only in this script's memory. Never use local/session storage.
+  let externalMemberSession = '';
   const feeRequests = new Map();
   const limits = { EMP: 'Employee', AC: 'Family', ST: 'Student', TV: 'Teacher visitor', PV: 'Parent visitor' };
 
@@ -32,14 +42,25 @@
   async function api(path, values = {}, token) {
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = 'Bearer ' + token;
+    if (configuredEndpoint && !token && externalMemberSession && !['/login','/reset','/visitor/register'].includes(path)) {
+      headers['X-TOSS-Session'] = externalMemberSession;
+    }
+    if (configuredEndpoint && path === '/login') externalMemberSession = '';
     const response = await fetch(endpoint + path, {
-      method: 'POST', headers, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify(values)
-    });
+      method: 'POST', headers, credentials: configuredEndpoint ? 'omit' : 'same-origin',
+      cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', body: JSON.stringify(values)
+    }).finally(() => { if (configuredEndpoint && ['/logout','/reset'].includes(path)) externalMemberSession = ''; });
     const result = await response.json().catch(() => null);
     if (!response.ok || !result) {
+      if (configuredEndpoint && !token && response.status === 401) externalMemberSession = '';
       const error = new Error(result?.error || 'Identity service unavailable');
       error.status = response.status;
       throw error;
+    }
+    if (configuredEndpoint && path === '/login') {
+      if (typeof result.session !== 'string' || !/^[a-f0-9-]{36}\.[A-Za-z0-9_-]{43}$/.test(result.session)) throw new Error('Invalid external session');
+      externalMemberSession = result.session;
+      return { user: result.user };
     }
     return result;
   }
@@ -645,4 +666,5 @@
     mount();
   }
 })();
+
 
