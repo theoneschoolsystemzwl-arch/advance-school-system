@@ -11,7 +11,7 @@ ORIGIN='https://'+SITE+'.web.app'
 TOKEN=os.environ['HOSTING_TOKEN']
 HERE=Path(__file__).resolve().parent
 WORK=Path('ai-s17-build')
-FILES=['index.html','bootstrap.js','app.js','academic.js','advance-syllabus.js','compact.css','release-version.json']
+FILES=['index.html','bootstrap.js','academic.js','compact.css','release-version.json']
 AI_ASSETS=['advance-ai-language.mjs','advance-ai-language-license.txt']
 FIXTURE=[]
 def api(path,method='GET',body=None,**query):
@@ -62,21 +62,22 @@ def run():
     for file in FILES+FIXTURE:
         assert '/'+file in files
         data=fetch(file)
-        if file in expected:assert sha(data)==expected[file], 'Unexpected live baseline: '+file
+        if file in expected and sha(data)!=expected[file]:
+            # A separately authorized WhatsApp change may share index.html; preserve it byte-for-byte.
+            assert file=='index.html', 'Unexpected live baseline: '+file
+            from importlib.util import spec_from_file_location,module_from_spec
+            spec=spec_from_file_location('wa_patch',HERE.parent/'whatsapp-owner'/'patch.py')
+            mod=module_from_spec(spec);spec.loader.exec_module(mod)
+            bare=data.decode().replace(mod.CSS_LINK,'',1).replace(mod.CONTACT,'',1).encode()
+            assert sha(bare)==expected[file], 'Unexpected index change'
+            expected[file]=sha(data)
         (WORK/file).write_bytes(data)
     d=json.loads((WORK/'release-version.json').read_text())
     assert d['edition']=='school' and d['schoolId']=='S17' and d['version']=='596be17f9ab5a9f4028d3094e61ff10940f618cd'
     assert current()==old, 'Another release changed S17 during snapshot; no publish.'
     subprocess.run([sys.executable,str(HERE/'patch.py'),str(WORK)],check=True)
-    assert all('/'+f not in files for f in AI_ASSETS)
-    generated=AI_ASSETS+sorted(str(f.relative_to(WORK)) for f in (WORK/'ocr').rglob('*') if f.is_file())
-    assert all((WORK/f).stat().st_size>100000 for f in ['ocr/lang/eng.traineddata.gz','ocr/lang/urd.traineddata.gz','ocr/lang/ara.traineddata.gz'])
-    added=[f for f in generated if '/'+f not in files]
-    # Preserve every already existing OCR file and use only newly added generic resources.
-    for f in generated:
-        if '/'+f in files:
-            assert fetch(f)==(WORK/f).read_bytes(), 'Existing OCR asset differs; refusing to replace '+f
-    print('Adding',len(added),'new AI/OCR assets.',flush=True)
+    subprocess.run(['bash',str(HERE/'test-browser.sh'),str(WORK)],check=True)
+    added=[]
     wanted=dict(files);uploads={};changed={}
     for file in FILES+added:
         raw=(WORK/file).read_bytes()
@@ -120,5 +121,5 @@ def run():
         raise
     print('LIVE VERIFIED S17:',ORIGIN,new,flush=True)
     with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
-        out.write(f'### TOSS Free AI S17 · live verified\n\n{ORIGIN}\n\n7 updated files plus {len(added)} new assets; {len(files)-7} original file hashes retained. Prior Hosting version: `{old}`. No database or account writes.\n')
+        out.write(f'### TOSS Free AI S17 · live verified\n\n{ORIGIN}\n\n{len(FILES)} updated files; {len(files)-len(FILES)} original file hashes retained. Prior Hosting version: `{old}`. No database or account writes.\n')
 if __name__=='__main__':run()
