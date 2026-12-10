@@ -7,7 +7,7 @@ RELEASE="${2:?pinned reviewed release checkout}"
 cd "$ROOT/spark-universal"
 mkdir -p stage
 base='https://advance-school-system-zwl-2026.web.app'
-sha='5323b293c8144e9b236c3d64ffe08109e3cec9d5'
+sha='f19480b76c4b63fa37b167da9c070e152372bb7f'
 for f in release-version.json role-accounts.js bootstrap.js employee.js app.js academic.js; do
  curl -fsSL --retry 3 "$base/$f?preflight=$sha" -o "stage/$f"
 done
