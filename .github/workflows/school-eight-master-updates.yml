@@ -97,12 +97,38 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/release
+      - name: Checkout exact release-control correction (does not build or deploy)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .release-control
+          persist-credentials: false
+          sparse-checkout: .github/update-control/sync-public-school-rules-174.py
+          sparse-checkout-cone-mode: false
       - name: Stage exact reviewed migration scripts
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           for f in advance-public-school-rules.py sync-public-school-rules.py school-update-gate.py; do
             if [ -f ".verified-directory-release/.github/release/$f" ]; then cp ".verified-directory-release/.github/release/$f" ".github/release/$f"; fi
           done
+          # The reviewed 177 artifact is immutable; load only this audited
+          # migration gate for the exact pre-delete School 8–17 predecessor.
+          if [[ "$MASTER_SHA" == "595b2b5880c481953e02d776bc768bedab8e06d3" ]]; then
+            cp .release-control/.github/update-control/sync-public-school-rules-174.py .github/release/sync-public-school-rules.py
+          elif [[ "$(jq -er '.releaseNumber' live.json)" == "178" ]]; then
+            # The successor can use the exact same per-school predecessor pins only
+            # if the tested Master rules are identical to the verified 177 artifact.
+            prior=595b2b5880c481953e02d776bc768bedab8e06d3
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/advance-production-hosting.yml/runs?head_sha=$prior&status=success&branch=main" --jq '.workflow_runs[0].id')
+            [[ "$run" =~ ^[0-9]+$ ]]
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n advance-reviewed-master -D reviewed177
+            python -c "import json; m=json.load(open('reviewed177/hosting-public/release-version.json')); assert m['version']=='595b2b5880c481953e02d776bc768bedab8e06d3' and m['releaseNumber']==177 and m['edition']=='master'"
+            cmp reviewed177/hosting-public-reviewed.rules reviewed/hosting-public-reviewed.rules
+            echo 'RULES_174_IDENTICAL_TO_177=1' >> "$GITHUB_ENV"
+            cp .release-control/.github/update-control/sync-public-school-rules-174.py .github/release/sync-public-school-rules.py
+          fi
       - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
         id: auth
         with:

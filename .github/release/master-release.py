@@ -441,6 +441,7 @@ html body .advance-year-calendar .advance-cal-event{white-space:nowrap!important
 def main():
     root=Path(sys.argv[1]); live=read(sys.argv[2]); sha=os.environ['GITHUB_SHA']
     policy=read(HERE/'release-policy.json'); data=make_release(live,sha,policy,registry())
+    data['feeAutoSave']='toss-fee-autosave-3sec-v1'
     apply_master_branding(root)
     import runpy
     runpy.run_path(str(HERE/'advance-theme-build.py'))['apply'](root)
@@ -517,6 +518,14 @@ def main():
     p=root/'index.html'; s=p.read_text()
     assert '</body>' in s and 'developer-release.js' not in s
     p.write_text(embed_release(s,data).replace('</body>',f'<script src="/developer-release.js?v={sha}" defer></script></body>'))
+    # Fail closed before hosting deployment on any unexpected UI/source drift.
+    subprocess.run([sys.executable,str(HERE/'experience.py'),str(root)],check=True)
+    subprocess.run([sys.executable,str(HERE/'fee-autosave.py'),str(root)],check=True)
+    subprocess.run(['node',str(HERE/'test-fee-autosave.cjs'),str(root)],check=True)
+    subprocess.run(['node','--check',str(root/'academic.js')],check=True)
+    for name in ('employee.js','academic.js','developer-release.js'):
+        subprocess.run(['node','--check',str(root/name)],check=True)
+    subprocess.run(['node',str(HERE/'test-experience.cjs'),str(root)],check=True)
     print(f"Release {data['displayVersion']} ({data['releaseNumber']})")
 
 if __name__=='__main__': main()
