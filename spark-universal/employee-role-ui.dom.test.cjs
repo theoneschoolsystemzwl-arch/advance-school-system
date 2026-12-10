@@ -15,14 +15,19 @@ test('actual staged Employee registration and designation DOM omit designation a
     today=()=> '2026-12-10',imageFile=async()=>'',unifiedStaffAllocate=async()=>({id:'E1',employeeId:'EMP2'}),persist=async()=>{if(failSave)throw Error('Cloud save conflict')},
     ensureDirectory=()=>{},profileView=id=>{lastProfile=id},toast=message=>{fixtureCalls.push(message)};
     window.confirm=()=>true;window.AdvanceRoles={ownerCall:async req=>{fixtureCalls.push(req.action);if(req.action==='employeeRoleTransitionStatus')return null;if(req.action==='status')return {status:'not-provisioned'};if(req.action==='create')return {};if(req.action==='employeeRoleTransition')return {id:'A1',oldId:'E1',loginId:'EMP2',role:'Admin',password:'SYNTHETIC-CODE'};throw Error(req.action)},employeeCredentials:(section,result)=>section.append(E('strong',result.password))};
-    `+helpers+feature+`window.runRegistration=basicEmployeeRegistration;window.openDesignation=()=>{fixture.replaceChildren();employeeDesignationControls(fixture,d.records.E1)};window.getState=()=>({d,lastProfile,fixtureCalls});window.setFail=v=>failSave=v;window.setOwner=v=>actualOwner=v;`);
+    `+helpers+feature+`window.runRegistration=basicEmployeeRegistration;window.openSettings=employeeIdentitySettings;window.openDesignation=()=>{fixture.replaceChildren();employeeDesignationControls(fixture,d.records.E1)};window.getState=()=>({d,lastProfile,fixtureCalls});window.setFail=v=>failSave=v;window.setOwner=v=>actualOwner=v;`);
   win.runRegistration();
   const doc=win.document;
   assert.equal(doc.querySelectorAll('[name=designation]').length,0);assert.equal(doc.querySelectorAll('select').length,0);
   doc.querySelector('[name=name]').value='Synthetic Employee';doc.querySelector('[name=phone]').value='00000000000';doc.querySelector('[name=joiningDate]').value='2026-12-10';
   doc.querySelector('form').dispatchEvent(new win.Event('submit',{cancelable:true}));await wait(()=>win.getState().lastProfile==='E1');
   assert.equal(win.getState().d.records.E1.employeeId,'EMP2');
-  win.openDesignation();win.setFail(true);
+  win.openSettings();
+  assert.ok(doc.body.textContent.includes('EMP2 · Synthetic Employee'));
+  assert.ok(doc.body.textContent.includes('Designation not assigned'));
+  [...doc.querySelectorAll('button')].find(b=>b.textContent==='Manage designation').click();
+  await wait(()=>!!doc.querySelector('select'));
+  win.setFail(true);
   doc.querySelector('select').value='Admin';[...doc.querySelectorAll('button')].find(b=>b.textContent==='Save new designation').click();
   await wait(()=>doc.body.textContent.includes('Designation not fully saved'));assert.equal(doc.body.textContent.includes('SYNTHETIC-CODE'),false);
   assert.equal(win.getState().d.records.A1.employeeId,'EMP2');
