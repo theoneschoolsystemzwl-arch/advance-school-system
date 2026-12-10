@@ -14,7 +14,7 @@ WORK=Path('gemini-s17-build')
 ENDPOINT='https://toss-gemini-s17.tosszwl786.workers.dev/intent'
 PUBLISH=os.environ.get('GEMINI_PUBLISH')=='true'
 if PUBLISH: assert os.environ.get('GEMINI_INLINE_APPROVED')=='true', 'Only explicitly requested S17 inline release may publish'
-FILES=['index.html','bootstrap.js','academic.js','app.js','compact.css','release-version.json']
+FILES=['index.html','bootstrap.js','academic.js','release-version.json']
 AI_ASSETS=[]
 FIXTURE=[]
 def api(path,method='GET',body=None,**query):
@@ -68,11 +68,11 @@ def run():
         (WORK/file).write_bytes(data)
     d=json.loads((WORK/'release-version.json').read_text())
     assert d['edition']=='school' and d['schoolId']=='S17', 'Unexpected site; stop before changes.'
-    if d['aiPilot']=='gemini-free-owner-inline-v1':
+    if d['aiPilot']=='gemini-free-owner-local-v2':
         subprocess.run(['node',str(HERE/'test.mjs')],check=True)
         print('Already on current S17 Gemini UI; no Hosting release needed.',flush=True)
         return
-    assert d['aiPilot']=='gemini-free-owner-test-v2', 'Unexpected live baseline; stop before changes.'
+    assert d['aiPilot']=='gemini-free-owner-inline-v1', 'Unexpected live baseline; stop before changes.'
     assert current()==old, 'Another release changed S17 during snapshot; no publish.'
     subprocess.run(['node',str(HERE/'test.mjs')],check=True)
     subprocess.run([sys.executable,str(HERE/'prepare.py'),str(WORK),ENDPOINT],check=True)

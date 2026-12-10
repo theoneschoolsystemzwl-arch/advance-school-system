@@ -29,3 +29,21 @@ assert.throws(()=>ctx.tossGeminiResolve({...result,month:2},prep),/exact paid am
 assert.throws(()=>ctx.tossGeminiResolve({...result,month:1},ctx.tossGeminiPrepare('AC1 January due 2500')),/exact paid amount/);
 const inline=fs.readFileSync(new URL('./browser.js',import.meta.url),'utf8');assert(inline.includes('data-toss-gemini-slot'));assert(!inline.includes('showDialog('));assert(inline.includes('MutationObserver'));
 console.log('PASS inline UI no dialog, native account → fees → amount → confirmation sequence; month/amount validation, permissions, locks and cancellation. Mock ledger only; no live fee write.');
+
+const schoolRows=[{kind:'parent',id:'AC25',account:'AC25',title:'AC25 · Parent Example',detail:'Parent · ACTIVE',fields:['AC25','Parent Example','Mother Example']},{kind:'student',id:'ST1',account:'AC25',title:'ST1 · Student Example',detail:'Student · ACTIVE',fields:['ST1','AC25','Student Example','Parent Example','Mother Example']},{kind:'staff',id:'T1',title:'T1 · Teacher Example',detail:'Teacher · Active',fields:['T1','Teacher Example']},{kind:'staff',id:'A1',title:'A1 · Admin Example',detail:'Admin · Active',fields:['A1','Admin Example']}];
+for(const command of ['اکاؤنٹ نمبر پچیس کھول کے اس کی دس ہزار فیس لگاؤ جولائی میں','اکاؤنٹ نمبر 25 کی دس ہزار فیس جولائی میں لگاؤ','Open account 25 and add ten thousand fee in July']){
+ const action=ctx.tossSchoolLocalPlan(command,schoolRows);assert.equal(action.kind,'payment');assert.equal(action.id,'AC25');assert.equal(action.month,7);assert.equal(action.amount,10000);
+}
+assert.notEqual(ctx.tossSchoolLocalPlan('Do not pay AC25 July fee 10000',schoolRows).kind,'payment');
+assert.notEqual(ctx.tossSchoolLocalPlan('AC25 July fee 10000',schoolRows).kind,'payment');
+assert.equal(ctx.tossSchoolLocalPlan('Open ST1',schoolRows).record.id,'ST1');
+assert.equal(ctx.tossSchoolLocalPlan('Open ST 1',schoolRows).record.id,'ST1');
+assert.equal(ctx.tossSchoolLocalPlan('Open Student Example',schoolRows).record.id,'ST1');
+assert.match(ctx.tossSchoolLocalPlan('Show father of student ST1',schoolRows).text,/Parent Example/);
+assert.equal(ctx.tossSchoolLocalPlan('Open teacher T1 attendance July',schoolRows).record.id,'T1');
+assert.equal(ctx.tossSchoolLocalPlan('Open teacher T1 attendance July',schoolRows).month,7);
+assert.equal(ctx.tossSchoolLocalPlan('Open admin pay',schoolRows).section,'admin pay record');
+assert.equal(ctx.tossSchoolLocalPlan('Open teacher pay generate',schoolRows).section,'teacher pay generate');
+assert.equal(ctx.tossSchoolLocalPlan('Open Friday test',schoolRows).section,'friday test');
+assert.equal(ctx.tossSchoolLocalPlan('Open fees AC25',schoolRows).section,'fees');
+console.log('PASS exact reported Urdu and English AC25 July PKR 10000 payment intent; negative/query payment safeguard, local ID/name/relationship and staff/attendance/pay/exam routing. No cloud record transmission or live write.');

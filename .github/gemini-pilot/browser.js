@@ -97,6 +97,132 @@ async function tossGeminiWav(blob){
  }finally{await ac.close()}
 }
 function tossGeminiBase64(bytes){let out='';for(let i=0;i<bytes.length;i+=8192)out+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(out)}
+// Local school action catalogue. Private records never leave the school browser.
+const tossSchoolRoutes={
+ dashboard:[-1,0],session:[0,0],admissions:[1,6],parents:[1,7],students:[1,8],left:[1,10],fees:[2,12],
+ staff:[3,0],admins:[3,17],teachers:[3,18],employees:[3,19],visitors:[3,20],attendance:[4,21],
+ 'teacher attendance':[3,42],'teacher pay generate':[3,28],'teacher pay record':[3,29],
+ 'admin pay generate':[3,38],'admin pay record':[3,39],'employee pay generate':[3,40],'employee pay record':[3,41],
+ 'pay generate':[3,44],'pay record':[3,45],'owner pay generate':[3,46],'owner pay record':[3,47],
+ exams:[5,26],syllabus:[5,26],diary:[5,26],'friday test':[5,26],'class result':[5,26],'friday class result':[5,26],'test paper':[5,26]
+};
+function tossSchoolLocalPlan(raw,rows=[],staff=[]){
+ const t=tossAINormalizeCommand(raw);if(!t)return null;
+ const open=/\b(open|show|view|find|search|display|list|check|go to)\b|کھول|دکھا|دیکھ|تلاش|بتا|افتح|عرض|ابحث/u.test(t),
+ payVerb=/\b(add|pay|paid|deposit|collect|record|enter|receive)\b|جمع|لگا|ادا|ایڈ|درج|دفع|سداد|أضف/u.test(t),
+ noWrite=/\b(don't|do not|not|cancel|reverse|refund|delete|due|discount|charge|rate|structure)\b|نہ کرو|مت کرو|منسوخ|واپس|حذف|بقایا|رعایت|معاف|مقرر|تبدیل/u.test(t);
+ let action=tossAIAction(raw);
+ // Only exact explicit positive local payment commands use the native fee path; the owner still confirms the exact ledger entry.
+ if(action?.kind==='payment'&&payVerb&&!noWrite)return action;
+ if(action?.kind==='clarify'&&payVerb)return action;
+ const teacher=/\b(?:teachers?|t\s*\d+)\b|ٹیچر|استاد|اساتذہ|معلم/u.test(t),admin=/\b(?:admins?|administrators?|a\s*\d+)\b|ایڈمن|ایڈمنسٹریٹر|مدیر/u.test(t),
+ employee=/\b(?:employees?|workers?|emp\s*\d+|e\s*\d+)\b|ملازم|ورکر|موظف/u.test(t),ownerWord=/\b(?:owner|o\s*\d+)\b|مالک/u.test(t),
+ student=/\b(?:students?|child|children|st\s*\d+)\b|بچہ|بچے|بچوں|طالب علم|طالب|طلبہ/u.test(t),
+ parent=/\b(?:parents?|father|mother|family|account|ac\s*\d+)\b|والد|والدہ|پیرنٹ|اکاؤنٹ|اکاونٹ|خاندان|أب|أم/u.test(t),
+ attendance=/\battendance|present|absent\b|حاضری|حاضر|غیر حاضر|حضور|غياب/u.test(t),
+ payroll=/\bpay|payroll|salary|salaries|wages\b|تنخواہ|پے|سیلری|راتب|رواتب/u.test(t),
+ generate=/\bgenerate|create|prepare|make\b|بناؤ|بنائیں|جنریٹ|تیار|إنشاء/u.test(t);
+ // Staff and family names are resolved against the permission-filtered native search index, never against the internet.
+ // Resolve ordinary spoken IDs (e.g. student number one / ٹیچر نمبر دو) as well as ST1/T2.
+ const wordList=Object.keys(tossAINumberWords).sort((a,b)=>b.length-a.length).join('|');
+ let searchText=t;
+ for(const [patterns,prefix] of [['student|طالب علم|طالب','ST'],['teacher|ٹیچر|استاد|معلم','T'],['admin|ایڈمن|مدیر','A'],['employee|ملازم|موظف','EMP'],['account|اکاؤنٹ|اکاونٹ|حساب','AC']]){
+  const rx=new RegExp('(?:^|\\s)(?:'+patterns+')(?:\\s+(?:number|no|نمبر|رقم))?\\s+(\\d+|'+wordList+')(?=$|\\s|[.؟!,])','giu');
+  searchText=searchText.replace(rx,(all,n)=>{const v=tossAINumberPhrase(n);return Number.isSafeInteger(v)&&v>0?' '+prefix.toLowerCase()+v:all;});
+ }
+ const rawRows=[...rows];
+ for(const r of staff){if(r.status==='Deleted'||!r.id)continue;const old=rawRows.find(a=>a.kind==='staff'&&a.id===r.id);if(old){if(r.employeeId)old.fields=[...old.fields,r.employeeId];continue;}if(r.role==='Owner')rawRows.push({kind:'staff',id:r.id,key:r.id,title:r.id+' · '+(r.name||''),detail:r.role,fields:[r.id,r.name,r.employeeId]});}
+ const made=[];for(const r of rawRows){
+  const fields=r.kind==='student'?[r.id,r.fields?.[2]]:r.kind==='parent'?[r.id,r.fields?.[1],r.fields?.[2]]:[r.id,r.fields?.[1],...(r.fields||[]).filter(v=>/^EMP\d+$/i.test(String(v)))];
+  for(const f of fields){const name=tossAINormalizeCommand(f||'');if(!name)continue;const id=/^(?:ac|st|emp|t|a|e|o)\d+$/i.test(name),escaped=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+   if((id?new RegExp('(^|[^a-z0-9])'+escaped.replace(/(\D+)(\d+)/,'$1\\s*$2')+'(?=$|[^a-z0-9])','i').test(searchText):name.length>=3&&(' '+t+' ').includes(' '+name+' ')))made.push({r,score:id?1000:name.length});
+  }
+ }
+ const type=teacher||admin||employee||ownerWord?'staff':student?'student':parent?'parent':null;
+ const narrowed=type?made.filter(v=>v.r.kind===type):made;
+ const matches=narrowed.length?narrowed:made;const max=matches.reduce((m,v)=>Math.max(m,v.score),0);
+ const unique=[...new Map(matches.filter(v=>v.score===max).map(v=>[v.r.kind+'|'+v.r.id,v.r])).values()];
+ const role=teacher?'Teacher':admin?'Admin':employee?'Employee':ownerWord?'Owner':unique.length===1&&unique[0].kind==='staff'?String(unique[0].detail||'').split(' · ')[0]:'';
+ if(unique.length>1&&(open||attendance||payroll||parent||student))return {kind:'local-reply',text:'More than one matching record. Say the exact ID: '+unique.slice(0,6).map(r=>r.id+' '+r.title).join(' · ')};
+ const record=unique.length===1?unique[0]:null;
+ const monthNumbers=tossAIMonthNames.map((names,i)=>names.some(n=>(' '+t+' ').includes(' '+n+' '))?i+1:null).filter(Boolean);
+ const month=monthNumbers.length===1?monthNumbers[0]:null;
+ if(/\bfees?\b|فیس|رسوم/u.test(t)&&record&&['parent','student'].includes(record.kind)){
+  const account=record.kind==='parent'?record.id:record.account;
+  if(payVerb&&!noWrite){const local=tossAIAction(account+' '+raw);if(local?.kind==='payment')return local;return {kind:'local-reply',text:'Say the account ID, one month and exact paid amount to record the payment.'};}
+  return {kind:'local-section',section:'fees',record,month};
+ }
+ if(attendance){if((teacher||student)&&/\b(?:st|t)\s*\d+\b/u.test(t)&&!record)return {kind:'local-reply',text:'That ID is not found in this session.'};if(record?.kind==='staff'||teacher)return {kind:'local-section',section:'teacher attendance',record,month};return {kind:'local-section',section:'attendance',record:record?.kind==='student'?record:null,month};}
+ if(payroll&&!/\bfees?\b|فیس/u.test(t)){const base=role==='Teacher'?'teacher pay':role==='Admin'?'admin pay':role==='Employee'?'employee pay':role==='Owner'?'owner pay':'pay';return {kind:'local-section',section:base+(generate?' generate':' record'),record,month};}
+ if(/\b(how many|count|total number|number of)\b|کتنے|کتنی|تعداد|كم عدد/u.test(t)){const kind=teacher||admin||employee?'staff':student?'student':parent?'parent':null;if(kind){const filtered=rawRows.filter(r=>r.kind===kind&&(!role||String(r.detail||'').startsWith(role)));return {kind:'local-reply',text:(role||kind)+': '+filtered.length+' records in the selected session.'};}}
+ if(record&&parent&&record.kind==='student'){
+  const family=rawRows.find(r=>r.kind==='parent'&&r.id===record.account);
+  if(family&&/\b(father|mother)\b|والد|والدہ|أب|أم/u.test(t)){
+   const mother=/\bmother\b|والدہ|أم/u.test(t),name=family.fields?.[mother?2:1];
+   if(name)return {kind:'local-reply',text:(mother?'Mother':'Father')+': '+name+' · '+family.id};
+  }
+  return {kind:'local-record',record:family||record};
+ }
+ if(record?.kind==='parent'&&/\b(father|mother)\b|والد|والدہ|أب|أم/u.test(t)){
+  const mother=/\bmother\b|والدہ|أم/u.test(t),name=record.fields?.[mother?2:1];
+  if(name)return {kind:'local-reply',text:(mother?'Mother':'Father')+': '+name+' · '+record.id};
+ }
+ if(record&&(open||student||parent||teacher||admin||employee))return {kind:'local-record',record};
+ if((teacher||admin||employee||student||parent)&&/\b(all|every|names?|list|directory)\b|تمام|ہر |نام|لسٹ/u.test(t)){
+  return {kind:'local-section',section:teacher?'teachers':admin?'admins':employee?'employees':student?'students':'parents'};
+ }
+ if(action?.kind==='account')return action;
+ if(action?.kind==='payment')return {kind:'local-reply',text:'For a payment, explicitly say collect/add paid fees, account, month and amount. No payment was saved.'};
+ if(action?.kind==='clarify')return action;
+ if(open||/\b(module|section|directory|record|report)\b|ریکارڈ|لسٹ/u.test(t)){
+  if(/\bfriday test class result\b|فرائیڈے ٹیسٹ کلاس رزلٹ/u.test(t))return {kind:'local-section',section:'friday class result'};
+  if(/\bfriday test\b|فرائیڈے ٹیسٹ/u.test(t))return {kind:'local-section',section:'friday test'};
+  if(/\bclass result\b|کلاس رزلٹ/u.test(t))return {kind:'local-section',section:'class result'};
+  if(/\btest paper\b|ٹیسٹ پیپر/u.test(t))return {kind:'local-section',section:'test paper'};
+  if(teacher)return {kind:'local-section',section:'teachers'};if(admin)return {kind:'local-section',section:'admins'};if(employee)return {kind:'local-section',section:'employees'};if(student)return {kind:'local-section',section:'students'};if(parent)return {kind:'local-section',section:'parents'};
+  for(const [re,section] of [[/\bfees?\b|فیس/u,'fees'],[/\badmission|admissions\b|داخلہ/u,'admissions'],[/\bstaff\b|سٹاف|اسٹاف/u,'staff'],[/\bvisitors?\b|وزیٹر/u,'visitors'],[/\bsyllabus\b|سلیبس|نصاب/u,'syllabus'],[/\bexams?|results?\b|امتحان|رزلٹ|نتیجہ/u,'exams'],[/\bsession\b|سیشن/u,'session'],[/\bdashboard\b|ڈیش بورڈ/u,'dashboard']])if(re.test(t))return {kind:'local-section',section};
+  return {kind:'local-reply',text:'No unique local record found. Say the exact name or ID (AC, ST, T, A, EMP).'};
+ }
+ if(student||parent||teacher||admin||employee||ownerWord)return {kind:'local-reply',text:'Please specify which record to open, using its exact name or ID. No private information sent to Gemini.'};
+ return null;
+}
+async function tossSchoolRunLocal(x,action,reply,progress){
+ if(!owner()||!tossAIAuthorized()||current()!==x)throw Error('Session or permission changed.');
+ if(action.kind==='local-reply'||action.kind==='clarify'){reply(action.text||action.message);return;}
+ if(action.kind==='local-record'){
+  const r=action.record;if(!r||!['parent','student','staff'].includes(r.kind))throw Error('No unique record.');
+  if(r.kind==='parent')return tossGeminiNative(x,{kind:'account',id:r.id},()=>{},reply,progress);
+  if(r.kind==='student')return tossGeminiNative(x,{kind:'student',id:r.id},()=>{},reply,progress);
+  if((advanceIdleDirty||document.querySelector('[data-dirty="1"]'))&&!confirm('Discard unsaved changes?'))return;
+  masterSearchOpen(r);reply(r.id+' profile opened.');return;
+ }
+ if(action.kind==='local-section'){
+  const section=action.section,dest=tossSchoolRoutes[section];if(!dest)throw Error('Section unavailable.');
+  if(section==='diary')throw Error('Diary workspace is not connected yet.');
+  const [g,n]=dest;if(n&&!allowed(n))throw Error('Section access denied.');
+  if((advanceIdleDirty||document.querySelector('[data-dirty="1"]'))&&!confirm('Discard unsaved changes?'))return;
+  ownerSettingsOpen=false;group=g;tab=n;academicContentOpen=!!n;
+  const r=action.record,month=action.month?advanceLedgerMonths(x).filter(m=>Number(m.key.slice(5,7))===action.month):[];
+  if(action.month&&month.length!==1)throw Error('Selected month is not unique in this session.');
+  const monthKey=month[0]?.key;
+  if(section==='fees'&&r&&x.familyAccounts?.[r.account||r.id]){
+   if(!ledgerCanView())throw Error('Fee view access denied.');
+   ledgerOpenParent(x,r.account||r.id);if(monthKey){ledgerMonthKey=monthKey;render();}reply('Fee ledger opened · '+(r.account||r.id));return;
+  }
+  const modes={'friday test':'friday','class result':'class-result','friday class result':'friday-class-result','test paper':'exam-paper',exams:'term',syllabus:'syllabus'};
+  if(modes[section]&&typeof advanceExamMode!=='undefined'){advanceExamMode=modes[section];advanceExamStage=1;}
+  if(section==='teacher attendance'){if(typeof taMode!=='undefined'){taMode='teacher';if(r?.kind==='staff'){taSession=x.id;taTeacher=r.id;if(monthKey)taMonth=monthKey;}}}
+  if(section==='attendance'&&typeof taMode!=='undefined'){taMode='student';if(r?.kind==='student'){const e=x.familyEnrollments?.[r.id];if(e){taSession=x.id;taClass=e.classId;taSection=e.sectionId||'A';if(monthKey)taMonth=monthKey;}}}
+  if(section==='syllabus'){advanceExamMode='syllabus';advanceExamStage=1;}
+  if(r?.kind==='staff'&&n&&typeof unifiedPayView!=='undefined'&&[28,29,38,39,40,41,44,45,46,47].includes(n)){
+   tab=section.endsWith('record')?45:44;if(!allowed(tab))throw Error('Payroll access denied.');unifiedPayView.session=x.id;unifiedPayView.id=r.id;unifiedPayView.mode='Employee';if(monthKey)unifiedPayView.month=monthKey;else if(!unifiedPayView.month)unifiedPayView.month=typeof today==='function'?today().slice(0,7):'';
+  }else if(r?.kind==='staff'&&[28,29].includes(n)&&typeof paySelection!=='undefined'){paySelection={session:x.id,teacher:r.id,month:monthKey||''};}
+  else if(r?.kind==='staff'&&[38,39,40,41].includes(n)&&typeof staffPayState!=='undefined'){staffPayState={key:x.id+'|'+(n<40?'Admin':'Employee'),id:r.id,month:monthKey||(typeof today==='function'?today().slice(0,7):'')};}
+  render();reply(section+' opened'+(r?' · '+r.id:'')+'. Changes require the native form and Save.');return;
+ }
+ return tossGeminiNative(x,action,()=>{},reply,progress);
+}
+
 let tossGeminiInline=null;
 function tossGeminiOpen(){
  const slot=document.querySelector('[data-toss-gemini-slot]');
@@ -121,7 +247,16 @@ function tossGeminiMakeInline(session){
  async function send(){
   if(busy||rec?.state==='recording')return;setBusy(true);
   try{
-   consent();const x=guard(),prepared=tossGeminiPrepare(q('command').value);let body={consent:true,language:q('lang').value,text:prepared.text};
+   consent();const x=guard(),raw=q('command').value;
+   if(!tossAIScriptAllowed(raw))throw Error(TOSS_AI_LANGUAGE_MESSAGE);
+   // Use the local authorized school tools for school actions. The model is still used for voice and general educational questions.
+   if(!q('image').files[0]){
+    const rows=typeof masterSearchRows==='function'?masterSearchRows():[];
+    const staff=typeof S!=='undefined'?Object.values(S.employeeDirectory?.records||{}):[];
+    const local=tossSchoolLocalPlan(raw,rows.map(r=>({...r,fields:[...(r.fields||[])]})),staff);
+    if(local){status('Opening school action…');await tossSchoolRunLocal(x,local,reply,status);guard();return;}
+   }
+   const prepared=tossGeminiPrepare(raw);let body={consent:true,language:q('lang').value,text:prepared.text};
    const image=q('image').files[0];if(image){if(image.size>1000000)throw Error('Choose a public textbook image under 1 MB.');body.image={mimeType:image.type,data:tossGeminiBase64(new Uint8Array(await image.arrayBuffer()))};}
    status('Gemini is thinking…');const data=await tossGeminiRequest(body);guard();if(current()!==x)throw Error('Session changed. Ask again.');
    const action=tossGeminiResolve(data,prepared);q('image').value='';
