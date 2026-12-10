@@ -1,0 +1,5 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');const {allocate,deletionPlan}=require('./id-policy.cjs');
+test('reuse only purged numbers with fresh internal identity',()=>{const a=allocate('EMP',[]);const b=allocate('EMP',[a]);assert.equal(b.id,'EMP2');const c=allocate('EMP',[{...a,status:'purged'},b]);assert.equal(c.id,'EMP1');assert.notEqual(c.internalId,a.internalId);assert.equal(c.role,'unassigned');});
+test('family deletion is scoped to internal family identity',()=>{const a=allocate('AC',[]),b=allocate('AC',[a]);const s={...allocate('ST',[]),familyInternalId:a.internalId};const t={...allocate('ST',[s]),familyInternalId:b.internalId};assert.deepEqual(deletionPlan([a,b,s,t],a.internalId),[a.internalId,s.internalId]);assert.deepEqual(deletionPlan([a,b,s,t],s.internalId),[s.internalId]);});
+test('owner cannot be allocated or selected for deletion',()=>{assert.throws(()=>allocate('OWNER',[]));assert.throws(()=>deletionPlan([{id:'OWNER01',internalId:'owner',status:'active'}],'owner'));});
