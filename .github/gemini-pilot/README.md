@@ -32,6 +32,8 @@ This is a real API implementation but not a verified live service until provisio
 Local tests: node .github/gemini-pilot/test.mjs (mock provider only). No paid API invocation.
 
 ## Diagnostic release
+Live owner-only English and Urdu demo account navigation was verified on 2026-12-10. The Worker uses a bound fetch wrapper, follows only Google signing-key retrieval and rejects a non-Google final origin, and never follows redirects on API-key-bearing Gemini requests. This retains strict Firebase Owner UID, signature and free-only gating. Phone microphone, images and fee writes are not yet end-to-end verified.
+
 On School-17 the Owner dashboard button is labeled Gemini AI FREE · TEST and opens the
 Gemini diagnostic directly, without a special URL. Non-owner behavior stays unchanged.
 Test mode cannot save fees or publish records. A real authenticated provider reply is still

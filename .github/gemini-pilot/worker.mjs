@@ -5,14 +5,14 @@ const JWKS='https://www.googleapis.com/service_accounts/v1/jwk/securetoken@syste
 let jwksCache=null;
 function b64url(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),v=>v.charCodeAt(0))}
 function decode(s){return JSON.parse(new TextDecoder().decode(b64url(s)))}
-async function verify(token,env,fetcher=fetch){
+async function verify(token,env,fetcher=(...args)=>fetch(...args)){
  if(!env.TOSS_OWNER_UID||token.length>8192)return false;
  try{
   const chunks=token.split('.');if(chunks.length!==3)return false;
   const h=decode(chunks[0]),p=decode(chunks[1]),now=Math.floor(Date.now()/1000);
   if(h.alg!=='RS256'||typeof h.kid!=='string'||p.aud!==PROJECT||p.iss!=='https://securetoken.google.com/'+PROJECT||p.sub!==env.TOSS_OWNER_UID||!Number.isFinite(p.exp)||p.exp<=now||!Number.isFinite(p.iat)||p.iat>now+30||!Number.isFinite(p.auth_time)||p.auth_time>now+30)return false;
   if(!jwksCache||jwksCache.until<now||!jwksCache.keys.some(k=>k.kid===h.kid)){
-   const r=await fetcher(JWKS,{redirect:'error'});if(!r.ok)return false;const d=await r.json();if(!Array.isArray(d.keys))return false;
+   const r=await fetcher(JWKS,{redirect:'follow'});if(!r.ok||!r.url||new URL(r.url).hostname!=='www.googleapis.com')return false;const d=await r.json();if(!Array.isArray(d.keys))return false;
    jwksCache={keys:d.keys,until:now+Math.min(3600,Math.max(60,Number(r.headers.get('cache-control')?.match(/max-age=(\d+)/)?.[1]||300)))};
   }
   const k=jwksCache.keys.find(k=>k.kid===h.kid&&k.kty==='RSA');if(!k)return false;
@@ -38,11 +38,11 @@ function validateResult(result){
  if(result.kind==='draft'&&(typeof result.draft!=='string'||result.draft.length>12000))throw Error('Invalid draft');
  return {kind:result.kind,message:result.message,section:result.section,reference:result.reference,month:result.month,amount_ref:result.amount_ref,draft:result.draft};
 }
-export async function geminiIntent(body,key,fetcher=fetch){
+export async function geminiIntent(body,key,fetcher=(...args)=>fetch(...args)){
  validateInput(body);if(!key)throw Error('Gemini key not configured');
  const parts=[{text:body.audio?'Transcribe this non-sensitive test voice command verbatim in the selected language only. Do not execute or infer.':body.text||'Prepare a syllabus outline from this public textbook.'}];if(body.image)parts.push({inlineData:body.image});if(body.audio)parts.push({inlineData:body.audio});
  const request={systemInstruction:{parts:[{text:(body.audio?'You transcribe test audio only. Return JSON with kind reply and message equal to the transcript. If non-permitted language or unclear, message must request repeat. No tool actions.':system)+' Response language: '+body.language}]},contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:fields,required:['kind','message']},temperature:0.2,maxOutputTokens:2500}};
- const response=await fetcher(API,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(request),redirect:'error',signal:AbortSignal.timeout(25000)});
+ const response=await fetcher(API,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(request),redirect:'manual',signal:AbortSignal.timeout(25000)});
  if(!response.ok){const error=new Error(response.status===429?'Free quota exhausted. Try later. No paid fallback.':response.status===403?'Gemini key or free model access not enabled.':'Gemini unavailable. No paid fallback.');error.status=response.status;throw error}
  const data=await response.json(),text=data.candidates?.[0]?.content?.parts?.filter(x=>!x.thought).map(x=>x.text||'').join('');
  const result=validateResult(JSON.parse(text));if(body.audio&&result.kind!=='reply')throw Error('Unexpected voice response');return result;
