@@ -79,3 +79,21 @@ test('family approval must cover exact linked student records', () => {
   approval.families[0].students.push('ST1');
   assert.equal(assessFreshStart(inventory, approval).inventoryApproved, true);
 });
+
+test('separate legacy visitor collections participate in manifest and unresolved links block approval', () => {
+  const { inventory, approval } = fixture();
+  inventory.accounts.pop();
+  const alias = 'visitor-account-ab12@demo-school-a.firebaseapp.com';
+  inventory.users.find(row => row.uid === 'v').email = alias;
+  inventory.legacyVisitors = { visitorLogins: { tv1: { alias } },
+    visitorProfiles: { tv1: { uid: 'v' } }, visitorUids: { v: { id: 'tv1' } } };
+  let report = assessFreshStart(inventory);
+  assert.equal(report.visitorEvidence.matched, 1);
+  approval.inventorySha256 = report.inventorySha256;
+  assert.equal(assessFreshStart(inventory, approval).inventoryApproved, true);
+  inventory.legacyVisitors.visitorUids.unknown = { id: 'tv1' };
+  assert.throws(() => assessFreshStart(inventory, approval), /stale/);
+  report = assessFreshStart(inventory);
+  assert.equal(report.unresolvedVisitors, 1);
+  assert.equal(report.inventoryApproved, false);
+});
