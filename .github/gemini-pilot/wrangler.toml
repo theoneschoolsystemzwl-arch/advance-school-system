@@ -1,0 +1,5 @@
+name = "toss-s17-gemini-pilot"
+main = "worker.mjs"
+compatibility_date = "2026-12-10"
+[vars]
+FREE_ONLY = "false"
