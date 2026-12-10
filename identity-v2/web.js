@@ -79,6 +79,38 @@
     return node;
   }
 
+  function dashboardTable(headers, rows) {
+    const table = element('table');
+    const head = element('thead');
+    const header = element('tr');
+    for (const label of headers) header.append(element('th', label, { scope: 'col' }));
+    head.append(header);
+    const body = element('tbody');
+    for (const values of rows) {
+      const row = element('tr');
+      for (const value of values) row.append(element('td', String(value)));
+      body.append(row);
+    }
+    table.append(head, body);
+    return table;
+  }
+
+  function renderFamilyDashboard(area, dashboard) {
+    const amount = new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR' });
+    area.append(element('h3', 'Family fees'),
+      dashboardTable(['Month', 'Due', 'Paid', 'Balance', 'Discount', 'Advance'],
+        dashboard.fees.map(({ month, due, paid, balance, discount, advance }) =>
+          [month, ...[due, paid, balance, discount, advance].map(value => amount.format(value / 100))])));
+    area.append(element('h3', 'Attendance'));
+    const marks = { P: 'Present', A: 'Absent', L: 'Leave', H: 'Holiday', S: 'Sunday', '': 'Unmarked' };
+    for (const child of dashboard.children) {
+      const details = element('details');
+      details.append(element('summary', child.id + ' · ' + child.name + ' · ' + child.className),
+        dashboardTable(['Date', 'Status'], child.attendance.map(([date, mark]) => [date, marks[mark] || mark])));
+      area.append(details);
+    }
+  }
+
   function renderProfile({ user, children }) {
     const { area, status, dialog } = panel(limits[user.kind] + ' · ' + user.id);
     area.append(element('p', user.name));
@@ -87,6 +119,16 @@
       const list = element('ul');
       for (const child of children) list.append(element('li', child.id + ' · ' + child.name));
       area.append(element('h3', 'Children'), list);
+      const dashboard = element('section');
+      area.append(button('Fees and attendance', async () => {
+        dashboard.replaceChildren();
+        status.textContent = '';
+        try {
+          renderFamilyDashboard(dashboard, await api('/family/dashboard'));
+        } catch (error) {
+          status.textContent = error.message;
+        }
+      }), dashboard);
     }
     if (user.kind === 'EMP') {
       const result = element('p', null, { 'aria-live': 'polite' });
@@ -178,6 +220,28 @@
         });
         await refresh('Access saved for ' + row.id);
       });
+    }
+    if (row.kind === 'AC') {
+      const preview = element('section');
+      card.append(button('Review school dashboard', async () => {
+        preview.replaceChildren();
+        status.textContent = '';
+        try {
+          const { dashboard, digest } = await ownerCall('/owner/family-dashboard/preview', { internalId: row.internalId });
+          renderFamilyDashboard(preview, dashboard);
+          preview.append(button('Approve this dashboard for ' + row.id, async () => {
+            try {
+              await ownerCall('/owner/family-dashboard/approve', { internalId: row.internalId, digest });
+              preview.replaceChildren();
+              status.textContent = 'Dashboard approved for ' + row.id;
+            } catch (error) {
+              status.textContent = error.message;
+            }
+          }));
+        } catch (error) {
+          status.textContent = error.message;
+        }
+      }), preview);
     }
     if (row.kind !== 'ST') card.append(button('Generate password reset link', async () => {
       try {

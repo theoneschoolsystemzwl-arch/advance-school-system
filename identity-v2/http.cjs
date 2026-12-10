@@ -61,6 +61,9 @@ function createIdentityHandler({ service, auth, ownerUid, projectId, origin, res
         case '/profile':
           result = await service.profile(session);
           break;
+        case '/family/dashboard':
+          result = await service.readFamilyDashboard(session);
+          break;
         case '/school/record':
           result = await service.readSchoolRecord(session, body.id);
           break;
@@ -68,6 +71,14 @@ function createIdentityHandler({ service, auth, ownerUid, projectId, origin, res
           await service.logout(session);
           res.set('Set-Cookie', sessionCookie('') + '; Max-Age=0');
           result = { ok: true };
+          break;
+        case '/owner/family-dashboard/preview':
+          await verifyOwner(req);
+          result = await service.previewFamilyDashboard(body.internalId);
+          break;
+        case '/owner/family-dashboard/approve':
+          await verifyOwner(req);
+          result = await service.approveFamilyDashboard(body);
           break;
         case '/owner/list':
           await verifyOwner(req);

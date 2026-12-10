@@ -2,6 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const credentials = require('./credentials.cjs');
+const { familyDashboard } = require('./family-dashboard.cjs');
 
 const prefixes = new Set(['EMP', 'AC', 'ST', 'TV', 'PV']);
 const visitor = kind => kind === 'TV' || kind === 'PV';
@@ -34,6 +35,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now) {
   const records = db.collection('tossIdentityV2Records');
   const numbers = db.collection('tossIdentityV2Numbers');
   const attempts = db.collection('tossIdentityV2Attempts');
+  const legacyFamilyDashboards = db.collection('advanceFamilyDashboards');
   const get = async (tx, ref) => (await tx.get(ref)).data();
 
   function recordRef(internalId) {
@@ -55,6 +57,25 @@ function createIdentityService(db, allowedPermissions, clock = Date.now) {
 
   function requireActive(row) {
     requireCondition(row && (row.expiresAt === null || row.expiresAt > clock()), 401, 'Invalid or expired credentials');
+  }
+
+  async function linkedStudents(tx, family) {
+    const snapshot = await tx.get(records.where('familyInternalId', '==', family.internalId));
+    return snapshot.docs.map(doc => doc.data()).sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  async function prepareDashboard(tx, family) {
+    const projection = await get(tx, legacyFamilyDashboards.doc(family.id));
+    const prepared = familyDashboard(projection?.payload);
+    requireCondition(prepared, 404, 'No compatible school dashboard has been published for this family');
+    const students = await linkedStudents(tx, family);
+    const projected = prepared.dashboard.children;
+    requireCondition(students.length > 0 && students.length === projected.length &&
+      students.every((student, index) => student.id === projected[index].id &&
+        student.name.trim() === projected[index].name.trim()), 409, 'The V2 and school dashboard student rosters differ');
+    const roster = students.map(student => student.internalId);
+    const digest = credentials.hashToken(JSON.stringify([family.internalId, prepared.digest, roster]));
+    return { dashboard: prepared.dashboard, digest, roster };
   }
 
   return {
@@ -186,6 +207,41 @@ function createIdentityService(db, allowedPermissions, clock = Date.now) {
         requireActive(row);
         requireCondition(row.session?.digest === credentials.hashToken(token) && row.session.until > clock(), 401, 'Invalid session');
         return operation(tx, ref, row);
+      });
+    },
+
+    async previewFamilyDashboard(internalId) {
+      return db.runTransaction(async tx => {
+        const family = await get(tx, recordRef(internalId));
+        requireCondition(family?.kind === 'AC', 404, 'Family not found');
+        const { dashboard, digest } = await prepareDashboard(tx, family);
+        return { id: family.id, name: family.name, dashboard, digest };
+      });
+    },
+
+    async approveFamilyDashboard({ internalId, digest }) {
+      requireCondition(typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest), 400, 'Invalid dashboard fingerprint');
+      return db.runTransaction(async tx => {
+        const ref = recordRef(internalId);
+        const family = await get(tx, ref);
+        requireCondition(family?.kind === 'AC', 404, 'Family not found');
+        const prepared = await prepareDashboard(tx, family);
+        requireCondition(prepared.digest === digest, 409, 'School dashboard changed; review the new version');
+        tx.update(ref, { dashboardApproval: { digest, roster: prepared.roster } });
+        return { ok: true };
+      });
+    },
+
+    async readFamilyDashboard(session) {
+      return this.withSession(session, async (tx, _ref, family) => {
+        requireCondition(family.kind === 'AC', 403, 'Family session required');
+        const approval = family.dashboardApproval;
+        requireCondition(approval, 404, 'School dashboard is awaiting Owner review');
+        const prepared = await prepareDashboard(tx, family);
+        requireCondition(prepared.digest === approval.digest &&
+          JSON.stringify(prepared.roster) === JSON.stringify(approval.roster),
+        409, 'School dashboard changed and is awaiting Owner review');
+        return prepared.dashboard;
       });
     },
 

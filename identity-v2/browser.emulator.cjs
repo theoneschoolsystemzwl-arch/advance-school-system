@@ -95,6 +95,18 @@ test('Master identity UI enforces family ownership, employee grants and deletion
 
     const family = dialog.locator('details').filter({ hasText: 'AC1 · Fictional Browser Family' });
     await family.locator('summary').click();
+    const dashboardRef = db.doc('advanceFamilyDashboards/AC1');
+    const sourceDashboard = {
+      sessionId: 'fixture-session',
+      children: [{ id: 'ST1', name: 'Fictional Browser Child', className: 'Class One',
+        attendance: { '2026-12-01': 'P' } }],
+      fees: [{ month: '2026-12', due: 150000, paid: 50000, balance: 100000, discount: 0, advance: 0 }],
+      parents: [{ name: 'Private fixture parent', phone: 'private phone' }]
+    };
+    await dashboardRef.set({ payload: JSON.stringify(sourceDashboard) });
+    await family.getByRole('button', { name: 'Review school dashboard' }).click();
+    await family.getByRole('button', { name: 'Approve this dashboard for AC1' }).click();
+    await dialog.getByText('Dashboard approved for AC1', { exact: true }).waitFor();
     await family.getByRole('button', { name: 'Generate password reset link' }).click();
     const reset = family.getByLabel('Password reset link');
     await reset.waitFor();
@@ -115,6 +127,21 @@ test('Master identity UI enforces family ownership, employee grants and deletion
     });
     assert.equal(childRecord.status(), 200);
     assert.equal((await childRecord.json()).name, 'Fictional Browser Child');
+    await familyPage.getByRole('button', { name: 'Fees and attendance' }).click();
+    await familyPage.getByText('Family fees', { exact: true }).waitFor();
+    const dashboardResponse = await familyPage.request.post(origin + '/identity-v2-api/family/dashboard', {
+      headers: { Origin: origin }, data: { id: 'AC2' }
+    });
+    assert.equal(dashboardResponse.status(), 200);
+    const published = await dashboardResponse.json();
+    assert.deepEqual(published.children[0].attendance, [['2026-12-01', 'P']]);
+    assert.equal(published.fees[0].balance, 100000);
+    assert.equal(published.parents, undefined);
+    await dashboardRef.update({ payload: JSON.stringify({
+      ...sourceDashboard, fees: [{ ...sourceDashboard.fees[0], balance: 90000 }]
+    }) });
+    await familyPage.getByRole('button', { name: 'Fees and attendance' }).click();
+    await familyPage.getByText('School dashboard changed and is awaiting Owner review', { exact: true }).waitFor();
     const cookies = await familyPage.context().cookies();
     const session = cookies.find(cookie => cookie.name === '__session');
     assert(session?.httpOnly && session.secure && session.sameSite === 'Strict');
