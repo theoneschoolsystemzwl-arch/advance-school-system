@@ -14,7 +14,7 @@ function createServer({ db, auth, origin, projectId, ownerUid, permissions, prox
   app.disable('x-powered-by');
   app.set('trust proxy', proxyHops);
   app.use('/identity-v2-api', express.json({ limit: '8kb' }), createIdentityHandler({
-    service: createIdentityService(db, new Set([...schoolRecordPermissions, ...permissions]), Date.now, ownerUid), auth, ownerUid, projectId, origin,
+    service: createIdentityService(db, new Set([...schoolRecordPermissions, ...permissions]), Date.now, ownerUid, auth), auth, ownerUid, projectId, origin,
     resetPage: '/?identityReset=1',
     clientKey: req => req.ip && createHmac('sha256', rateKey).update(req.ip).digest('hex')
   }));

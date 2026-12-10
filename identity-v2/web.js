@@ -2,6 +2,7 @@
 
 (() => {
   const endpoint = '/identity-v2-api';
+  const feeRequests = new Map();
   const limits = { EMP: 'Employee', AC: 'Family', ST: 'Student', TV: 'Teacher visitor', PV: 'Parent visitor' };
 
   function element(tag, content, attrs = {}) {
@@ -145,6 +146,124 @@
     area.append(details);
   }
 
+  function storedFeeRequest(actorId) {
+    if (feeRequests.has(actorId)) return feeRequests.get(actorId);
+    try {
+      const value = JSON.parse(sessionStorage.getItem('toss-v2-fee-request:' + actorId) || 'null');
+      if (value?.requestId && value.id && value.monthKey) {
+        feeRequests.set(actorId, value);
+        return value;
+      }
+    } catch {}
+    return null;
+  }
+
+  function rememberFeeRequest(actorId, value) {
+    if (value) feeRequests.set(actorId, value);
+    else feeRequests.delete(actorId);
+    try {
+      const key = 'toss-v2-fee-request:' + actorId;
+      if (value) sessionStorage.setItem(key, JSON.stringify(value));
+      else sessionStorage.removeItem(key);
+    } catch {}
+  }
+
+  function feeEditor(area, status, user) {
+    const details = element('details');
+    details.append(element('summary', 'Family fee payment'));
+    const paymentArea = element('section');
+    let loadVersion = 0;
+    const lookup = form(details, status, [
+      field('Fee family ID', input('id', 'text', { required: '', maxlength: '11' })),
+      field('Fee month', input('monthKey', 'month', { required: '' }))
+    ], 'Load fees', async ({ id, monthKey }) => {
+      paymentArea.replaceChildren();
+      id = id.trim().toUpperCase();
+      const version = ++loadVersion;
+      const loaded = await api('/school/fees/read', { id, monthKey });
+      if (!lookup.isConnected || version !== loadVersion) return;
+      renderPayment(id, monthKey, loaded);
+    });
+    lookup.addEventListener('input', () => { loadVersion++; paymentArea.replaceChildren(); });
+    details.append(paymentArea);
+    area.append(details);
+
+    function renderPayment(id, monthKey, loaded) {
+      paymentArea.replaceChildren();
+      const money = new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR' });
+      paymentArea.append(element('p', 'Balance ' + money.format(loaded.row.balance / 100)));
+      if (loaded.lockedReason) {
+        paymentArea.append(element('p', loaded.lockedReason));
+        return;
+      }
+      const savedRequest = storedFeeRequest(user.internalId);
+      if (savedRequest && (savedRequest.id !== id || savedRequest.monthKey !== monthKey)) {
+        paymentArea.append(element('p', 'Confirm the pending payment for ' + savedRequest.id + ' · ' +
+          savedRequest.monthKey + ' before starting another payment'));
+        return;
+      }
+      const amount = input('amount', 'text', { required: '', inputmode: 'decimal', value: '0', autocomplete: 'off' });
+      const discount = input('discount', 'text', { required: '', inputmode: 'decimal',
+        value: (loaded.row.discount / 100).toFixed(2), autocomplete: 'off' });
+      const automatic = input('automatic', 'checkbox', { checked: '' });
+      const correction = input('correction', 'checkbox');
+      const feedback = element('p', null, { role: 'status' });
+      const controls = [field('Amount PKR', amount), field('Discount PKR', discount),
+        field('Save positive payment after 3 seconds', automatic)];
+      if (user.adminEqualToOwner) controls.push(field('Correction', correction));
+      let pending = savedRequest, saving = false, timer;
+      if (pending) { amount.value = pending.amount; discount.value = pending.discount; }
+      const paymentForm = form(paymentArea, feedback, controls, 'Save payment', async () => savePayment(false));
+      if (pending) {
+        for (const control of [amount, discount, automatic, correction]) control.disabled = true;
+        feedback.textContent = 'Retry Save payment to confirm the pending request';
+      }
+      paymentArea.append(feedback, button('Cancel scheduled save', () => {
+        clearTimeout(timer);
+        feedback.textContent = 'Scheduled save cancelled';
+      }));
+      function schedule() {
+        clearTimeout(timer);
+        if (pending || saving || !automatic.checked || !/^\d+(?:\.\d{1,2})?$/.test(amount.value) ||
+            Number(amount.value) <= 0 || correction.checked) return;
+        feedback.textContent = 'Saving in 3 seconds';
+        timer = setTimeout(() => {
+          if (paymentForm.isConnected) void savePayment(true);
+        }, 3000);
+      }
+      paymentForm.addEventListener('input', schedule);
+      async function savePayment(auto) {
+        clearTimeout(timer);
+        if (saving || !paymentForm.isConnected) return;
+        if (!pending && !auto && !window.confirm('Save this fee payment for ' + id + '?')) return;
+        pending ??= { id, monthKey, amount: amount.value, discount: discount.value,
+          expected: loaded.fingerprint, requestId: crypto.randomUUID(), correction: correction.checked };
+        rememberFeeRequest(user.internalId, pending);
+        saving = true;
+        for (const control of [amount, discount, automatic, correction]) control.disabled = true;
+        try {
+          const result = await api('/school/fees/save', pending);
+          pending = undefined;
+          rememberFeeRequest(user.internalId, null);
+          paymentArea.replaceChildren(element('p', 'Payment saved · Balance ' + money.format(result.row.balance / 100)));
+          if (result.receipt) {
+            paymentArea.append(element('p', 'Receipt ' + result.receipt.receiptNo),
+              element('p', 'Payment ' + money.format(result.receipt.delta / 100)));
+          }
+        } catch (error) {
+          if (error.status && error.status < 500) {
+            pending = undefined;
+            rememberFeeRequest(user.internalId, null);
+            for (const control of [amount, discount, automatic, correction]) control.disabled = false;
+          }
+          feedback.textContent = error.message + (pending ? ' · Retry Save payment to confirm the same request' : '');
+        } finally {
+          saving = false;
+        }
+      }
+    }
+  }
+
   function renderProfile({ user, children }) {
     const { area, status, dialog } = panel(limits[user.kind] + ' · ' + user.id);
     area.append(element('p', user.name));
@@ -175,6 +294,7 @@
           (record.designation ? ' · ' + record.designation : '');
       });
       area.append(result);
+      if (user.adminEqualToOwner || user.permissions.includes('fees.write')) feeEditor(area, status, user);
       if (user.adminEqualToOwner || user.permissions.some(permission => permission.startsWith('attendance.write:'))) {
         attendanceEditor(area, status);
       }
@@ -295,7 +415,7 @@
     }));
     card.append(button('Permanently delete', async event => {
       const message = row.kind === 'AC'
-        ? 'Permanently delete ' + row.id + ' and all linked V2 student records?'
+        ? 'Permanently delete ' + row.id + ', all linked children and their school records?'
         : 'Permanently delete ' + row.id + '?';
       if (!window.confirm(message)) return;
       const control = event.currentTarget;
@@ -422,7 +542,15 @@
   const release = document.getElementById('advance-installed-release');
   try {
     const info = JSON.parse(release.textContent);
-    if (info.edition !== 'master' || info.schoolId !== 'MASTER') return;
+    if (info.edition !== 'master' || info.schoolId !== 'MASTER') {
+      const activation = JSON.parse(document.getElementById('toss-identity-activation')?.textContent || 'null');
+      if (info.edition !== 'school' || !/^S(?:0[1-9]|1[0-7])$/.test(info.schoolId) ||
+          activation?.schema !== 1 || activation.schoolId !== info.schoolId ||
+          typeof activation.projectId !== 'string' || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(activation.projectId) ||
+          activation.projectId === 'advance-school-system-zwl-2026' ||
+          activation.origin !== 'https://' + activation.projectId + '.web.app' ||
+          location.origin !== activation.origin) return;
+    }
   } catch {
     return;
   }

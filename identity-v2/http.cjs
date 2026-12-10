@@ -1,5 +1,7 @@
 'use strict';
 
+const { LegacyDeletionError } = require('./legacy-deletion.cjs');
+const { SchoolFeeError } = require('./school-fees.cjs');
 const { IdentityError } = require('./service.cjs');
 
 // Firebase Hosting forwards only this cookie to a backend rewrite.
@@ -63,6 +65,12 @@ function createIdentityHandler({ service, auth, ownerUid, projectId, origin, res
           break;
         case '/family/dashboard':
           result = await service.readFamilyDashboard(session);
+          break;
+        case '/school/fees/read':
+          result = await service.schoolFees(session, body);
+          break;
+        case '/school/fees/save':
+          result = await service.schoolFees(session, body, true);
           break;
         case '/school/attendance/read':
           result = await service.schoolAttendance(session, body);
@@ -131,8 +139,9 @@ function createIdentityHandler({ service, auth, ownerUid, projectId, origin, res
       }
       return res.status(200).json(result);
     } catch (error) {
+      if (error.code === 'SCHOOL_DELETE_CONFLICT') return res.status(409).json({ error: error.message });
       if (error.code === 'IDENTITY_BUSY') return res.status(503).json({ error: 'Try again shortly' });
-      if (error instanceof IdentityError) return res.status(error.status).json({ error: error.message });
+      if ((error instanceof IdentityError || error instanceof SchoolFeeError || error instanceof LegacyDeletionError)) return res.status(error.status).json({ error: error.message });
       return res.status(500).json({ error: 'Identity service unavailable' });
     }
   };

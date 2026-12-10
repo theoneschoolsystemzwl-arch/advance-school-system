@@ -56,3 +56,30 @@ test('Firestore transaction isolation, concurrent issuance and private documents
     await deleteApp(app);
   }
 });
+
+test('new IDs reserve unmigrated school family numbers until their exact import', async () => {
+  const app = initializeApp({ projectId: 'demo-toss-identity-allocation' }, 'allocation-fixture');
+  const db = getFirestore(app);
+  const ownerUid = 'fixture-owner';
+  const snapshot = { academic: { familyRegistry: {
+    parents: { AC1: { number: 'AC1', name: 'Existing fictional family' } },
+    students: { ST1: { ad: 'ST1', account: 'AC1', name: 'Existing fictional child' } }
+  }, sessions: [] } };
+  try {
+    const root = db.doc('advanceOwnerWorkspace/' + ownerUid);
+    await root.set({ revision: 1, snapshot: JSON.stringify(snapshot) });
+    const service = createIdentityService(db, new Set(), Date.now, ownerUid);
+    const family = await service.create({ kind: 'AC', name: 'New fictional family' });
+    const student = await service.create({ kind: 'ST', name: 'New fictional child', familyInternalId: family.internalId });
+    assert.equal(family.id, 'AC2');
+    assert.equal(student.id, 'ST2');
+    const plan = await service.previewLegacyFamily('AC1');
+    const imported = await service.importLegacyFamily(plan);
+    assert.equal(imported.family.id, 'AC1');
+    assert.equal(imported.children[0].id, 'ST1');
+    assert.deepEqual(JSON.parse((await root.get()).data().snapshot), snapshot);
+  } finally {
+    await db.terminate();
+    await deleteApp(app);
+  }
+});

@@ -4,6 +4,9 @@ const { randomUUID } = require('node:crypto');
 const credentials = require('./credentials.cjs');
 const { readWorkspace } = require('./migration-audit.cjs');
 const { attendanceTarget, patchAttendance, publishAttendanceWorkspace, enrollmentIdentity, marks } = require('./school-attendance.cjs');
+const { readSchoolFees, readSchoolFeeDashboard, saveSchoolFees, parsePkrAmount } = require('./school-fees.cjs');
+const { deleteSchoolIdentity } = require('./school-deletion.cjs');
+const { deleteLegacyIdentity } = require('./legacy-deletion.cjs');
 const { legacyEmployee } = require('./staff-migration.cjs');
 const { legacyFamily } = require('./family-migration.cjs');
 const { familyDashboard } = require('./family-dashboard.cjs');
@@ -35,7 +38,7 @@ function summary(row) {
   return { internalId, id, kind, name, familyInternalId, expiresAt, designation, permissions, adminEqualToOwner };
 }
 
-function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUid) {
+function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUid, auth) {
   const records = db.collection('tossIdentityV2Records');
   const numbers = db.collection('tossIdentityV2Numbers');
   const attempts = db.collection('tossIdentityV2Attempts');
@@ -63,7 +66,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
   }
 
   function requireActive(row) {
-    requireCondition(row && (row.expiresAt === null || row.expiresAt > clock()), 401, 'Invalid or expired credentials');
+    requireCondition(row && !row.deleting && (row.expiresAt === null || row.expiresAt > clock()), 401, 'Invalid or expired credentials');
   }
 
   async function linkedStudents(tx, family) {
@@ -140,12 +143,23 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
         const familyRef = kind === 'ST' ? recordRef(familyInternalId) : null;
         if (familyRef) {
           const family = await get(tx, familyRef);
-          requireCondition(family?.kind === 'AC', 400, 'A valid family is required');
+          requireCondition(family?.kind === 'AC' && !family.deleting, 400, 'A valid family is required');
         }
         const allocator = numbers.doc('allocator-' + kind);
         const allocation = await get(tx, allocator);
         const used = await tx.get(numbers.where('kind', '==', kind));
         const occupied = new Set(used.docs.map(doc => doc.data().number));
+        if (ownerWorkspace && ['AC', 'ST'].includes(kind)) {
+          const root = await tx.get(ownerWorkspace);
+          if (root.exists) {
+            const { snapshot } = await readWorkspace(ownerWorkspace, db, tx);
+            const registry = snapshot.academic?.familyRegistry || {};
+            const legacyIds = Object.keys(kind === 'AC' ? registry.parents || {} : registry.students || {});
+            for (const id of legacyIds) {
+              if (new RegExp('^' + kind + '[1-9][0-9]{0,8}$').test(id)) occupied.add(Number(id.slice(2)));
+            }
+          }
+        }
         let number = 1;
         while (occupied.has(number)) number++;
         const id = kind + number;
@@ -178,6 +192,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
         requireCondition(aliases.every(alias => !alias.exists), 409, 'A family or student number already exists in V2');
         const family = newRecord('AC', id, plan.name, randomUUID());
         if (plan.legacyAuth) family.legacyAuth = plan.legacyAuth;
+        family.importedFromLegacy = true;
         const children = plan.students.map(student => newRecord('ST', student.id, student.name, randomUUID(), family.internalId));
         for (const [index, row] of [family, ...children].entries()) {
           tx.create(aliasRefs[index], { internalId: row.internalId, kind: row.kind, number: Number(row.id.slice(2)) });
@@ -208,6 +223,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
         const row = newRecord('EMP', plan.id, plan.name, randomUUID());
         row.designation = plan.role;
         row.legacyAuth = plan.legacyAuth;
+        row.importedFromLegacy = true;
         tx.create(aliasRef, { internalId: row.internalId, kind: row.kind, number: Number(row.id.slice(3)) });
         tx.create(records.doc(row.internalId), row);
         tx.set(allocatorRef, { revision: (allocator?.revision ?? 0) + 1 });
@@ -228,7 +244,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
       return db.runTransaction(async tx => {
         const ref = recordRef(internalId);
         const row = await get(tx, ref);
-        requireCondition(row?.kind === 'EMP', 404, 'Employee not found');
+        requireCondition(row?.kind === 'EMP' && !row.deleting, 404, 'Employee not found');
         const changes = { designation: designation.trim(), permissions: [...new Set(permissions)], adminEqualToOwner };
         tx.update(ref, { ...changes, session: null, lastSuccessfulLoginAt: null });
         return summary({ ...row, ...changes });
@@ -236,20 +252,86 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
     },
 
     async remove(internalId) {
-      return db.runTransaction(async tx => {
-        const target = await get(tx, recordRef(internalId));
-        requireCondition(target && prefixes.has(target.kind), 404, 'Identity not found');
-        const children = target.kind === 'AC'
-          ? (await tx.get(records.where('familyInternalId', '==', internalId))).docs.map(doc => doc.data())
-          : [];
-        const deleted = [target, ...children];
-        requireCondition(deleted.length <= 250, 409, 'Family exceeds transaction capacity');
-        for (const row of deleted) {
-          tx.delete(records.doc(row.internalId));
-          tx.delete(numbers.doc(row.id));
+      const ref = recordRef(internalId);
+      const target = await db.runTransaction(async tx => {
+        const row = await get(tx, ref);
+        requireCondition(row && prefixes.has(row.kind), 404, 'Identity not found');
+        if (row.deleting) return row;
+        const children = row.kind === 'AC' ? await linkedStudents(tx, row) : [];
+        requireCondition(children.every(child => !child.deleting), 409, 'A child deletion is still in progress');
+        let schoolBinding;
+        if (row.kind === 'ST') {
+          const family = await get(tx, recordRef(row.familyInternalId));
+          requireCondition(!family?.deleting, 409, 'Family deletion is in progress');
+          const approval = family?.dashboardApproval;
+          const index = approval?.roster.indexOf(row.internalId) ?? -1;
+          if (index >= 0) schoolBinding = { familyId: family.id, sessionId: approval.sessionId,
+            enrollmentIdentity: approval.attendance?.[index] };
         }
-        return deleted.map(summary);
+        const boundRow = schoolBinding ? { ...row, schoolBinding } : row;
+        if (ownerWorkspace && ['AC', 'ST', 'EMP'].includes(row.kind)) {
+          const workspace = await readWorkspace(ownerWorkspace, db, tx);
+          deleteSchoolIdentity(workspace.snapshot, boundRow, children);
+        }
+        const changes = { deleting: true, session: null, reset: null, lastSuccessfulLoginAt: null };
+        if (schoolBinding) changes.schoolBinding = schoolBinding;
+        tx.update(ref, changes);
+        return { ...boundRow, ...changes };
       });
+      if (target.legacyAuth) {
+        requireCondition(auth, 503, 'Legacy authentication cleanup is unavailable');
+        await deleteLegacyIdentity(db, auth, ownerUid, target);
+      }
+      if (ownerWorkspace && ['AC', 'ST', 'EMP'].includes(target.kind)) {
+        await db.runTransaction(async tx => {
+          const row = await get(tx, ref);
+          if (!row || row.schoolDeleted) return;
+          const children = row.kind === 'AC' ? await linkedStudents(tx, row) : [];
+          const workspace = await readWorkspace(ownerWorkspace, db, tx);
+          const candidate = deleteSchoolIdentity(workspace.snapshot, row, children);
+          if (JSON.stringify(candidate) !== JSON.stringify(workspace.snapshot)) {
+            await publishAttendanceWorkspace(tx, ownerWorkspace, { ...workspace, snapshot: candidate }, new Date(clock()));
+          }
+          tx.update(ref, { schoolDeleted: true });
+        });
+      }
+      const removed = [];
+      if (target.kind === 'AC') {
+        let batch;
+        do {
+          batch = await db.runTransaction(async tx => {
+            const family = await get(tx, ref);
+            requireCondition(family?.deleting, 409, 'Family deletion changed');
+            const children = (await tx.get(records.where('familyInternalId', '==', internalId).limit(200)))
+              .docs.map(doc => doc.data());
+            for (const child of children) {
+              tx.delete(records.doc(child.internalId));
+              tx.delete(numbers.doc(child.id));
+            }
+            return children.map(summary);
+          });
+          removed.push(...batch);
+        } while (batch.length > 0);
+      }
+      await db.runTransaction(async tx => {
+        const row = await get(tx, ref);
+        if (!row) return;
+        requireCondition(row.deleting, 409, 'Identity deletion changed');
+        if (row.kind === 'ST') {
+          const familyRef = recordRef(row.familyInternalId);
+          const family = await get(tx, familyRef);
+          const approval = family?.dashboardApproval;
+          const index = approval?.roster.indexOf(row.internalId) ?? -1;
+          if (index >= 0) {
+            tx.update(familyRef, { dashboardApproval: { ...approval,
+              roster: approval.roster.filter((_id, position) => position !== index),
+              attendance: approval.attendance.filter((_id, position) => position !== index) } });
+          }
+        }
+        tx.delete(ref);
+        tx.delete(numbers.doc(row.id));
+      });
+      return [summary(target), ...removed];
     },
 
     async issueReset(internalId) {
@@ -317,7 +399,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
     async previewFamilyDashboard(internalId) {
       return db.runTransaction(async tx => {
         const family = await get(tx, recordRef(internalId));
-        requireCondition(family?.kind === 'AC', 404, 'Family not found');
+        requireCondition(family?.kind === 'AC' && !family.deleting, 404, 'Family not found');
         const { dashboard, reviewDigest } = await prepareDashboardApproval(tx, family);
         return { id: family.id, name: family.name, dashboard, digest: reviewDigest };
       });
@@ -328,7 +410,7 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
       return db.runTransaction(async tx => {
         const ref = recordRef(internalId);
         const family = await get(tx, ref);
-        requireCondition(family?.kind === 'AC', 404, 'Family not found');
+        requireCondition(family?.kind === 'AC' && !family.deleting, 404, 'Family not found');
         const prepared = await prepareDashboardApproval(tx, family);
         requireCondition(prepared.reviewDigest === digest, 409, 'School dashboard changed; review the new version');
         tx.update(ref, { dashboardApproval: { digest: prepared.digest, roster: prepared.roster,
@@ -342,11 +424,52 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
         requireCondition(family.kind === 'AC', 403, 'Family session required');
         const approval = family.dashboardApproval;
         requireCondition(approval, 404, 'School dashboard is awaiting Owner review');
-        const prepared = await prepareDashboard(tx, family);
-        requireCondition(prepared.digest === approval.digest &&
-          JSON.stringify(prepared.roster) === JSON.stringify(approval.roster),
-        409, 'School dashboard changed and is awaiting Owner review');
-        return prepared.dashboard;
+        if (!ownerWorkspace) {
+          const prepared = await prepareDashboard(tx, family);
+          requireCondition(JSON.stringify(prepared.roster) === JSON.stringify(approval.roster),
+            409, 'Family enrollment changed and needs Owner review');
+          return prepared.dashboard;
+        }
+        const workspace = await readWorkspace(ownerWorkspace, db, tx);
+        const students = await linkedStudents(tx, family);
+        const binding = { family, students, approval };
+        const fees = readSchoolFeeDashboard(workspace.snapshot, binding);
+        const schoolSession = workspace.snapshot.academic.sessions.find(row => row.id === approval.sessionId);
+        const children = students.map(child => {
+          const enrollment = schoolSession.familyEnrollments[child.id];
+          const schoolClass = schoolSession.classes?.find(row => row.id === enrollment.classId);
+          const attendance = { ...schoolSession.advanceAttendance?.student?.[child.id],
+            ...schoolSession.tossAttendance?.student?.[child.id] };
+          return { id: child.id, name: child.name, className: schoolClass?.name || enrollment.classId,
+            attendance: Object.entries(attendance)
+              .filter(([date, mark]) => /^\d{4}-\d{2}-\d{2}$/.test(date) && ['P','A','L','H','S',''].includes(mark))
+              .sort(([a], [b]) => b.localeCompare(a)) };
+        });
+        return { sessionId: schoolSession.id, fees, children };
+      });
+    },
+
+    async schoolFees(session, input, write = false) {
+      requireCondition(typeof input.id === 'string' && /^AC[1-9][0-9]{0,8}$/.test(input.id),
+        400, 'Invalid fee family ID');
+      requireCondition(ownerWorkspace, 503, 'School workspace is unavailable');
+      return this.withSession(session, async (tx, _ref, actor) => {
+        requireCondition(actor.kind === 'EMP' && (actor.adminEqualToOwner === true ||
+          (allowedPermissions.has('fees.write') && actor.permissions.includes('fees.write'))),
+        403, 'Fee access denied');
+        const alias = await get(tx, numbers.doc(input.id));
+        const family = alias && await get(tx, recordRef(alias.internalId));
+        requireCondition(family?.kind === 'AC' && !family.deleting && family.id === input.id, 404, 'Family not found');
+        const students = await linkedStudents(tx, family);
+        const binding = { family, students, approval: family.dashboardApproval };
+        const workspace = await readWorkspace(ownerWorkspace, db, tx);
+        const now = new Date(clock());
+        if (!write) return readSchoolFees(workspace.snapshot, binding, input.monthKey, now, actor);
+        const values = { ...input, amountCents: parsePkrAmount(input.amount),
+          discountCents: parsePkrAmount(input.discount) };
+        const result = saveSchoolFees(workspace.snapshot, binding, values, actor, now);
+        if (result.changed) await publishAttendanceWorkspace(tx, ownerWorkspace, workspace, now);
+        return result;
       });
     },
 
@@ -363,12 +486,12 @@ function createIdentityService(db, allowedPermissions, clock = Date.now, ownerUi
         403, 'Attendance access denied');
         const alias = await get(tx, numbers.doc(id));
         const student = alias && await get(tx, recordRef(alias.internalId));
-        requireCondition(student?.kind === 'ST' && student.id === id, 404, 'Student not found');
+        requireCondition(student?.kind === 'ST' && !student.deleting && student.id === id, 404, 'Student not found');
         const family = await get(tx, recordRef(student.familyInternalId));
         const approval = family?.dashboardApproval;
         const rosterIndex = approval?.roster.indexOf(student.internalId) ?? -1;
         const approvedEnrollment = approval?.attendance?.[rosterIndex];
-        requireCondition(family?.kind === 'AC' && approval?.sessionId && approvedEnrollment,
+        requireCondition(family?.kind === 'AC' && !family.deleting && approval?.sessionId && approvedEnrollment,
           409, 'The student enrollment needs Owner review');
         const workspace = await readWorkspace(ownerWorkspace, db, tx);
         requireCondition(enrollmentIdentity(workspace.snapshot, approval.sessionId, family.id, id) === approvedEnrollment,

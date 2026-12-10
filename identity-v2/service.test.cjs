@@ -14,8 +14,9 @@ function database() {
       const rows = new Map();
       collections.set(name, rows);
       const snapshot = key => ({ data: () => structuredClone(rows.get(key)) });
-      const query = predicate => ({
-        get: async () => ({ docs: [...rows.keys()].filter(key => predicate(rows.get(key))).map(snapshot) })
+      const query = (predicate, maximum = Infinity) => ({
+        get: async () => ({ docs: [...rows.keys()].filter(key => predicate(rows.get(key))).slice(0, maximum).map(snapshot) }),
+        limit: maximum => query(predicate, maximum)
       });
       return {
         doc: key => ({
@@ -201,4 +202,20 @@ test('school record access follows current grants and internal family ownership'
   assert.equal((await service.readSchoolRecord(adminSession, visitor.id)).kind, 'TV');
   await service.setEmployeeAccess({ ...access, adminEqualToOwner: false });
   await assert.rejects(service.readSchoolRecord(adminSession, visitor.id), { status: 401 });
+});
+
+test('permanent deletion completes for a family exceeding a single transaction batch', async () => {
+  const service = createIdentityService(database(), new Set());
+  const family = await service.create({ kind: 'AC', name: 'Large fictional family' });
+  for (let index = 0; index < 251; index++) {
+    await service.create({ kind: 'ST', name: 'Fictional child ' + index, familyInternalId: family.internalId });
+  }
+  const deleted = await service.remove(family.internalId);
+  assert.equal(deleted.length, 252);
+  assert.deepEqual(await service.list(), []);
+  const next = await service.create({ kind: 'AC', name: 'Replacement family' });
+  const child = await service.create({ kind: 'ST', name: 'Replacement child', familyInternalId: next.internalId });
+  assert.equal(next.id, 'AC1');
+  assert.equal(child.id, 'ST1');
+  assert.notEqual(next.internalId, family.internalId);
 });

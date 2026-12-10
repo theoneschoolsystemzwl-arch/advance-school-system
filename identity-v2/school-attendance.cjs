@@ -82,16 +82,28 @@ async function publishAttendanceWorkspace(tx, ref, workspace, updatedAt) {
   const chunks = new Map();
   const ids = parts.map(content => {
     const id = 'g' + createHash('sha256').update(content).digest('hex').slice(0, 32) + '-0';
+    if (chunks.has(id) && chunks.get(id) !== content) throw new Error('School workspace chunk mismatch');
     chunks.set(id, content);
     return id;
   });
-  const refs = [...chunks.keys()].map(id => ref.collection('chunks').doc(id));
-  const snapshots = await tx.getAll(...refs);
-  for (const snap of snapshots) {
-    if (snap.exists && snap.data().content !== chunks.get(snap.id)) throw new Error('School workspace chunk mismatch');
-  }
-  for (const snap of snapshots) {
-    if (!snap.exists) tx.create(snap.ref, { content: chunks.get(snap.id), createdAt: updatedAt });
+  const pending = [...chunks];
+  // Each immutable chunk commits separately so a large workspace cannot exceed
+  // Firestore's 10 MiB transaction limit. The caller's transaction retains the
+  // session and workspace reads and atomically publishes only the new manifest.
+  for (let start = 0; start < pending.length; start += 8) {
+    const results = await Promise.allSettled(pending.slice(start, start + 8).map(([id, content]) => {
+      const chunkRef = ref.collection('chunks').doc(id);
+      return ref.firestore.runTransaction(async chunkTx => {
+        const previous = await chunkTx.get(chunkRef);
+        if (previous.exists) {
+          if (previous.data().content !== content) throw new Error('School workspace chunk mismatch');
+          return;
+        }
+        chunkTx.create(chunkRef, { content, createdAt: updatedAt });
+      });
+    }));
+    const failure = results.find(result => result.status === 'rejected');
+    if (failure) throw failure.reason;
   }
   tx.set(ref, { format: 3, chunkIds: ids, revision, updatedAt });
 }
