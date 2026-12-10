@@ -59,3 +59,38 @@ html[data-toss-design][data-language] body #root#root#root#root#root#root .studi
   grid-template-columns:repeat(var(--school-theme-columns,3),minmax(0,1fr))!important;
  }
 }
+
+/* Additional dashboard arrangements share the same keyboard and module navigation. */
+@media screen {
+ html:is([data-toss-design=horizon],[data-toss-design=editorial],[data-toss-design=gallery],[data-toss-design=ledger],[data-toss-design=focus],[data-toss-design=command])[data-language] body #root#root#root#root#root#root .studio-launch-grid{grid-template-columns:var(--layout-columns)!important}
+ html[data-toss-design=horizon]{--layout-columns:minmax(0,1.35fr) minmax(0,1fr)}
+ html[data-toss-design=editorial]{--layout-columns:minmax(0,1fr)}
+ html[data-toss-design=gallery]{--layout-columns:repeat(2,minmax(0,1fr))}
+ html[data-toss-design=ledger]{--layout-columns:minmax(0,1fr)}
+ html[data-toss-design=focus]{--layout-columns:repeat(2,minmax(0,1fr))}
+ html[data-toss-design=command]{--layout-columns:repeat(2,minmax(0,1fr))}
+ html[data-toss-design=editorial][data-language] body #root#root#root#root#root#root .studio-launch-grid .studio-launch:first-child,
+ html[data-toss-design=focus][data-language] body #root#root#root#root#root#root .studio-launch-grid .studio-launch:first-child{grid-column:1/-1;min-block-size:112px!important}
+ html[data-toss-design=gallery][data-language] body #root#root#root#root#root#root .studio-launch-grid .studio-launch:nth-child(3n+1){grid-column:span 2}
+ html[data-toss-design=ledger][data-language] body #root#root#root#root#root#root .studio-launch-grid .studio-launch{min-block-size:60px!important;border-radius:4px!important}
+ html[data-toss-design=ledger][data-language] body #root#root#root#root#root#root .studio-launch-grid .studio-launch:nth-child(even){background:var(--appearance-raised)!important}
+ html[data-toss-design=command][data-language] body #root#root#root#root#root#root .studio-launch-grid .studio-launch{display:flex!important;flex-direction:column;align-items:flex-start}
+ html[data-toss-design=horizon] #dialog .school-login-intro{align-items:flex-start;text-align:start}
+ html[data-toss-design=editorial] #dialog .school-login-intro{border-radius:2px;border-inline-start:4px solid var(--appearance-accent)}
+ html[data-toss-design=gallery] #dialog .school-login-intro{background:linear-gradient(155deg,var(--appearance-header) 55%,var(--appearance-nav) 55%)!important}
+ html[data-toss-design=ledger] #dialog .school-login-intro{border-radius:0;padding-block:8px}
+ html[data-toss-design=focus] #dialog .school-login-intro{padding-block:34px}
+ html[data-toss-design=command] #dialog .school-login-intro{align-items:flex-end;text-align:end;border-block-start:4px solid var(--appearance-accent)}
+ #toss-design-studio .design-mini[data-mini=horizon]{grid-template-columns:2fr 1fr}
+ #toss-design-studio .design-mini[data-mini=editorial]{grid-template-columns:1fr}
+ #toss-design-studio .design-mini[data-mini=gallery] i:nth-child(2){grid-row:span 2}
+ #toss-design-studio .design-mini[data-mini=ledger]{grid-template-columns:1fr;gap:2px}
+ #toss-design-studio .design-mini[data-mini=focus] i:first-child{height:16px}
+ #toss-design-studio .design-mini[data-mini=command]{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media screen and (min-width:1024px) {
+
+ html[data-toss-design=gallery]{--layout-columns:repeat(3,minmax(0,1fr))}
+ html[data-toss-design=editorial]{--layout-columns:repeat(2,minmax(0,1fr))}
+ html[data-toss-design=command]{--layout-columns:repeat(6,minmax(0,1fr))}
+}

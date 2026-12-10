@@ -1,4 +1,4 @@
-"""Final shared appearance layer: 6 layouts, 12 new colors, existing authorization."""
+"""Final shared appearance layer: 12 layouts, 12 new colors, existing authorization."""
 from pathlib import Path
 import json, re, subprocess
 HERE=Path(__file__).resolve().parent
@@ -19,6 +19,19 @@ THEMES=[
  ('Indigo Ink','انڈیگو اِنک','dark','#11132d','#eef0ff','#adb6ff','#5448a6',2,16),
 ]
 STYLES=[('classic','Master Crystal Classic','ماسٹر کرسٹل کلاسک'),('seventeen','School 17 Crystal Studio','سکول سترہ کرسٹل'),('erp','Executive ERP Crystal','ایگزیکٹو ای آر پی'),('bento','Crystal Bento Grid','کرسٹل بینٹو گرڈ'),('crystal','Digital Crystal Glass','ڈیجیٹل کرسٹل گلاس'),('luxe','Crystal Pro Max 2026','کرسٹل پرو میکس 2026')]
+# The retired Premium design codes are already accepted in every live school.
+# Store the extra layout in uiDesign and its independent palette in uiTheme.
+EXTRA_STYLES=[
+ ('horizon','Horizon Split','ہورائزن اسپلٹ','desert-atlas'),
+ ('editorial','Editorial Stack','ایڈیٹوریل اسٹیک','alpine-paper'),
+ ('gallery','Gallery Mosaic','گیلری موزیک','midnight-jewel'),
+ ('ledger','Ledger Rows','لیجر قطاریں','noir-aurora'),
+ ('focus','Focus Board','فوکس بورڈ','velvet-lounge'),
+ ('command','Command Console','کمانڈ کنسول','cosmic-onyx'),
+]
+STYLES += [entry[:3] for entry in EXTRA_STYLES]
+LAYOUT_CODES={style:code for style,_,_,code in EXTRA_STYLES}
+
 def mix(base, tint, amount):
     return '#'+''.join(
         f'{round(int(base[i:i+2],16)*(1-amount)+int(tint[i:i+2],16)*amount):02x}'
@@ -51,14 +64,26 @@ def markup(source, palettes):
     source,n=re.subn(r'const advanceThemePresets=\[.*?\];','const advanceThemePresets='+json.dumps(client,ensure_ascii=False,separators=(',',':'))+';',source,count=1,flags=re.S);assert n==1
     styles=[dict(id=i,name=n,ur=u,names=None) for i,n,u in STYLES]
     source,n=re.subn(r'const advanceDesignStyles=\[.*?\];','const advanceDesignStyles='+json.dumps(styles,ensure_ascii=False,separators=(',',':'))+';',source,count=1,flags=re.S);assert n==1
-    source=replace_once(source,"?{id,theme}:null;","?{id:id==='premium'?'luxe':id,theme}:null;")
+    source=replace_once(source,'function advanceDesignParse(value){',
+        'const advanceLayoutCodes='+json.dumps(LAYOUT_CODES,separators=(',',':'))+';\n'
+        'function advanceDesignParse(value,palette){const layouts='+json.dumps({code:style for style,code in LAYOUT_CODES.items()},separators=(',',':'))+';')
+    source=replace_once(source,"/^(classic|seventeen|erp|bento|crystal|premium|luxe)$/.test(id||'')",
+        "/^(%s|premium)$/.test(id||'')" % "|".join(style for style,_,_ in STYLES))
+    source=replace_once(source,"?{id,theme}:null;",
+        "?{id:id==='premium'?(layouts[theme]||'luxe'):id,"
+        "theme:id==='premium'&&layouts[theme]&&palette&&advanceDesignIds.includes(palette)?palette:theme}:null;")
+    source=replace_once(source,"const d=advanceDesignParse(advanceDesignOwn()?S?.school?.uiDesign:BOOT.publicBranding?.uiDesign);",
+        "const branding=advanceDesignOwn()?S?.school:BOOT.publicBranding;const d=advanceDesignParse(branding?.uiDesign,branding?.uiTheme);")
+    source=replace_once(source,"S.school.uiDesign=id+':'+theme;",
+        "S.school.uiDesign=advanceLayoutCodes[id]?'premium:'+advanceLayoutCodes[id]:id+':'+theme;")
+    source=replace_once(source,"advanceDesignDefault[id]);","(advanceDesignDefault[id]||advanceLayoutCodes[id]));")
     source=replace_once(source,"return !d||d.id==='classic'?{id:'classic',theme:advanceThemeSaved()}:d;","return !d?{id:'luxe',theme:advanceThemeSaved()}:d.id==='classic'?{id:'classic',theme:advanceThemeSaved()}:d;")
-    source=replace_once(source,"Design Studio · 7 Styles","Crystal Design Studio · 6 Styles")
+    source=replace_once(source,"Design Studio · 7 Styles","Crystal Design Studio · 12 Layouts")
     source=replace_once(source,"if(id==='classic')S.school.uiTheme=theme;","S.school.uiTheme=theme;")
     source=replace_once(source,"if(!advanceSchoolOwnerAuthority()||!ownerSettingsOpen||advanceDesignBusy||!advanceDesignParse(id+':'+theme))return false;","if(!advanceSchoolOwnerAuthority()||!ownerSettingsOpen||advanceDesignBusy||!advanceDesignStyles.some(s=>s.id===id)||!advanceDesignParse(id+':'+theme))return false;")
-    # One picker for all 72 combinations; no separate Classic theme menu.
+    # One picker for all 144 combinations; no separate Classic theme menu.
     source=replace_once(source,'ownerSettingsDashboard()+advanceDesignPanel()+(advanceDesignSaved().id==="classic"?advanceThemePanel():"")','ownerSettingsDashboard()+advanceDesignPanel()')
-    # All six designs can use the existing scope-checked actions, rather than mock or duplicate destinations.
+    # All twelve designs can use the existing scope-checked actions, rather than mock or duplicate destinations.
     old="['seventeen','bento'].includes(advanceDesignSaved().id)"
     assert source.count(old)==2
     source=source.replace(old,"advanceDesignStyles.some(s=>s.id===advanceDesignSaved().id)")
@@ -67,7 +92,7 @@ def markup(source, palettes):
     source=replace_once(source,"+' · 12 Themes</h3>","+' · 12 Colors</h3>")
     return source
 def rules(palettes):
-    lines=['/* VIP Crystal Pro Max • six design layouts, twelve coordinated palettes */','@media screen {']
+    lines=['/* VIP Crystal Pro Max • twelve layouts, twelve coordinated palettes */','@media screen {']
     fields={'paper':'paper','surface':'surface','raised':'raised','edge':'edge','accent':'accent','ink':'ink','on-accent':'onAccent','header':'header','detail':'detail','nav':'nav','ribbon':'ribbon','field':'field','muted':'muted','header-ink':'headerInk','line':'edge','secondary':'secondary','glow':'glow'}
     for p in palettes:
         i=p['id']
@@ -88,11 +113,22 @@ def apply(root):
     # Update palette startup metadata and normalize retired Premium Executive to Pro Max.
     data={k['id']:{'mode':k['mode'],'style':k['style'],'paper':k['paper']} for k in palettes}
     s,n=re.subn(r'const themes=\{.*?\};','const themes='+json.dumps(data,separators=(',',':'))+';',s,count=1,flags=re.S);assert n==1
-    s=replace_once(s,"const a=typeof v==='string'?v.split(':'):[];","const a=typeof v==='string'?v.split(':'):[];if(a[0]==='premium')a[0]='luxe';")
+    startup_codes=json.dumps({code:style for style,code in LAYOUT_CODES.items()},separators=(',',':'))
+    s=replace_once(s,"window.AdvanceApplyStartupDesign=function(v){",
+        "const layouts="+startup_codes+";window.AdvanceApplyStartupDesign=function(v,palette){")
+    s=replace_once(s,"const a=typeof v==='string'?v.split(':'):[];",
+        "const a=typeof v==='string'?v.split(':'):[];if(a[0]==='premium'&&a.length===2){"
+        "const extra=layouts[a[1]];a[0]=extra||'luxe';if(extra&&valid.themes.includes(palette))a[1]=palette;}")
     s=replace_once(s,"d.tossDesign='classic';delete d.tossDesignTheme;return false;","d.tossDesign='luxe';d.tossDesignTheme=d.advanceTheme||'prism-ocean';return false;")
     s=replace_once(s,"d.advanceMode=(a[0]==='premium'||(a[0]==='luxe'?i>=6:(a[0]==='erp'?[1,7,11]:[0,5,11]).includes(i)))?'dark':'light';","d.advanceMode=document.documentElement.dataset.advanceMode||'dark';")
-    # Remove the retired layout from the startup list, while allowing above migration alias.
-    s=replace_once(s,'"styles":["classic","seventeen","erp","bento","crystal","premium","luxe"]','"styles":["classic","seventeen","erp","bento","crystal","luxe"]')
+    s=replace_once(s,'"styles":["classic","seventeen","erp","bento","crystal","premium","luxe"]',
+        '"styles":'+json.dumps([style for style,_,_ in STYLES],separators=(',',':')))
+    s=replace_once(s,"try{window.AdvanceApplyStartupDesign(JSON.parse(localStorage.getItem('toss-public-branding-v1')||'null')?.uiDesign)}catch{}",
+        "try{const branding=JSON.parse(localStorage.getItem('toss-public-branding-v1')||'null');"
+        "window.AdvanceApplyStartupDesign(branding?.uiDesign,branding?.uiTheme)}catch{}")
+    p.write_text(s)
+    p=root/'bootstrap.js';s=p.read_text()
+    s=replace_once(s,"window.AdvanceApplyStartupDesign?.(p.uiDesign);","window.AdvanceApplyStartupDesign?.(p.uiDesign,p.uiTheme);")
     p.write_text(s)
     p=root/'compact.css';s=p.read_text()
     # Extend the existing desktop layout to S17 too. No changes to phone layout or printing.

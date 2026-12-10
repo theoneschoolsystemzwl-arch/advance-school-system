@@ -7,8 +7,8 @@ const c={S:{school:{}},BOOT:{mode:'owner',cloud:true,publicBranding:{},flush:asy
 c.owner=()=>c.auth.role==='Owner';c.advanceSchoolOwnerAuthority=()=>c.owner()||(c.auth.role==='Admin'&&c.BOOT.adminProfile.fullOwnerAuthority===true);
 vm.createContext(c);vm.runInContext(src.slice(start,end),c);const get=x=>vm.runInContext(x,c);
 (async()=>{
- assert.equal(get('advanceDesignStyles.length'),6);assert.equal(get('advanceThemePresets.length'),12);
- assert.equal(get('advanceDesignPanel().match(/data-design-style=/g).length'),6);
+ assert.equal(get('advanceDesignStyles.length'),12);assert.equal(get('advanceThemePresets.length'),12);
+ assert.equal(get('advanceDesignPanel().match(/data-design-style=/g).length'),12);
  assert.equal(get('advanceDesignPanel().match(/data-design-theme=/g).length'),12);
  assert.equal(get('advanceDesignSaved().id'),'luxe');
  assert.equal(get('advanceDesignParse("premium:prism-ocean").id'),'luxe');
@@ -32,7 +32,19 @@ vm.createContext(c);vm.runInContext(src.slice(start,end),c);const get=x=>vm.runI
  c.auth.role='Teacher';c.BOOT.adminProfile.fullOwnerAuthority=true;
  assert.equal(await get('advanceDesignSelect("luxe","garden-studio")'),false);
  c.auth.role='Owner';c.BOOT.mode='owner';assert.equal(await get('advanceDesignSelect("premium","prism-ocean")'),false);
- assert.equal(writes,2);assert.equal(flushes,2);assert.equal(publications,2);
+ for(const id of ['horizon','editorial','gallery','ledger','focus','command']){
+  assert.equal(await get('advanceDesignSelect('+JSON.stringify(id)+',"garden-studio")'),true);
+  assert.match(c.S.school.uiDesign,/^premium:/);
+  assert.equal(c.S.school.uiTheme,'garden-studio');
+  assert.equal(get('advanceDesignSaved().id'),id);
+  assert.equal(get('advanceDesignSaved().theme'),'garden-studio');
+  c.WORKSPACE='public';
+  assert.equal(get('advanceDesignSaved().id'),id);
+  assert.equal(get('advanceDesignSaved().theme'),'garden-studio');
+  c.WORKSPACE='owner';
+  assert.ok(css.includes('data-toss-design='+id));
+ }
+ assert.equal(writes,8);assert.equal(flushes,8);assert.equal(publications,8);
  assert.match(css,/repeat\(2,minmax\(0,1fr\)\)/);assert.match(css,/repeat\(4,minmax\(0,1fr\)\)/);
- console.log('PASS six styles x twelve colors, legacy migration, Owner and verified Admin A2/A3 cloud save, denied other roles; responsive CSS present.');
+ console.log('PASS twelve layouts x twelve colors, legacy migration, Owner and verified Admin A2/A3 cloud save, denied other roles; responsive CSS present.');
 })().catch(e=>{console.error(e);process.exitCode=1});
