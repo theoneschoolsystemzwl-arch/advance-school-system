@@ -13,9 +13,19 @@ for(const command of ['اکاؤنٹ نمبر ون میں جنوری کی فیس 
 }
 const prep=ctx.tossGeminiPrepare('AC1 January fee 2500');const act=ctx.tossGeminiResolve(result,prep);assert.equal(act.id,'AC1');assert.equal(act.amount,2500);assert.throws(()=>ctx.tossGeminiResolve({...result,reference:'REF_B'},prep));assert.throws(()=>ctx.tossGeminiResolve({...result,amount_ref:'AMT_Z'},prep));assert.throws(()=>ctx.tossGeminiPrepare('हिंदी'));
 console.log('PASS Gemini REST contract (mock), no paid fallback, auth invalid token, consent, placeholder redaction, validated local actions, Hindi blocked. No live model call or deployment.');
-// Read-only diagnostic: even a malicious or mistaken payment intent cannot call the native write path.
-const fixture={};let nativeWrites=0;
-ctx.owner=()=>true;ctx.tossAIAuthorized=()=>true;ctx.current=()=>fixture;ctx.tossAIExecuteAction=()=>{nativeWrites++};
-assert.throws(()=>ctx.tossGeminiNative(fixture,{kind:'payment',id:'AC1',month:1,amount:2500},()=>{},()=>{}),/Read-only pilot/);
-assert.equal(nativeWrites,0);
-console.log('PASS diagnostic payment action blocked; no record mutation.');
+// Exercise native action ordering, save gating and safe cancellation with mock ledger.
+const fixture={id:'s',familyAccounts:{AC1:{number:'AC1',status:'Active'}}};
+const row={monthKey:'2026-01',monthLabel:'January 2026'};const form={isConnected:true,elements:{amount:{value:''}},scrollIntoView(){}};
+let writes=0,steps=[],lock='',permitted=true,saveResult=true,confirmed=true,openCalls=[];
+Object.assign(ctx,{owner:()=>true,tossAIAuthorized:()=>true,current:()=>fixture,ledgerCanPay:()=>permitted,ledgerPending:null,ledgerSaving:false,advanceIdleDirty:false,advanceLedgerMonths:()=>[{key:'2026-01'}],advanceLedgerPreview:()=>({months:[row]}),document:{querySelector:s=>s==='[data-ledger-payment]'?form:null},tossAIAccountOpen:(_x,id)=>openCalls.push('account:'+id),ledgerOpenParent:(_x,id)=>openCalls.push('fees:'+id),render:()=>{},ledgerMonthLock:()=>lock,ledgerCorrection:null,ledgerMonthKeyFor:()=> 's/AC1/2026-01',ledgerCanUnlock:()=>true,ledgerSavedMonth:()=>true,ledgerPakistanMonth:()=> '2026-12',confirm:()=>confirmed,ledgerSubmitPayment:async f=>{assert.equal(f.elements.amount.value,'2500');assert.equal(ctx.ledgerMonthKey,'2026-01');writes++;return saveResult;}});
+const pay={kind:'payment',id:'AC1',month:1,year:2026,amount:2500};
+const run=()=>ctx.tossGeminiNative(fixture,pay,()=>{},v=>steps.push(v),v=>steps.push(v),async()=>{});
+await run();assert.deepEqual(openCalls,['account:AC1','fees:AC1']);assert.equal(writes,1);assert(steps.some(s=>s.includes('saved successfully')));assert(steps[0].startsWith('1/4'));assert(steps[3].startsWith('4/4'));
+permitted=false;await assert.rejects(run(),/permission/);assert.equal(writes,1);permitted=true;
+lock='Future month locked';await run();assert.equal(writes,1);
+lock='Previous month locked';confirmed=false;await run();assert.equal(writes,1);confirmed=true;
+saveResult=false;await run();assert.equal(writes,2);assert.equal(ctx.ledgerCorrection,null);assert.equal(steps.at(-1),'Payment not saved.');
+assert.throws(()=>ctx.tossGeminiResolve({...result,month:2},prep),/exact paid amount/);
+assert.throws(()=>ctx.tossGeminiResolve({...result,month:1},ctx.tossGeminiPrepare('AC1 January due 2500')),/exact paid amount/);
+const inline=fs.readFileSync(new URL('./browser.js',import.meta.url),'utf8');assert(inline.includes('data-toss-gemini-slot'));assert(!inline.includes('showDialog('));assert(inline.includes('MutationObserver'));
+console.log('PASS inline UI no dialog, native account → fees → amount → confirmation sequence; month/amount validation, permissions, locks and cancellation. Mock ledger only; no live fee write.');

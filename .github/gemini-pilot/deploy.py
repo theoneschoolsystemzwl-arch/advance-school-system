@@ -1,5 +1,5 @@
 """School-17 Gemini Free hosting-only release. No database/auth writes or other schools.
-Owner-only diagnostic from the standard dashboard; no write actions.
+Owner-only inline assistant with guarded native-fee workflow. Hosting deploy itself never writes records.
 """
 from pathlib import Path
 import gzip, hashlib, json, os, re, subprocess, sys, time
@@ -13,8 +13,8 @@ HERE=Path(__file__).resolve().parent
 WORK=Path('gemini-s17-build')
 ENDPOINT='https://toss-gemini-s17.tosszwl786.workers.dev/intent'
 PUBLISH=os.environ.get('GEMINI_PUBLISH')=='true'
-if PUBLISH: assert os.environ.get('GEMINI_DIAGNOSTIC_ONLY')=='true', 'Only gated read-only diagnostic mode may publish before the real provider test'
-FILES=['index.html','bootstrap.js','academic.js','app.js','release-version.json']
+if PUBLISH: assert os.environ.get('GEMINI_INLINE_APPROVED')=='true', 'Only explicitly requested S17 inline release may publish'
+FILES=['index.html','bootstrap.js','academic.js','app.js','compact.css','release-version.json']
 AI_ASSETS=[]
 FIXTURE=[]
 def api(path,method='GET',body=None,**query):
@@ -68,11 +68,11 @@ def run():
         (WORK/file).write_bytes(data)
     d=json.loads((WORK/'release-version.json').read_text())
     assert d['edition']=='school' and d['schoolId']=='S17', 'Unexpected site; stop before changes.'
-    if d['aiPilot']=='gemini-free-owner-test-v2':
+    if d['aiPilot']=='gemini-free-owner-inline-v1':
         subprocess.run(['node',str(HERE/'test.mjs')],check=True)
         print('Already on current S17 Gemini UI; no Hosting release needed.',flush=True)
         return
-    assert d['aiPilot']=='gemini-free-owner-test-v1', 'Unexpected live baseline; stop before changes.'
+    assert d['aiPilot']=='gemini-free-owner-test-v2', 'Unexpected live baseline; stop before changes.'
     assert current()==old, 'Another release changed S17 during snapshot; no publish.'
     subprocess.run(['node',str(HERE/'test.mjs')],check=True)
     subprocess.run([sys.executable,str(HERE/'prepare.py'),str(WORK),ENDPOINT],check=True)
@@ -124,5 +124,5 @@ def run():
         raise
     print('LIVE VERIFIED S17:',ORIGIN,new,flush=True)
     with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
-        out.write(f'### TOSS Gemini Free S17 · diagnostic hosting verified\n\n{ORIGIN}\n\n{len(FILES)} updated files; {len(files)-len(FILES)} original file hashes retained. Prior Hosting version: `{old}`. No database or account writes.\n')
+        out.write(f'### TOSS Gemini Free S17 · inline hosting verified\n\n{ORIGIN}\n\n{len(FILES)} updated files; {len(files)-len(FILES)} original file hashes retained. Prior Hosting version: `{old}`. No database or account writes.\n')
 if __name__=='__main__':run()

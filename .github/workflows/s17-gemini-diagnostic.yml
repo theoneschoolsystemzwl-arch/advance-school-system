@@ -1,4 +1,4 @@
-name: School Seventeen - Gemini read-only diagnostic
+name: School Seventeen - Gemini inline assistant
 on:
   push:
     branches: [main]
@@ -32,9 +32,9 @@ jobs:
         env:
           HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: python3 .github/gemini-pilot/deploy.py
-      - name: Publish owner-only diagnostic (no payment writes), preserve other assets and config
+      - name: Publish owner-only inline assistant, preserve other assets and config
         env:
           HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
           GEMINI_PUBLISH: 'true'
-          GEMINI_DIAGNOSTIC_ONLY: 'true'
+          GEMINI_INLINE_APPROVED: 'true'
         run: python3 .github/gemini-pilot/deploy.py
