@@ -1,0 +1,67 @@
+// Insert inside match /databases/{database}/documents, after existing owner().
+function tossEmployeeId(emp) {
+  return emp.matches('EMP[1-9][0-9]{0,8}') && emp != 'EMP1';
+}
+function tossEmployeeBinding(emp) {
+  return /databases/$(database)/documents/advanceEmployeeLoginBindings/$(emp);
+}
+function tossEmployeeRoute(emp) {
+  return /databases/$(database)/documents/advanceEmployeeLoginRoutes/$(emp);
+}
+function tossEmployeeAccount(roleId) {
+  return /databases/$(database)/documents/advanceSparkAccounts/$(roleId);
+}
+function tossEmployeeRegistry() {
+  return /databases/$(database)/documents/advanceStaffRegistry/identity;
+}
+function tossEmployeeType(roleId, role) {
+  return (roleId.matches('A[1-9][0-9]{0,8}') && role == 'Admin') ||
+    (roleId.matches('T[1-9][0-9]{0,8}') && role == 'Teacher') ||
+    (roleId.matches('E[1-9][0-9]{0,8}') && role == 'Employee');
+}
+function tossEmployeeValid(emp, b, r, a, registry) {
+  return tossEmployeeId(emp) && b.keys().hasOnly(['roleId','alias']) &&
+    r.keys().hasOnly(['alias']) && b.roleId is string &&
+    b.alias is string && b.alias.matches('school-[a-f0-9]{48}@[a-z0-9-]+[.]firebaseapp[.]com') &&
+    r.alias == b.alias && registry.ids[b.roleId] == emp &&
+    a.id == b.roleId && a.alias == b.alias && tossEmployeeType(b.roleId,a.role);
+}
+function tossEmployeeReadValid(emp, b, r) {
+  let a = get(tossEmployeeAccount(b.roleId)).data;
+  let registry = get(tossEmployeeRegistry()).data;
+  return tossEmployeeValid(emp,b,r,a,registry);
+}
+function tossEmployeeWriteValid(emp, b, r) {
+  let a = getAfter(tossEmployeeAccount(b.roleId)).data;
+  let registry = getAfter(tossEmployeeRegistry()).data;
+  return tossEmployeeValid(emp,b,r,a,registry) && a.status in ['active','pending'];
+}
+match /advanceEmployeeLoginRoutes/{emp} {
+  function activeRoute() {
+    let b = get(tossEmployeeBinding(emp)).data;
+    let a = get(tossEmployeeAccount(b.roleId)).data;
+    return tossEmployeeReadValid(emp,b,resource.data) && a.status == 'active' &&
+      a.uid is string && a.uid.size() > 0;
+  }
+  allow get: if owner() || activeRoute();
+  allow list: if false;
+  allow create, update: if owner() &&
+    tossEmployeeWriteValid(emp,getAfter(tossEmployeeBinding(emp)).data,request.resource.data);
+  allow delete: if false;
+}
+match /advanceEmployeeLoginBindings/{emp} {
+  function memberBinding() {
+    let b = resource.data;
+    let r = get(tossEmployeeRoute(emp)).data;
+    let a = get(tossEmployeeAccount(b.roleId)).data;
+    return request.auth != null && request.auth.token.email == b.alias &&
+      tossEmployeeReadValid(emp,b,r) &&
+      ((a.status == 'active' && a.uid == request.auth.uid) ||
+       (a.status == 'pending' && a.uid == '' && a.expiresAt > request.time));
+  }
+  allow get: if owner() || memberBinding();
+  allow list: if false;
+  allow create, update: if owner() &&
+    tossEmployeeWriteValid(emp,request.resource.data,getAfter(tossEmployeeRoute(emp)).data);
+  allow delete: if false;
+}
