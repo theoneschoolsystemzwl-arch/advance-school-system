@@ -1,3 +1,4 @@
+# Roll out remaining schools only after isolated School 17 canary verification.
 name: Update Schools Ten through Seventeen from verified master releases
 on:
   workflow_run:
