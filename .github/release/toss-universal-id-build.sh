@@ -51,6 +51,7 @@ python "$releaseDir/apply-employee-designation-fix.py" stage
 python "$releaseDir/apply-worker-conversion.py" stage
 python "$releaseDir/apply-inline-employee-designation.py" stage
 cp final/role-accounts.js stage/role-accounts.js
+python "$releaseDir/apply-pending-worker-designation.py" stage
 # Preserve the immutable prior rules file for exact transition comparison.
 cp prior.rules "${rules}.pre-universal"
 for f in app.js bootstrap.js employee.js role-accounts.js academic.js; do node --check "stage/$f"; done

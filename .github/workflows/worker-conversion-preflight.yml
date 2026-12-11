@@ -1,9 +1,10 @@
-name: TOSS inline employee designation (synthetic only)
+name: TOSS pending Worker designation (synthetic only)
 on:
   push:
-    branches: [development/inline-employee-designation-save]
+    branches: [development/pending-worker-designation-recovery]
     paths:
-      - '.github/release/apply-inline-employee-designation.py'
+      - '.github/release/apply-pending-worker-designation.py'
+      - 'spark-universal/role-slot-password-reset.emulator.cjs'
       - '.github/release/test-neutral-full-agreement.cjs'
       - '.github/release/test-four-section-agreement.cjs'
       - '.github/workflows/worker-conversion-preflight.yml'
@@ -12,7 +13,7 @@ permissions:
 jobs:
   agreement:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,15 +26,15 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/employee-agreement
           BASE=https://advance-school-system-zwl-2026.web.app
-          RELEASE=bf34d55e3dec93ed2e2185ad149c40f7fb940ca6
-          for f in release-version.json employee.js styles.css academic.css language.css compact.css academic.js bootstrap.js; do
+          RELEASE=081839a5890a96b3815c36d87bbe0700fd0877a4
+          for f in release-version.json employee.js role-accounts.js styles.css academic.css language.css compact.css academic.js bootstrap.js; do
             curl -fsSL -H 'Cache-Control: no-cache' "$BASE/$f?v=$RELEASE" -o "/tmp/employee-agreement/$f"
           done
           node -e "const m=require('/tmp/employee-agreement/release-version.json');if(m.version!=='$RELEASE'||m.schoolId!=='MASTER') throw Error('Live manifest changed')"
           curl -fsSL -H 'Cache-Control: no-cache' "$BASE/release-version.json?v=$RELEASE" -o /tmp/manifest-after.json
           cmp /tmp/manifest-after.json /tmp/employee-agreement/release-version.json
           grep -Fq toss-fee-autosave-3sec-v1 /tmp/employee-agreement/academic.js
-          python3 .github/release/apply-inline-employee-designation.py /tmp/employee-agreement
+          python3 .github/release/apply-pending-worker-designation.py /tmp/employee-agreement
           node --check /tmp/employee-agreement/bootstrap.js
           TOSS_MANUAL_BOOTSTRAP=/tmp/employee-agreement/bootstrap.js node --test spark-universal/manual-employee-number.test.cjs
           node --check /tmp/employee-agreement/employee.js
@@ -41,3 +42,14 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/agreement-test/node_modules" node .github/release/test-neutral-full-agreement.cjs /tmp/employee-agreement
 
           NODE_PATH="$RUNNER_TEMP/agreement-test/node_modules" node .github/release/test-four-section-agreement.cjs /tmp/employee-agreement
+
+      - name: Test reviewed pending recovery lifecycle against synthetic rules fixture
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          cd spark-universal
+          npm install --no-save --package-lock=false firebase@12.9.0 @firebase/rules-unit-testing@5.0.0
+          export TOSS_ROLE_RECOVERY_SOURCE=/tmp/employee-agreement/role-accounts.js
+          export TOSS_ROLE_RECOVERY_RULES="$ROOT/.github/release/test-fixtures/worker-recovery-review.rules"
+          export TOSS_WORKSPACE_KEY_TEST=1
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test --test-concurrency=1 role-slot-password-reset.emulator.cjs'

@@ -18,7 +18,7 @@ const {chromium}=require('playwright');
  window.AdvanceTeacherAgreement={read:()=>null,staffSession:mockSession,session:mockSession,dates:(s,j,m)=>({start:j,min:'2026-01',max:'2026-12',month:m||'2026-12'})};
  window.AdvanceRoles={profileControls:async()=>{},afterAgreement:async()=>{trace.activation++},employeeReleasedNumberInventory:async()=>[{employeeId:'EMP7',oldId:'E9'}],ownerCall:async request=>{if(request.action!=='employeeReuseNumber'){
  trace.roleActions.push(request);
- if(request.action==='status')return {status:trace.active?'active':'not-provisioned',permissions:{}};
+ if(request.action==='status')return {status:trace.active?'active':trace.pending?'pending':'not-provisioned',loginId:S.employeeDirectory.records[request.id]?.employeeId,permissions:{}};
  if(request.action==='employeeRoleTransitionStatus')return null;
  if(request.action==='create'||request.action==='syncAdmin')return {};
  if(request.action==='employeeRoleTransition'){const old=S.employeeDirectory.records[request.id];return {id:request.role==='Admin'?'A1':'T1',oldId:request.id,loginId:old.employeeId,role:request.role,status:'pending',identityKey:old.identityKey};}
@@ -115,7 +115,7 @@ const {chromium}=require('playwright');
   await change.locator('[data-staff-record-save]').click();
   await page.waitForFunction(()=>document.querySelector('[data-agreement-save-status]').textContent.includes('active or historical identity'));
   assert.equal(await page.evaluate(()=>trace.roleActions.filter(x=>x.action==='employeeRoleTransition').length),0);
-  await page.evaluate(()=>{trace.active=false});
+  await page.evaluate(()=>{trace.active=false;trace.pending=true;S.employeeDirectory.records.E1.authStatus='Pending activation'});
   await change.locator('[data-staff-record-save]').click();
   await page.waitForFunction(()=>S.employeeDirectory.records.A1?.role==='Admin');
   const changed=await page.evaluate(()=>({old:S.employeeDirectory.records.E1,next:S.employeeDirectory.records.A1}));
@@ -129,7 +129,7 @@ const {chromium}=require('playwright');
   await page.waitForFunction(()=>!document.querySelector('[name=full-owner-authority]').disabled);
   await checkbox.uncheck();await page.waitForFunction(()=>trace.full===false);
   // A second unused Worker is converted to Teacher in the same active session.
-  await page.evaluate(()=>{trace.active=false;tab=19;window.AdvanceEmployee.agreement('Employee','E10',null,true)});
+  await page.evaluate(()=>{trace.active=false;trace.pending=false;tab=19;window.AdvanceEmployee.agreement('Employee','E10',null,true)});
   await page.waitForSelector('form[data-agreement-revision]');
   await change.locator('[name=employeeRole][value=Teacher]').check();
   await change.locator('[data-staff-record-save]').click();
@@ -156,6 +156,6 @@ const {chromium}=require('playwright');
   const direct=await page.evaluate(()=>({r:S.employeeDirectory.records.A2,trace}));
   assert.equal(direct.r.role,'Admin');assert.equal(direct.r.designation,'Admin');assert.equal(direct.r.employeeId,'EMP8');assert.equal(direct.trace.allocations[1].role,'Admin');assert.equal(direct.trace.activation,0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-  assert.deepEqual(errors,[]);console.log('PASS: same form checkbox + Save; direct Admin designation; active-session unused Worker → Admin and Teacher same EMP; active, linked and paid Worker denied; Owner Authority enable/revoke after activation; A–D EMP form; 96 points × 100 − 600 = 9000; manual EMP5; verified EMP7 reuse; Platinum and Gold selected; confidential and salary writes simulated; synthetic role and authority calls only; no cloud or authentication calls.');
+  assert.deepEqual(errors,[]);console.log('PASS: pending Worker with cached Pending activation status; same form checkbox + Save; direct Admin designation; active-session unused Worker → Admin and Teacher same EMP; active, linked and paid Worker denied; Owner Authority enable/revoke after activation; A–D EMP form; 96 points × 100 − 600 = 9000; manual EMP5; verified EMP7 reuse; Platinum and Gold selected; confidential and salary writes simulated; synthetic role and authority calls only; no cloud or authentication calls.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
