@@ -1,0 +1,38 @@
+name: TOSS EMP agreement restoration (synthetic only)
+on:
+  push:
+    branches: [development/restore-full-employee-agreement]
+    paths:
+      - '.github/release/apply-full-employee-agreement.py'
+      - '.github/release/test-neutral-full-agreement.cjs'
+      - '.github/workflows/employee-agreement-restore-preflight.yml'
+permissions:
+  contents: read
+jobs:
+  agreement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify pinned public Master code and synthetic form
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/employee-agreement
+          BASE=https://advance-school-system-zwl-2026.web.app
+          RELEASE=9326ca70ccc27925f6b2b3b428ac06b4f281f335
+          for f in release-version.json employee.js styles.css academic.css language.css compact.css academic.js; do
+            curl -fsSL -H 'Cache-Control: no-cache' "$BASE/$f?v=$RELEASE" -o "/tmp/employee-agreement/$f"
+          done
+          node -e "const m=require('/tmp/employee-agreement/release-version.json');if(m.version!=='$RELEASE'||m.schoolId!=='MASTER') throw Error('Live manifest changed')"
+          curl -fsSL -H 'Cache-Control: no-cache' "$BASE/release-version.json?v=$RELEASE" -o /tmp/manifest-after.json
+          cmp /tmp/manifest-after.json /tmp/employee-agreement/release-version.json
+          grep -Fq toss-fee-autosave-3sec-v1 /tmp/employee-agreement/academic.js
+          python3 .github/release/apply-full-employee-agreement.py /tmp/employee-agreement/employee.js
+          node --check /tmp/employee-agreement/employee.js
+          npm install --prefix "$RUNNER_TEMP/agreement-test" --no-save --package-lock=false playwright@1.51.1
+          NODE_PATH="$RUNNER_TEMP/agreement-test/node_modules" node .github/release/test-neutral-full-agreement.cjs /tmp/employee-agreement
