@@ -196,7 +196,7 @@ function backupPanel(){
   const overlay=tag('div',tr('Restoring verified backup… Please wait.','تصدیق شدہ بیک اپ بحال ہو رہا ہے… انتظار کریں۔'));overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#fff;color:#174d43;display:grid;place-items:center;padding:20px';document.body.append(overlay);
   try{await api.restore(candidate,safetyRevision);candidate=null;safetyPass='';status.textContent=tr('Recovery saved. Reloading…','ریکوری محفوظ ہوئی۔ دوبارہ کھل رہا ہے…');location.reload()}catch(e){overlay.remove();safetyRevision=null;safetyClicked=false;ack.checked=false;confirm.value='';throw e}
  });
- if(installed?.edition==='master'){
+ if(typeof installed!=='undefined'&&installed?.edition==='master'){
   const repair=tag('button',tr('Prepare five verified Master test profiles cleanup','ماسٹر کے پانچ پرانے ٹیسٹ پروفائلز صاف کرنے کی تیاری'));repair.type='button';
   create.append(tag('p',tr('One-time Master recovery: enter a new backup passphrase above, then prepare cleanup of A1, A2, A3, T1 and T2 (EMP2–EMP6). Owner EMP1 and other records are preserved.','صرف ماسٹر: اوپر بیک اپ پاس فریز لکھیں، پھر پانچ پرانے ٹیسٹ پروفائلز صاف کرنے کی تیاری کریں۔ مالک EMP1 اور دیگر ریکارڈ محفوظ رہیں گے۔')),repair);
   repair.onclick=()=>task(async api=>{
