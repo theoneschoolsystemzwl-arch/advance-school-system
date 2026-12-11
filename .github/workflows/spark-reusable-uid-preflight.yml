@@ -81,6 +81,10 @@ jobs:
           python apply-role-slot-reset-rules.py role-recovery-stage/firestore.rules role-recovery-stage/firestore-with-reset.rules
           python apply-role-slot-password-reset.py role-recovery-stage/role-accounts.js reusable-slot-password-reset.cjs role-slot-password-reset.cjs role-recovery-stage/role-accounts-with-reset.js
           node --check role-recovery-stage/role-accounts-with-reset.js
-          export TOSS_ROLE_RECOVERY_SOURCE="$PWD/role-recovery-stage/role-accounts-with-reset.js"
+          python apply-workspace-employee-incarnation.py manual-stage/visitor-ui/employee.js role-recovery-stage/role-accounts-with-reset.js workspace-incarnation-stage
+          node --check workspace-incarnation-stage/employee.js
+          node --check workspace-incarnation-stage/role-accounts.js
+          export TOSS_WORKSPACE_KEY_TEST=1
+          export TOSS_ROLE_RECOVERY_SOURCE="$PWD/workspace-incarnation-stage/role-accounts.js"
           export TOSS_ROLE_RECOVERY_RULES="$PWD/role-recovery-stage/firestore-with-reset.rules"
           npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test role-slot-password-reset.emulator.cjs'
