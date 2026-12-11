@@ -91,3 +91,11 @@ jobs:
       - name: Verify revision-bound demo-only workspace cleanup candidates
         working-directory: spark-universal
         run: node --test role-workspace-cleanup.test.cjs
+      - name: Verify family chat isolation after AC number reuse
+        working-directory: spark-universal
+        run: |
+          set -euo pipefail
+          python apply-family-message-incarnation.py workspace-incarnation-stage/role-accounts.js role-recovery-stage/firestore-with-reset.rules family-message-stage
+          node --check family-message-stage/role-accounts.js
+          export TOSS_FAMILY_MESSAGE_RULES="$PWD/family-message-stage/firestore.rules"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test family-message-incarnation.rules.test.cjs'
