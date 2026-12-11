@@ -52,4 +52,11 @@ for f in app.js bootstrap.js employee.js role-accounts.js academic.js; do node -
 node "$src/fee-autosave-marker-test.cjs" stage
 for f in app.js bootstrap.js employee.js role-accounts.js academic.js; do cp "stage/$f" "$root/$f"; done
 cp final/firestore.rules "$rules"
+# Reuse the passed synthetic authorization suite on the actual final build.
+cd "$src"
+npm install --no-save --package-lock=false firebase@12.9.0 @firebase/rules-unit-testing@5.0.0
+export TOSS_ROLE_RECOVERY_SOURCE="$root/role-accounts.js"
+export TOSS_ROLE_RECOVERY_RULES="$rules" TOSS_WORKSPACE_KEY_TEST=1
+export TOSS_VISITOR_REUSE_RULES="$rules" TOSS_FAMILY_MESSAGE_RULES="$rules" TOSS_PROFILE_DIARY_RULES="$rules"
+npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test --test-concurrency=1 role-slot-password-reset.emulator.cjs visitor-slot-lifecycle.emulator.cjs projection-identity-keys.rules.test.cjs family-profile-diary-keys.rules.test.cjs'
 printf '%s\n' 'Prepared UID integration assets; no deployment performed.'
