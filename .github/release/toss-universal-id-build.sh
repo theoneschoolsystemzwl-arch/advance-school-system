@@ -2,6 +2,7 @@
 # Build the verified UID feature slice from the current fully generated release.
 # No network, no Firebase data writes, and no deployment performed here.
 set -euo pipefail
+releaseDir="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "${1:?generated hosting-public}" && pwd)"
 python3 - "$(dirname "$0")/release-policy.json" <<'PY'
 import json,sys
@@ -50,6 +51,7 @@ cp final/role-accounts.js stage/role-accounts.js
 cp prior.rules "${rules}.pre-universal"
 for f in app.js bootstrap.js employee.js role-accounts.js academic.js; do node --check "stage/$f"; done
 node "$src/fee-autosave-marker-test.cjs" stage
+node "$releaseDir/test-master-legacy-test-cleanup.cjs" "$root/developer-release.js"
 for f in app.js bootstrap.js employee.js role-accounts.js academic.js; do cp "stage/$f" "$root/$f"; done
 cp final/firestore.rules "$rules"
 # Reuse the passed synthetic authorization suite on the actual final build.

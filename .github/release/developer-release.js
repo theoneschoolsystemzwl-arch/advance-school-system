@@ -138,6 +138,24 @@ function backupDownload(blob,record,prefix,link){
  link.download=prefix+'-'+record.projectId+'-'+record.createdAt.slice(0,10)+'-r'+record.revision+'.tossbackup';
  link.hidden=false;
 }
+// BEGIN MASTER LEGACY TEST CLEANUP
+// Narrow, revision-bound cleanup for the five owner-confirmed test profiles.
+// No account/UID changes, no cross-school changes, and no writes until the
+// existing encrypted safety-copy and explicit recovery confirmations pass.
+function buildMasterTestCleanup(record){
+ if(record?.projectId!=='advance-school-system-zwl-2026'||record.revision!==422)throw Error('This reviewed cleanup applies only to the original Master workspace revision 422. No data changed.');
+ const base=JSON.parse(record.snapshot),records=base.employeeDirectory?.records, targets={A1:'EMP2',A2:'EMP3',A3:'EMP4',T1:'EMP5',T2:'EMP6'};
+ if(!records||JSON.stringify(Object.keys(records).sort())!==JSON.stringify(['A1','A2','A3','O1','T1','T2'])||records.O1?.role!=='Owner'||records.O1?.employeeId!=='EMP1'||records.O1?.id!=='O1'||!Array.isArray(base.users)||base.users.length||!Array.isArray(base.academic?.sessions)||base.academic.sessions.length)throw Error('Workspace roster changed or is not the confirmed test roster. No data changed.');
+ for(const [id,slot] of Object.entries(targets)){
+  const r=records[id];if(r?.id!==id||r.employeeId!==slot||r.role!==(id[0]==='A'?'Admin':'Teacher')||r.identityKey)throw Error('Legacy employee identity changed. No data changed.');
+ }
+ const next=JSON.parse(record.snapshot);for(const id of Object.keys(targets))delete next.employeeDirectory.records[id];
+ const selected=new Set([...Object.keys(targets),...Object.values(targets)]);
+ function contains(value){if(typeof value==='string')return selected.has(value);if(!value||typeof value!=='object')return false;return Object.entries(value).some(([k,v])=>selected.has(k)||contains(v))}
+ if(contains(next))throw Error('Other workspace identity references remain. No data changed.');
+ return {...record,snapshot:JSON.stringify(next)};
+}
+// END MASTER LEGACY TEST CLEANUP
 function backupPanel(){
  const section=tag('section');section.className='panel section';section.dataset.backupRecovery='1';
  section.append(tag('h3',tr('Backup & recovery · Owner only','بیک اپ اور ریکوری · صرف اونر')));
@@ -160,24 +178,35 @@ function backupPanel(){
  const restore=tag('button',tr('Restore reviewed backup','تصدیق شدہ بیک اپ بحال کریں'));restore.type='button';restore.disabled=true;restore.className='danger';
  const next=tag('div');next.hidden=true;next.append(safety,safetyLink,ackLabel,tag('p',tr('3. Type RESTORE to confirm','3۔ تصدیق کے لیے RESTORE لکھیں')),confirm,restore);
  const recovery=tag('details');recovery.append(tag('summary',tr('Restore backup','بیک اپ بحال کریں')),tag('p',tr('Choose the saved file and enter its password. No data changes until final confirmation.','محفوظ فائل منتخب کریں اور اس کا پاس ورڈ لکھیں۔ آخری تصدیق سے پہلے کوئی ریکارڈ نہیں بدلے گا۔')),file,p3,review,preview,next);
- let busy=false,candidate=null,safetyRevision=null,safetyPass='',safetyClicked=false;
+ let busy=false,candidate=null,safetyRevision=null,safetyPass='',safetyClicked=false,repairRevision=null;
  function refresh(){file.disabled=unlock.disabled=pw.disabled=repeat.disabled=busy;download.disabled=busy;review.disabled=busy;safety.disabled=busy||!candidate;next.hidden=!candidate;ack.disabled=confirm.disabled=busy||!candidate||safetyRevision===null||!safetyClicked;restore.disabled=busy||!candidate||safetyRevision===null||!safetyClicked||!ack.checked||confirm.value!=='RESTORE'}
  function clearLink(a){if(a.dataset.backupUrl)URL.revokeObjectURL(a.dataset.backupUrl);delete a.dataset.backupUrl;a.removeAttribute('href');a.hidden=true}
- function invalidate(){candidate=null;safetyPass='';safetyRevision=null;safetyClicked=false;ack.checked=false;confirm.value='';preview.textContent='';clearLink(safetyLink);refresh()}
+ function invalidate(){candidate=null;repairRevision=null;safetyPass='';safetyRevision=null;safetyClicked=false;ack.checked=false;confirm.value='';preview.textContent='';clearLink(safetyLink);refresh()}
  function matchPassword(){backupPassword(pw.value);if(pw.value!==repeat.value)throw Error('Backup passwords do not match.');return pw.value}
  async function task(fn){if(busy)return;busy=true;refresh();status.textContent=tr('Please wait…','انتظار کریں…');try{const api=window.AdvanceWorkspaceBackup;if(!api)throw Error('Owner backup unavailable. Reload online.');await fn(api)}catch(e){status.textContent=e.message||String(e)}finally{busy=false;refresh()}}
  download.onclick=()=>task(async api=>{const pass=matchPassword();clearLink(link);const record=await api.capture(),blob=await sealSchoolBackup(record,pass);backupDownload(blob,record,'TOSS',link);pw.value=repeat.value='';status.textContent=tr('Backup ready. Tap Save backup file to download it.','بیک اپ تیار ہے۔ فائل ڈاؤن لوڈ کرنے کے لیے Save backup file دبائیں۔')});
  file.onchange=()=>{invalidate();unlock.value=''};unlock.oninput=invalidate;
  review.onclick=()=>task(async api=>{const pass=unlock.value;invalidate();candidate=await openSchoolBackup(file.files?.[0],pass,api.scope());safetyPass=pass;unlock.value='';preview.textContent=tr('Verified backup · ','تصدیق شدہ بیک اپ · ')+candidate.createdAt;status.textContent=tr('File verified. Prepare a safety backup using the same backup password.','فائل درست ہے۔ اسی پاس ورڈ سے موجودہ ڈیٹا کا حفاظتی بیک اپ بنائیں۔')});
- safety.onclick=()=>task(async api=>{safetyRevision=null;safetyClicked=false;ack.checked=false;confirm.value='';clearLink(safetyLink);const record=await api.capture(),blob=await sealSchoolBackup(record,safetyPass);backupDownload(blob,record,'TOSS-SAFETY',safetyLink);safetyRevision=record.revision;status.textContent=tr('Tap Save safety backup file, then confirm.','حفاظتی فائل محفوظ کریں، پھر تصدیق کریں۔')});
+ safety.onclick=()=>task(async api=>{safetyRevision=null;safetyClicked=false;ack.checked=false;confirm.value='';clearLink(safetyLink);const record=await api.capture();if(repairRevision!==null&&record.revision!==repairRevision)throw Error('Workspace changed since cleanup review. No data changed.');const blob=await sealSchoolBackup(record,safetyPass);backupDownload(blob,record,'TOSS-SAFETY',safetyLink);safetyRevision=record.revision;status.textContent=tr('Tap Save safety backup file, then confirm.','حفاظتی فائل محفوظ کریں، پھر تصدیق کریں۔')});
  safetyLink.onclick=()=>{if(!busy&&safetyRevision!==null){safetyClicked=true;refresh()}};
  ack.onchange=confirm.oninput=refresh;
  restore.onclick=()=>task(async api=>{
-  if(!candidate||safetyRevision===null||!safetyClicked||!ack.checked||confirm.value!=='RESTORE')throw Error('Recovery confirmation missing.');
+  if(!candidate||safetyRevision===null||!safetyClicked||!ack.checked||confirm.value!=='RESTORE'||(repairRevision!==null&&repairRevision!==safetyRevision))throw Error('Recovery confirmation missing or cleanup revision changed.');
   if(!window.confirm(tr('Replace the current saved workspace with this backup?','موجودہ سکول ریکارڈ کو اس بیک اپ سے بدل دیں؟')))return;
   const overlay=tag('div',tr('Restoring verified backup… Please wait.','تصدیق شدہ بیک اپ بحال ہو رہا ہے… انتظار کریں۔'));overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#fff;color:#174d43;display:grid;place-items:center;padding:20px';document.body.append(overlay);
   try{await api.restore(candidate,safetyRevision);candidate=null;safetyPass='';status.textContent=tr('Recovery saved. Reloading…','ریکوری محفوظ ہوئی۔ دوبارہ کھل رہا ہے…');location.reload()}catch(e){overlay.remove();safetyRevision=null;safetyClicked=false;ack.checked=false;confirm.value='';throw e}
  });
+ if(installed?.edition==='master'){
+  const repair=tag('button',tr('Prepare five verified Master test profiles cleanup','ماسٹر کے پانچ پرانے ٹیسٹ پروفائلز صاف کرنے کی تیاری'));repair.type='button';
+  create.append(tag('p',tr('One-time Master recovery: enter a new backup passphrase above, then prepare cleanup of A1, A2, A3, T1 and T2 (EMP2–EMP6). Owner EMP1 and other records are preserved.','صرف ماسٹر: اوپر بیک اپ پاس فریز لکھیں، پھر پانچ پرانے ٹیسٹ پروفائلز صاف کرنے کی تیاری کریں۔ مالک EMP1 اور دیگر ریکارڈ محفوظ رہیں گے۔')),repair);
+  repair.onclick=()=>task(async api=>{
+   if(typeof WORKSPACE==='undefined'||WORKSPACE!=='owner'||typeof auth==='undefined'||auth?.role!=='Owner')throw Error('Actual Owner only.');
+   if(api.scope().projectId!=='advance-school-system-zwl-2026')throw Error('Master only.');
+   const pass=matchPassword();invalidate();const record=await api.capture();candidate=buildMasterTestCleanup(record);repairRevision=record.revision;safetyPass=pass;pw.value=repeat.value='';
+   recovery.open=true;preview.textContent=tr('Verified cleanup: EMP2–EMP6 only; EMP1 preserved.','تصدیق شدہ صفائی: صرف EMP2 تا EMP6؛ مالک محفوظ۔');
+   status.textContent=tr('Review ready. Download current safety backup, then confirm recovery.','تصدیق تیار ہے۔ حفاظتی بیک اپ ڈاؤن لوڈ کرکے ریکوری کی تصدیق کریں۔');
+  });
+ }
  section.append(create,recovery,status);
  refresh();return section;
 }
