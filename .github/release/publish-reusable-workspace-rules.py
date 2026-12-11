@@ -12,6 +12,22 @@ live=call(old['rulesetName'])['source']['files']
 assert len(live)==1,'Unexpected rules files; no update'
 expected=Path('/tmp/previous-teacher.rules').read_text().strip()
 desired=Path('/tmp/expected-teacher.rules').read_text().strip()
+# A Master-only universal UID release may transition only from the exact reviewed
+# predecessor, not from any permissive or unrecognized rule configuration.
+universal_prior=Path('/tmp/expected-teacher.rules.pre-universal')
+if universal_prior.exists():
+    prior=universal_prior.read_text().strip()
+    existing=live[0]['content'].strip()
+    assert prior!=desired, 'UID rules did not change'
+    assert existing in (prior,desired), 'Live rules differ from exact reviewed UID predecessor; no update'
+    if existing!=desired:
+        new=call(parent+'/rulesets','POST',{'source':{'files':[{'name':'firestore.rules','content':desired}]}})
+        assert call(release)['rulesetName']==old['rulesetName'],'Concurrent rules change; no update'
+        result=call(release+'?updateMask=rulesetName','PATCH',{'release':{'name':release,'rulesetName':new['name']}})
+        assert result['rulesetName']==new['name']
+    assert call(call(release)['rulesetName'])['source']['files'][0]['content'].strip()==desired
+    print('Verified Master UID rule transition; existing school records untouched')
+    raise SystemExit(0)
 pre_pay=Path('/tmp/pre-pay.rules').read_text().strip()
 directory=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['directory_baseline'](pre_pay).strip()
 legacy=runpy.run_path(str(Path(__file__).with_name('advance-public-school-rules.py')))['old_page_baseline'](pre_pay).strip()

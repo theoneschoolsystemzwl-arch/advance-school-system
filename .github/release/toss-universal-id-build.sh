@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Build the verified UID feature slice from the current fully generated release.
+# No network, no Firebase data writes, and no deployment performed here.
+set -euo pipefail
+root="$(cd "${1:?generated hosting-public}" && pwd)"
+rules="$(realpath "${2:?reviewed expected Firestore rules}")"
+src="$(cd "${3:?UID patch directory}" && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/stage"
+for f in role-accounts.js bootstrap.js employee.js app.js academic.js; do
+  cp "$root/$f" "$tmp/stage/$f"
+done
+cp "$rules" "$tmp/prior.rules"
+cd "$tmp"
+python "$src/apply-employee-rules.py" prior.rules e.rules
+python "$src/apply-role-transition-rules.py" e.rules transition.rules
+python "$src/apply-employee-recycle-rules.py" transition.rules recycle.rules
+for patch in employee-login role-transition employee-incarnation employee-recycle retired-role-allocation recycle-allocation employee-role-ui recycle-ui employee-settings employee-intake-navigation fee-marker; do
+  python "$src/apply-$patch.py" stage
+done
+python "$src/apply-family-shared-login.py" stage/role-accounts.js recycle.rules shared
+python "$src/apply-owner-reset-links.py" shared/role-accounts.js stage/role-accounts.js
+python "$src/apply-visitor-incarnation.py" stage/employee.js shared/firestore.rules visitor
+cp visitor/employee.js stage/employee.js
+python "$src/apply-family-incarnation.py" stage/academic.js stage/role-accounts.js visitor/firestore.rules family
+cp family/academic.js stage/academic.js
+python "$src/apply-family-projection-fence.py" family/role-accounts.js stage/role-accounts.js
+python "$src/apply-manual-employee-number.py" stage/bootstrap.js stage/employee.js family/firestore.rules manual
+python "$src/apply-reusable-uid-fence.py" manual/firestore.rules fenced.rules
+cp manual/bootstrap.js stage/bootstrap.js
+python "$src/apply-visitor-slot-lifecycle.py" fenced.rules visitor-reuse.rules
+python "$src/apply-visitor-slot-ui.py" manual/employee.js visitor-reuse.rules "$src/reusable-slot-password-reset.cjs" "$src/visitor-slot-lifecycle.cjs" visitor-ui
+python "$src/apply-role-recovery-enrollment.py" stage/role-accounts.js visitor-ui/firestore.rules role-recovery
+python "$src/apply-role-slot-reset-rules.py" role-recovery/firestore.rules reset.rules
+python "$src/apply-role-slot-password-reset.py" role-recovery/role-accounts.js "$src/reusable-slot-password-reset.cjs" "$src/role-slot-password-reset.cjs" roles-with-reset.js
+python "$src/apply-workspace-employee-incarnation.py" visitor-ui/employee.js roles-with-reset.js workspace
+python "$src/apply-family-message-incarnation.py" workspace/role-accounts.js reset.rules family-message
+python "$src/apply-projection-identity-keys.py" family-message/role-accounts.js family-message/firestore.rules projection
+python "$src/apply-family-profile-diary-keys.py" projection/role-accounts.js projection/firestore.rules final
+cp workspace/employee.js stage/employee.js
+cp final/role-accounts.js stage/role-accounts.js
+# Preserve the immutable prior rules file for exact transition comparison.
+cp prior.rules "${rules}.pre-universal"
+for f in app.js bootstrap.js employee.js role-accounts.js academic.js; do node --check "stage/$f"; done
+node "$src/fee-autosave-marker-test.cjs" stage
+for f in app.js bootstrap.js employee.js role-accounts.js academic.js; do cp "stage/$f" "$root/$f"; done
+cp final/firestore.rules "$rules"
+printf '%s\n' 'Prepared UID integration assets; no deployment performed.'

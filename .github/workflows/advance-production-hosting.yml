@@ -36,6 +36,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/release
+            spark-universal
       - name: Apply admission editing to reviewed application source
         run: bash --noprofile --norc -e .release-input/.github/release/advance-admission-build.sh
       - name: Optimize Admission and Fees without changing calculation rules
@@ -2258,10 +2259,6 @@ jobs:
           token_format: access_token
           workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
           service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
-      - name: Publish only the tested manifest compatibility rules
-        env:
-          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: python3 .release-input/.github/release/publish-reusable-workspace-rules.py
       - name: Ensure live Firebase version is the reviewed baseline
         run: |
           curl -fsSL --retry 3 -H 'Cache-Control: no-cache' "https://advance-school-system-zwl-2026.web.app/release-version.json?v=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -o /tmp/advance-live.json
@@ -2288,11 +2285,34 @@ jobs:
           d['hosting']['headers'].append({'source':'/release-version.json','headers':[{'key':'Access-Control-Allow-Origin','value':'*'},{'key':'Cache-Control','value':'no-store'}]})
           open(p,'w').write(json.dumps(d))
           PYTHON
+      - name: Integrate reviewed Master-only universal ID features
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          policy=json.loads(Path('.release-input/.github/release/release-policy.json').read_text())
+          assert policy.get('masterOnly') is True, 'UID candidate requires Master-only rollout'
+          PY
+          bash .release-input/.github/release/toss-universal-id-build.sh hosting-public /tmp/expected-teacher.rules .release-input/spark-universal
+      - name: Retain tested authorization gate for final Master UID assets
+        working-directory: .release-input/spark-universal
+        run: |
+          set -euo pipefail
+          npm install --no-save --package-lock=false firebase@12.9.0 @firebase/rules-unit-testing@5.0.0
+          export TOSS_ROLE_RECOVERY_SOURCE="$GITHUB_WORKSPACE/hosting-public/role-accounts.js"
+          export TOSS_ROLE_RECOVERY_RULES=/tmp/expected-teacher.rules TOSS_WORKSPACE_KEY_TEST=1
+          export TOSS_VISITOR_REUSE_RULES=/tmp/expected-teacher.rules TOSS_FAMILY_MESSAGE_RULES=/tmp/expected-teacher.rules TOSS_PROFILE_DIARY_RULES=/tmp/expected-teacher.rules
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test --test-concurrency=1 role-slot-password-reset.emulator.cjs visitor-slot-lifecycle.emulator.cjs projection-identity-keys.rules.test.cjs family-profile-diary-keys.rules.test.cjs'
       - name: Verify automatic text contrast with all eleven themes in Chromium
         run: |
           npm install --prefix "$RUNNER_TEMP/advance-contrast-test" --no-save --package-lock=false playwright@1.51.1
           NODE_PATH="$RUNNER_TEMP/advance-contrast-test/node_modules" node .release-input/.github/release/test-advance-contrast.cjs hosting-public
           NODE_PATH="$RUNNER_TEMP/advance-contrast-test/node_modules" node .release-input/.github/release/test-class-scope-mobile.cjs hosting-public
+      - name: Publish only the tested manifest compatibility rules
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: python3 .release-input/.github/release/publish-reusable-workspace-rules.py
       - name: Publish production hosting only
         run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project advance-school-system-zwl-2026 --non-interactive
       - name: Verify live release and assets
