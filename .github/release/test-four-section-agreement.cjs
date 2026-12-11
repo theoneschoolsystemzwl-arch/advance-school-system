@@ -7,13 +7,23 @@ const {chromium}=require('playwright');
  const css=['styles.css','academic.css','language.css','compact.css'].map(n=>fs.readFileSync(path.join(root,n),'utf8')).join('\n');await page.addStyleTag({content:css});
  await page.addScriptTag({content:`
  const WORKSPACE='owner',auth={role:'Owner',id:'O1'},S={school:{name:'Test School',owner:'Test Owner'},employeeDirectory:{records:{O1:{id:'O1',role:'Owner',employeeId:'EMP1',name:'Test Owner'}},next:{Teacher:1},accepted:{}}};
- const BOOT={cloud:true,advanceAgreementDraftScope:()=> 'test-owner-uid',advanceSalaryPolicyRead:async()=>({pointRate:100,revision:0}),advanceSalaryAssessmentRead:async()=>null,advanceEmploymentPrivateRead:async()=>({}),teacherAgreementPrivateRead:async()=>({}),advanceMonthlyPolicyRead:async()=>null};
+ const BOOT={cloud:true,advanceStaffIdentity:async(seed,used,role,id,requested,preview)=>{if(!preview)throw Error('Synthetic test must never allocate an actual employee');return {employeeId:'EMP2',next:{ids:{O1:'EMP1'}}}},advanceAgreementDraftScope:()=> 'test-owner-uid',advanceSalaryPolicyRead:async()=>({pointRate:100,revision:0}),advanceSalaryAssessmentRead:async()=>null,advanceEmploymentPrivateRead:async()=>({}),teacherAgreementPrivateRead:async()=>({}),advanceMonthlyPolicyRead:async()=>null};
  let tab=16,group=3,academicContentOpen=true,ownerSettingsOpen=false;
  const owner=()=>true,advanceSchoolOwnerAuthority=()=>owner(),editor=()=>true,allowed=()=>true,advanceFullAdmin=()=>false,advanceFullTeacher=()=>false,advancePermissionRows=()=>[],today=()=> '2026-12-08',toast=(m)=>{window.lastToast=m;},render=()=>{},mockSession=()=>({id:'s1',name:'2026',start:'2026-01-01',end:'2026-12-31',classes:[{id:'play',name:'Play',active:true}]});
  window.AdvanceTeacherAgreement={staffSession:mockSession,session:mockSession,dates:(s,j,m)=>({start:j,min:'2026-01',max:'2026-12',month:m||'2026-12'})};
  `});
  await page.addScriptTag({content:fs.readFileSync(path.join(root,'employee.js'),'utf8')});
  await page.evaluate(()=>{window.AdvanceEmployee.resetRegistration();window.AdvanceEmployee.mountDirectory()});
+ // The new neutral EMP intake intentionally replaces the legacy role-selection entry.
+ // Verify it directly, then exercise the same unchanged agreement via its existing visitor-source route.
+ const universal=fs.readFileSync(path.join(root,'employee.js'),'utf8').includes('function basicEmployeeRegistration(reuse=null)');
+ const openAgreement=()=>page.evaluate(()=>{tab=16;group=3;academicContentOpen=true;window.AdvanceEmployee.agreement('Teacher',null,{},true)});
+ if(universal){
+   await page.waitForSelector('[name=employeeNumber]:visible');
+   assert.equal(await page.locator('[name=designation]:visible').count(),0);
+   assert.equal(await page.locator('[name=employeeRole]:visible').count(),0);
+   await openAgreement();
+ }
  await page.waitForSelector('[name=motherName]:visible');
  const form=page.locator('form[data-agreement-revision="point-skill-v1"]');
  await page.waitForFunction(()=>!document.querySelector('.advance-skill-body input[type=checkbox]').disabled);
@@ -68,7 +78,7 @@ const {chromium}=require('playwright');
  await form.locator('.advance-skill-body input[type=file]').setInputFiles({name:'matric.pdf',mimeType:'application/pdf',buffer:Buffer.from('test certificate')});
  await form.getByRole('button',{name:'Save Step · Matric',exact:true}).click();
  await page.waitForFunction(()=>[...document.querySelectorAll('[data-draft-note]')].some(n=>n.textContent.includes('Matric saved on this device')));
- await page.evaluate(()=>{window.AdvanceEmployee.resetRegistration();window.AdvanceEmployee.mountDirectory()});
+ if(universal)await openAgreement();else await page.evaluate(()=>{window.AdvanceEmployee.resetRegistration();window.AdvanceEmployee.mountDirectory()});
  await page.waitForSelector('form[data-agreement-revision="point-skill-v1"] .advance-skill-head');
  await form.getByRole('button',{name:'Resume Saved Draft',exact:true}).click();
  await page.waitForFunction(()=>[...document.querySelectorAll('[data-draft-note]')].some(n=>n.textContent.includes('Draft restored')));
@@ -112,7 +122,8 @@ const {chromium}=require('playwright');
  }
  
  // Setup failure must leave the button clickable and display the real error on tap.
- await page.evaluate(()=>{window.AdvanceTeacherAgreement.session=()=>{throw Error('Select an open academic session first.')};tab=16;window.AdvanceEmployee.resetRegistration();window.AdvanceEmployee.mountDirectory()});
+ await page.evaluate(()=>{window.AdvanceTeacherAgreement.session=()=>{throw Error('Select an open academic session first.')};tab=16;window.AdvanceEmployee.resetRegistration()});
+ if(universal)await openAgreement();else await page.evaluate(()=>window.AdvanceEmployee.mountDirectory());
  await page.waitForSelector('[data-agreement-save]');
  assert.equal(await save.isEnabled(),true);
  await save.click();
