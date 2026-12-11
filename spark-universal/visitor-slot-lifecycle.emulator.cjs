@@ -1,0 +1,50 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),{randomUUID}=require('node:crypto');
+const app=require('firebase/app'),auth=require('firebase/auth'),db=require('firebase/firestore');
+const {initializeTestEnvironment,assertFails,assertSucceeds}=require('@firebase/rules-unit-testing');
+const {visitorSlotLifecycle}=require('./visitor-slot-lifecycle.cjs');
+const {requestSlotReset,rotateSlotPassword}=require('./reusable-slot-password-reset.cjs');
+for(const prefix of ['tv','pv'])test('owner-mediated '+prefix.toUpperCase()+'1 vacate and reuse keeps exact UID, removes old CV and profile, prevents legacy access',async()=>{
+ const projectId='demo-spark-alias-test',ah=process.env.FIREBASE_AUTH_EMULATOR_HOST,dh=process.env.FIRESTORE_EMULATOR_HOST;
+ for(const h of [ah,dh])assert.match(h||'',/^127\.0\.0\.1:\d+$/);
+ const config={projectId,apiKey:'fixture-key',authDomain:projectId+'.firebaseapp.com'},apps=[],[host,port]=dh.split(':');
+ function client(name){const a=app.initializeApp(config,name);apps.push(a);const x=auth.getAuth(a),d=db.getFirestore(a);auth.connectAuthEmulator(x,'http://'+ah,{disableWarnings:true});db.connectFirestoreEmulator(d,host,+port);return {auth:x,db:d}}
+ const own=client('slot-owner'),old=client('slot-old'),reset=client('slot-reset'),next=client('slot-next'),guest=client('slot-guest');
+ const owner=(await auth.createUserWithEmailAndPassword(own.auth,prefix+'-owner@example.test','fixture-password')).user;
+ const mailbox='fixture.'+prefix+'@gmail.com',alias=mailbox.split('@')[0]+'+toss-'+projectId+'-visitor-'+'a'.repeat(16)+'@gmail.com',u=(await auth.createUserWithEmailAndPassword(old.auth,alias,'old-visitor-password')).user;
+ const key=randomUUID(),record={uid:u.uid,alias,identityKey:key,name:'Synthetic old visitor',phone:'03000000000',photo:'',resetRequired:false,blocked:false,reviewed:false,job:prefix==='tv',admission:prefix==='pv'};
+ const rules=fs.readFileSync(process.env.TOSS_VISITOR_REUSE_RULES,'utf8'),m=rules.match(/function owner\(\) \{ return request\.auth != null && request\.auth\.uid == '([^']+)'; \}/);assert.ok(m);
+ const env=await initializeTestEnvironment({projectId,firestore:{rules:rules.split(m[1]).join(owner.uid)}});
+ const p=c=>db.doc(c,'advanceVisitorProfiles',prefix+'1'),route=c=>db.doc(c,'advanceVisitorLogins',prefix+'1'),wait=()=>new Promise(r=>setTimeout(r,1200));
+ const code=async()=>{const r=await fetch('http://'+ah+'/emulator/v1/projects/'+projectId+'/oobCodes');assert.ok(r.ok);return (await r.json()).oobCodes.filter(x=>x.email===alias&&x.requestType==='PASSWORD_RESET').at(-1).oobCode};
+ const count=async()=>{const r=await fetch('http://'+ah+'/identitytoolkit.googleapis.com/v1/projects/'+projectId+'/accounts:batchGet',{headers:{Authorization:'Bearer owner'}});return (await r.json()).users.length};
+ try{
+ await env.clearFirestore();await assertSucceeds(db.setDoc(db.doc(own.db,'advanceVisitorRecovery','settings'),{mailbox,updatedAt:db.serverTimestamp()}));await assertFails(db.setDoc(db.doc(guest.db,'advanceVisitorRecovery','settings'),{mailbox:'attacker@gmail.com',updatedAt:db.serverTimestamp()}));
+ const start=db.writeBatch(old.db);start.set(p(old.db),{...record,createdAt:db.serverTimestamp(),updatedAt:db.serverTimestamp()});start.set(route(old.db),{alias});start.set(db.doc(old.db,'advanceVisitorUids',u.uid),{id:prefix+'1'});start.set(db.doc(old.db,'advanceVisitorCounters',prefix==='tv'?'Teacher':'Parent'),{next:1,issuedId:prefix+'1'});await assertSucceeds(start.commit());
+ await env.withSecurityRulesDisabled(async c=>{const d=c.firestore();await db.setDoc(db.doc(d,'advanceVisitorProfiles',prefix+'1','applications',prefix==='tv'?'Teacher':'Admission'),{status:'Submitted'});await db.setDoc(db.doc(d,'advanceVisitorProfiles',prefix+'1','documents','oldcv'),{synthetic:'old CV'});await db.setDoc(db.doc(d,'advanceVisitorProfiles',prefix+'1','messages','oldmessage'),{synthetic:'old message'})});
+ const before=await count();const service=visitorSlotLifecycle(db,own.db,own.auth,owner.uid);
+ await assertSucceeds(db.getDocFromServer(p(old.db)));await assertSucceeds(db.getDocFromServer(route(guest.db)));
+ const scope=await service.begin(prefix+'1',record);
+ await assertFails(db.getDocFromServer(p(old.db)));await assertFails(db.getDocFromServer(route(guest.db)));
+ await assertFails(db.deleteDoc(db.doc(old.db,'advanceVisitorProfiles',prefix+'1','documents','oldcv')));
+ await requestSlotReset(auth,reset.auth,scope);const hidden=await rotateSlotPassword(auth,reset.auth,scope,await code());assert.equal(Object.hasOwn(hidden,'temporaryPassword'),false);
+ await service.finishVacant(prefix+'1',record,hidden);
+ assert.equal((await db.getDocFromServer(p(own.db))).data().name,'Reserved visitor slot');
+ for(const col of ['applications','documents','messages'])assert.equal((await db.getDocsFromServer(db.collection(own.db,'advanceVisitorProfiles',prefix+'1',col))).size,0);
+ await assertFails(db.getDocFromServer(route(guest.db)));
+ assert.equal((await db.getDocFromServer(db.doc(guest.db,'advanceVisitorVacancy',prefix==='tv'?'Teacher':'Parent'))).data().count,1);
+ await auth.signOut(old.auth);await assert.rejects(auth.signInWithEmailAndPassword(old.auth,alias,'old-visitor-password'));
+ await wait();const assign={...scope,phase:'assign'};await requestSlotReset(auth,reset.auth,assign);
+ const credential=await rotateSlotPassword(auth,reset.auth,assign,await code());
+ const newKey=randomUUID(),issued=await service.issue(prefix+'1',record,credential,newKey);
+ assert.equal(issued.uid,u.uid);assert.equal(await count(),before);assert.equal((await db.getDocFromServer(db.doc(guest.db,'advanceVisitorVacancy',prefix==='tv'?'Teacher':'Parent'))).data().count,0);
+ await wait();const current=(await auth.signInWithEmailAndPassword(next.auth,alias,issued.temporaryPassword)).user;assert.equal(current.uid,u.uid);
+ await assertSucceeds(db.getDocFromServer(p(next.db)));await assertFails(db.updateDoc(p(next.db),{resetRequired:false,updatedAt:db.serverTimestamp()}));
+ await auth.updatePassword(current,'new-visitor-password');
+ await assertSucceeds(db.updateDoc(p(next.db),{name:'Synthetic new visitor',phone:'03000000001',resetRequired:false,updatedAt:db.serverTimestamp()}));
+ assert.equal((await db.getDocFromServer(p(next.db))).data().identityKey,newKey);
+ assert.equal((await db.getDocFromServer(p(next.db))).data().name,'Synthetic new visitor');
+ await auth.signOut(next.auth);await assert.rejects(auth.signInWithEmailAndPassword(old.auth,alias,issued.temporaryPassword));assert.equal((await auth.signInWithEmailAndPassword(next.auth,alias,'new-visitor-password')).user.uid,u.uid);
+ assert.equal(await count(),before);
+ }finally{await env.cleanup();for(const a of apps)await app.deleteApp(a)}
+});

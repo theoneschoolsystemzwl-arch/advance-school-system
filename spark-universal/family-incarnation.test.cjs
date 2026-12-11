@@ -1,0 +1,27 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {webcrypto}=require('node:crypto');
+test('new AC and ST records receive independent identities; adding a child preserves previous family',async()=>{
+ const source=fs.readFileSync(process.env.TOSS_FAMILY_ACADEMIC_SOURCE||__dirname+'/stage/academic.js','utf8');
+ const a=source.indexOf('async function saveEditedAdmission('),b=source.indexOf('function membership(',a);
+ assert.ok(a>=0&&b>a);
+ const x={id:'synthetic-session',start:'2026-01-01',familyAccounts:{},familyEnrollments:{},rollSequences:{}};
+ const registry={parents:{},students:{}},A={sessions:[x]};
+ const child=(id)=>({i:1,p:{ad:id,account:'AC1',name:'Fixture child'},e:{ad:id,account:'AC1'}});
+ let z={x,account:'AC1',people:{father:{name:'Fixture parent'},mother:{name:'Fixture mother'}},admissionDate:'2026-01-02',profile:{},children:[child('ST1')],rolls:{},d:{get(){return null}}};
+ const ctx={crypto:webcrypto,registry,A,readAdForm:()=>z,photoValue:async()=>'',current:()=>x,writable:()=>true,clone:structuredClone,sync:()=>true,WORKSPACE:'demo',advanceSchoolOwnerAuthority:()=>false,render:()=>{},toast:()=>{},admissionCounter:1,admissionEdit:null,admissionFamily:'',group:1,tab:5,academicContentOpen:false};
+ const api=vm.runInNewContext(source.slice(a,b)+'\n({saveAdmission,saveEditedAdmission})',ctx);
+ await api.saveAdmission({dataset:{}});
+ const parent=registry.parents.AC1,student=registry.students.ST1;
+ assert.match(parent.identityKey,/^[a-f0-9-]{36}$/);assert.match(student.identityKey,/^[a-f0-9-]{36}$/);
+ assert.notEqual(parent.identityKey,student.identityKey);
+ assert.equal(x.familyAccounts.AC1.profile.identityKey,parent.identityKey);
+ assert.equal(x.familyEnrollments.ST1.profile.identityKey,student.identityKey);
+ const before=JSON.stringify([parent,student]);
+ z={...z,edit:{children:[x.familyEnrollments.ST1]},children:[child('ST2')]};
+ await api.saveEditedAdmission({dataset:{editAccount:'AC1'}});
+ assert.equal(JSON.stringify([registry.parents.AC1,registry.students.ST1]),before);
+ assert.match(registry.students.ST2.identityKey,/^[a-f0-9-]{36}$/);
+ assert.equal(new Set([parent.identityKey,student.identityKey,registry.students.ST2.identityKey]).size,3);
+ assert.equal(registry.students.ST2.loginId,'AC1');
+});

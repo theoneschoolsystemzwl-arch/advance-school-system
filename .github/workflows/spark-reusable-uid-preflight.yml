@@ -1,0 +1,117 @@
+name: TOSS reusable UID preflight (no deployment)
+on:
+  push:
+    branches: [development/toss-reusable-uid-slots]
+    paths: ['spark-universal/**', '.github/workflows/spark-reusable-uid-preflight.yml']
+permissions:
+  contents: read
+concurrency:
+  group: toss-reusable-uid-preflight
+  cancel-in-progress: true
+jobs:
+  synthetic-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 896100a0b577d0da243f74898dba90f1feb1d0d3
+          path: reviewed-baseline
+          persist-credentials: false
+          sparse-checkout: firestore-owner.rules
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f19480b76c4b63fa37b167da9c070e152372bb7f
+          path: reviewed-release
+          persist-credentials: false
+          sparse-checkout: .github/release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify pinned live baseline and existing synthetic tests
+        run: bash spark-universal/ci-preflight.sh "$GITHUB_WORKSPACE/reviewed-baseline" "$GITHUB_WORKSPACE/reviewed-release"
+      - name: Test reusable slot building blocks (no deploy)
+        working-directory: spark-universal
+        run: |
+          set -euo pipefail
+          python apply-manual-employee-number.py stage/bootstrap.js stage/employee.js staged181-recycle.rules manual-stage
+          python apply-reusable-uid-fence.py manual-stage/firestore.rules manual-stage/fenced.rules
+          node --check manual-stage/bootstrap.js
+          node --check manual-stage/employee.js
+          export TOSS_MANUAL_BOOTSTRAP="$PWD/manual-stage/bootstrap.js"
+          export TOSS_SPARK_STAGED_BOOTSTRAP="$PWD/manual-stage/bootstrap.js"
+          export TOSS_ACADEMIC_SRC="$PWD/stage/academic.js"
+          export TOSS_MANUAL_RULES="$PWD/manual-stage/firestore.rules"
+          export TOSS_FENCE_RULES="$PWD/manual-stage/fenced.rules"
+          node --test manual-employee-number.test.cjs manual-family-number.test.cjs retired-role-allocation.test.cjs
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test --test-concurrency=1 manual-employee-number.rules.test.cjs reusable-slot-password-reset.emulator.cjs reusable-uid-fence.rules.test.cjs'
+          export TOSS_SPARK_FULL_RULES="$PWD/manual-stage/fenced.rules"
+          export TOSS_FAMILY_FULL_RULES="$PWD/manual-stage/fenced.rules"
+          export TOSS_VISITOR_FULL_RULES="$PWD/manual-stage/fenced.rules"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test --test-concurrency=1 employee-login.integration.test.cjs employee-role-transition.integration.test.cjs employee-number-recycle.integration.test.cjs employee-login.rules.test.cjs family-shared-login.integration.test.cjs visitor-incarnation.integration.test.cjs'
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-toss-isolation-a --config firebase.emulator.json 'node --test school-isolation.integration.test.cjs'
+      - name: Test same-UID visitor owner workflow and legacy regression
+        working-directory: spark-universal
+        run: |
+          set -euo pipefail
+          python apply-visitor-slot-lifecycle.py manual-stage/fenced.rules manual-stage/visitor-reuse.rules
+          python apply-visitor-slot-ui.py manual-stage/employee.js manual-stage/visitor-reuse.rules reusable-slot-password-reset.cjs visitor-slot-lifecycle.cjs manual-stage/visitor-ui
+          node --check manual-stage/visitor-ui/employee.js
+          export TOSS_VISITOR_REUSE_RULES="$PWD/manual-stage/visitor-ui/firestore.rules"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test visitor-slot-lifecycle.emulator.cjs'
+          export TOSS_VISITOR_FULL_RULES="$PWD/manual-stage/visitor-ui/firestore.rules"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test visitor-incarnation.integration.test.cjs'
+      - name: Test actual EMP and AC recoverable first enrollment
+        working-directory: spark-universal
+        run: |
+          set -euo pipefail
+          python apply-role-recovery-enrollment.py stage/role-accounts.js manual-stage/visitor-ui/firestore.rules role-recovery-stage
+          node --check role-recovery-stage/role-accounts.js
+          export TOSS_ROLE_RECOVERY_SOURCE="$PWD/role-recovery-stage/role-accounts.js"
+          export TOSS_ROLE_RECOVERY_RULES="$PWD/role-recovery-stage/firestore.rules"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test role-recovery-enrollment.emulator.cjs'
+      - name: Test same-UID employee and family password reset
+        working-directory: spark-universal
+        run: |
+          set -euo pipefail
+          python apply-role-slot-reset-rules.py role-recovery-stage/firestore.rules role-recovery-stage/firestore-with-reset.rules
+          python apply-role-slot-password-reset.py role-recovery-stage/role-accounts.js reusable-slot-password-reset.cjs role-slot-password-reset.cjs role-recovery-stage/role-accounts-with-reset.js
+          node --check role-recovery-stage/role-accounts-with-reset.js
+          python apply-workspace-employee-incarnation.py manual-stage/visitor-ui/employee.js role-recovery-stage/role-accounts-with-reset.js workspace-incarnation-stage
+          node --check workspace-incarnation-stage/employee.js
+          node --check workspace-incarnation-stage/role-accounts.js
+          export TOSS_WORKSPACE_KEY_TEST=1
+          export TOSS_ROLE_RECOVERY_SOURCE="$PWD/workspace-incarnation-stage/role-accounts.js"
+          export TOSS_ROLE_RECOVERY_RULES="$PWD/role-recovery-stage/firestore-with-reset.rules"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test role-slot-password-reset.emulator.cjs'
+      - name: Verify revision-bound demo-only workspace cleanup candidates
+        working-directory: spark-universal
+        run: node --test role-workspace-cleanup.test.cjs
+      - name: Verify family chat isolation after AC number reuse
+        working-directory: spark-universal
+        run: |
+          set -euo pipefail
+          python apply-family-message-incarnation.py workspace-incarnation-stage/role-accounts.js role-recovery-stage/firestore-with-reset.rules family-message-stage
+          node --check family-message-stage/role-accounts.js
+          export TOSS_FAMILY_MESSAGE_RULES="$PWD/family-message-stage/firestore.rules"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test family-message-incarnation.rules.test.cjs'
+      - name: Verify dashboard and role panel isolation after identifier reuse
+        working-directory: spark-universal
+        run: |
+          set -euo pipefail
+          python apply-projection-identity-keys.py family-message-stage/role-accounts.js family-message-stage/firestore.rules projection-identity-stage
+          node --check projection-identity-stage/role-accounts.js
+          export TOSS_FAMILY_MESSAGE_RULES="$PWD/projection-identity-stage/firestore.rules"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test projection-identity-keys.rules.test.cjs'
+      - name: Verify profile updates and diary scope after same UID reuse
+        working-directory: spark-universal
+        run: |
+          set -euo pipefail
+          python apply-family-profile-diary-keys.py projection-identity-stage/role-accounts.js projection-identity-stage/firestore.rules profile-diary-stage
+          node --check profile-diary-stage/role-accounts.js
+          export TOSS_PROFILE_DIARY_RULES="$PWD/profile-diary-stage/firestore.rules"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test family-profile-diary-keys.rules.test.cjs'

@@ -1,0 +1,50 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),{readFileSync}=require('node:fs'),{randomUUID}=require('node:crypto');
+const {initializeTestEnvironment,assertFails,assertSucceeds}=require('@firebase/rules-unit-testing');
+const {doc,getDoc,setDoc,serverTimestamp}=require('firebase/firestore');
+test('same UID cannot access former family profile edits or diary grants',async()=>{
+ assert.match(process.env.FIRESTORE_EMULATOR_HOST||'',/^127\.0\.0\.1:\d+$/);
+ const rules=readFileSync(process.env.TOSS_PROFILE_DIARY_RULES||__dirname+'/profile-diary-stage/firestore.rules','utf8'),m=rules.match(/function owner\(\) \{ return request\.auth != null && request\.auth\.uid == '([^']+)'; \}/);assert.ok(m);
+ const env=await initializeTestEnvironment({projectId:'demo-spark-alias-test',firestore:{rules:rules.split(m[1]).join('synthetic-owner')}});await env.clearFirestore();
+ const prior=randomUUID(),current=randomUUID(),uid='same-family-uid',email='synthetic+role@gmail.com',edit='advanceFamilyProfileEdits/AC1',diary='advanceDiaryFamilies/AC1',daily=c=>'advanceStudentDiaries/session1/classes/'+c+'/days/2026-12-11';
+ const owner=env.authenticatedContext('synthetic-owner').firestore(),fresh=env.authenticatedContext(uid,{email,auth_time:2000}).firestore(),stale=env.authenticatedContext(uid,{email,auth_time:1000}).firestore(),other=env.authenticatedContext('another-family',{email:'other@example.test',auth_time:2000}).firestore();
+ const fields=Object.fromEntries(['father','mother'].flatMap(p=>['name','phone','residence','qualification','occupation'].map(k=>[p+'_'+k,''])));
+ const change=(u=uid)=>({uid:u,expected:fields,fields:{...fields,father_name:'Synthetic'},revision:randomUUID().replaceAll('-',''),status:'pending',createdAt:serverTimestamp()});
+ const grant=(key,cls)=>({sessionId:'session1',sessionName:'Synthetic',start:'2026-01-01',end:'2026-12-31',school:'Synthetic',classes:[{id:cls,name:cls}],classIds:[cls],...(key?{identityKey:key}:{})});
+ try{
+  await env.withSecurityRulesDisabled(async c=>{
+    const db=c.firestore();
+    await setDoc(doc(db,'advanceSparkAccounts','AC1'),{id:'AC1',role:'Parent',status:'active',uid,alias:email,profile:{id:'AC1',role:'Parent',loginId:'AC1',identityKey:current}});
+    await setDoc(doc(db,'advanceReusableUidFence',uid),{slot:'AC1',generation:current,state:'active',cutoff:1500,updatedAt:serverTimestamp()});
+    await setDoc(doc(db,'advanceDiaryIdentity',uid),{id:'AC1'});
+    await setDoc(doc(db,edit),change());
+    await setDoc(doc(db,edit+'/generations/'+prior),change());
+    await setDoc(doc(db,diary),grant(prior,'old'));
+    await setDoc(doc(db,daily('old')),{synthetic:true});
+    await setDoc(doc(db,daily('new')),{synthetic:true});
+  });
+  await assertFails(getDoc(doc(fresh,edit)));
+  await assertFails(getDoc(doc(fresh,edit+'/generations/'+prior)));
+  await assertFails(setDoc(doc(fresh,edit+'/generations/'+prior),change()));
+  await assertSucceeds(getDoc(doc(owner,edit+'/generations/'+prior)));
+  await assertSucceeds(getDoc(doc(fresh,edit+'/generations/'+current)));
+  await assertSucceeds(setDoc(doc(fresh,edit+'/generations/'+current),change()));
+  await assertFails(getDoc(doc(stale,edit+'/generations/'+current)));
+  await assertFails(getDoc(doc(other,edit+'/generations/'+current)));
+  await assertFails(getDoc(doc(fresh,diary)));
+  await assertFails(getDoc(doc(fresh,daily('old'))));
+  await assertFails(setDoc(doc(owner,diary),grant(prior,'old')));
+  await assertFails(setDoc(doc(owner,diary),grant(undefined,'old')));
+  await assertSucceeds(setDoc(doc(owner,diary),grant(current,'new')));
+  await assertSucceeds(getDoc(doc(fresh,diary)));
+  await assertSucceeds(getDoc(doc(fresh,daily('new'))));
+  await assertFails(getDoc(doc(fresh,daily('old'))));
+  await assertFails(getDoc(doc(stale,daily('new'))));
+  await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'advanceSparkAccounts','AC2'),{id:'AC2',role:'Parent',status:'active',uid:'legacy-uid',alias:'legacy@example.test',profile:{id:'AC2',role:'Parent',loginId:'AC2'}}));
+  const legacy=env.authenticatedContext('legacy-uid',{email:'legacy@example.test',auth_time:2000}).firestore();
+  await assertSucceeds(setDoc(doc(legacy,'advanceFamilyProfileEdits/AC2'),change('legacy-uid')));
+  await assertSucceeds(getDoc(doc(legacy,'advanceFamilyProfileEdits/AC2')));
+  await assertSucceeds(setDoc(doc(owner,'advanceDiaryFamilies/AC2'),grant(undefined,'old')));
+  await assertSucceeds(getDoc(doc(legacy,'advanceDiaryFamilies/AC2')));
+ }finally{await env.cleanup()}
+});
