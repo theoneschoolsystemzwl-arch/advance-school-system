@@ -107,3 +107,11 @@ jobs:
           node --check projection-identity-stage/role-accounts.js
           export TOSS_FAMILY_MESSAGE_RULES="$PWD/projection-identity-stage/firestore.rules"
           npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test projection-identity-keys.rules.test.cjs'
+      - name: Verify profile updates and diary scope after same UID reuse
+        working-directory: spark-universal
+        run: |
+          set -euo pipefail
+          python apply-family-profile-diary-keys.py projection-identity-stage/role-accounts.js projection-identity-stage/firestore.rules profile-diary-stage
+          node --check profile-diary-stage/role-accounts.js
+          export TOSS_PROFILE_DIARY_RULES="$PWD/profile-diary-stage/firestore.rules"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test family-profile-diary-keys.rules.test.cjs'
