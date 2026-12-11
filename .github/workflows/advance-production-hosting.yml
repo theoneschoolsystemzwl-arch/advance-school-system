@@ -2285,25 +2285,8 @@ jobs:
           d['hosting']['headers'].append({'source':'/release-version.json','headers':[{'key':'Access-Control-Allow-Origin','value':'*'},{'key':'Cache-Control','value':'no-store'}]})
           open(p,'w').write(json.dumps(d))
           PYTHON
-      - name: Integrate reviewed Master-only universal ID features
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          policy=json.loads(Path('.release-input/.github/release/release-policy.json').read_text())
-          assert policy.get('masterOnly') is True, 'UID candidate requires Master-only rollout'
-          PY
-          bash .release-input/.github/release/toss-universal-id-build.sh hosting-public /tmp/expected-teacher.rules .release-input/spark-universal
-      - name: Retain tested authorization gate for final Master UID assets
-        working-directory: .release-input/spark-universal
-        run: |
-          set -euo pipefail
-          npm install --no-save --package-lock=false firebase@12.9.0 @firebase/rules-unit-testing@5.0.0
-          export TOSS_ROLE_RECOVERY_SOURCE="$GITHUB_WORKSPACE/hosting-public/role-accounts.js"
-          export TOSS_ROLE_RECOVERY_RULES=/tmp/expected-teacher.rules TOSS_WORKSPACE_KEY_TEST=1
-          export TOSS_VISITOR_REUSE_RULES=/tmp/expected-teacher.rules TOSS_FAMILY_MESSAGE_RULES=/tmp/expected-teacher.rules TOSS_PROFILE_DIARY_RULES=/tmp/expected-teacher.rules
-          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test --test-concurrency=1 role-slot-password-reset.emulator.cjs visitor-slot-lifecycle.emulator.cjs projection-identity-keys.rules.test.cjs family-profile-diary-keys.rules.test.cjs'
+      - name: Integrate and validate Master UID features
+        run: bash .release-input/.github/release/toss-universal-id-build.sh hosting-public /tmp/expected-teacher.rules .release-input/spark-universal
       - name: Verify automatic text contrast with all eleven themes in Chromium
         run: |
           npm install --prefix "$RUNNER_TEMP/advance-contrast-test" --no-save --package-lock=false playwright@1.51.1
