@@ -1,10 +1,11 @@
 name: TOSS designation and authority (synthetic only)
 on:
   push:
-    branches: [development/employee-designation-authority-fix]
+    branches: [development/designation-legacy-regression]
     paths:
       - '.github/release/apply-employee-designation-fix.py'
       - '.github/release/test-neutral-full-agreement.cjs'
+      - '.github/release/test-four-section-agreement.cjs'
       - '.github/workflows/employee-designation-preflight.yml'
 permissions:
   contents: read
@@ -38,3 +39,5 @@ jobs:
           node --check /tmp/employee-agreement/employee.js
           npm install --prefix "$RUNNER_TEMP/agreement-test" --no-save --package-lock=false playwright@1.51.1
           NODE_PATH="$RUNNER_TEMP/agreement-test/node_modules" node .github/release/test-neutral-full-agreement.cjs /tmp/employee-agreement
+
+          NODE_PATH="$RUNNER_TEMP/agreement-test/node_modules" node .github/release/test-four-section-agreement.cjs /tmp/employee-agreement

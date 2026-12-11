@@ -16,12 +16,14 @@ const {chromium}=require('playwright');
  await page.evaluate(()=>{window.AdvanceEmployee.resetRegistration();window.AdvanceEmployee.mountDirectory()});
  // The new neutral EMP intake intentionally replaces the legacy role-selection entry.
  // Verify it directly, then exercise the same unchanged agreement via its existing visitor-source route.
- const universal=fs.readFileSync(path.join(root,'employee.js'),'utf8').includes('function basicEmployeeRegistration(reuse=null)');
+ const employeeSource=fs.readFileSync(path.join(root,'employee.js'),'utf8');
+ const universal=employeeSource.includes('function basicEmployeeRegistration('),hasDesignation=employeeSource.includes('function appendAdminOwnerAuthority(');
  const openAgreement=()=>page.evaluate(()=>{tab=16;group=3;academicContentOpen=true;window.AdvanceEmployee.agreement('Teacher',null,{},true)});
  if(universal){
    await page.waitForSelector('[name=employeeNumber]:visible');
    assert.equal(await page.locator('[name=designation]:visible').count(),0);
-   assert.equal(await page.locator('[name=employeeRole]:visible').count(),0);
+   assert.equal(await page.locator('[name=employeeRole]:visible').count(),hasDesignation?3:0);
+   if(hasDesignation)assert.equal(await page.locator('[name=employeeRole][value=Owner]').isDisabled(),true);
    await openAgreement();
  }
  await page.waitForSelector('[name=motherName]:visible');
