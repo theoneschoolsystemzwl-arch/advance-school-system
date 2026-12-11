@@ -13,6 +13,8 @@ test('actual EMP and AC same-person reset blocks old school sessions and passwor
  const sdk={...dbSdk,updateDoc:(ref,v)=>dbSdk.updateDoc(ref,native(v)),runTransaction:(db,fn)=>dbSdk.runTransaction(db,tx=>fn({get:r=>tx.get(r),set:(r,v,...args)=>tx.set(r,native(v),...args),update:(r,v)=>tx.update(r,native(v)),delete:r=>tx.delete(r)}))};
  const f={db:sdk,auth:authSdk,authentication:own.auth,ownerUid,config};
  const ctx={S:{employeeDirectory:{records:{T1:{employeeId:'EMP2'}}}},owner:()=>true,BOOT:{cloud:true},window:{AdvanceFirebase:{employeeContext:async()=>f}},auth:null,crypto:webcrypto,TextEncoder,Uint8Array,Date,URL,URLSearchParams,advanceAdminGatePermissions:()=>Object.fromEntries(Array.from({length:25},(_,i)=>[String(i+1),'write'])),advanceSchoolOwnerAuthority:()=>true};
+ const workspaceKeys={T1:webcrypto.randomUUID(),AC1:webcrypto.randomUUID()};
+ if(process.env.TOSS_WORKSPACE_KEY_TEST){ctx.S.employeeDirectory.records.T1.identityKey=workspaceKeys.T1;ctx.S.academic={familyRegistry:{parents:{AC1:{identityKey:workspaceKeys.AC1}}}};}
  const script=source.slice(source.indexOf('const E='),source.indexOf('async function call('))+'\n'+source.slice(source.indexOf('async function claimAccount('),source.indexOf('function activate('))+`\n({ownerCall,parseLogin,readCode,claimAccount,makeRoleRecoveryAlias,resetLink:typeof resetLink==='function'?resetLink:null,parseResetFragment:typeof parseResetFragment==='function'?parseResetFragment:null,tossRoleReset});`;
  const api=vm.runInNewContext(script,ctx);
  try{
@@ -32,6 +34,7 @@ test('actual EMP and AC same-person reset blocks old school sessions and passwor
    await api.claimAccount(x,api.parseLogin(publicId),parsed,'synthetic-user-password');
    const uid=member.auth.currentUser.uid;assert.equal(member.auth.currentUser.email,email);
    assert.equal((await dbSdk.getDoc(dbSdk.doc(own.db,'advanceSparkAccounts',role))).data().uid,uid);
+   if(process.env.TOSS_WORKSPACE_KEY_TEST)assert.equal((await dbSdk.getDoc(dbSdk.doc(own.db,'advanceSparkAccounts',role))).data().profile.identityKey,workspaceKeys[role]);
    await assert.rejects(api.ownerCall({action:'reset',id:role,loginId:publicId}),/Same-UID|same-UID/);
    assert.equal((await dbSdk.getDoc(dbSdk.doc(own.db,'advanceSparkAccounts',role))).data().uid,uid);
    const service=api.tossRoleReset.roleSlotPasswordReset(sdk,own.db,own.auth,ownerUid,projectId);
