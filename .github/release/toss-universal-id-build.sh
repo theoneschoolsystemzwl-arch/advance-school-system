@@ -48,6 +48,7 @@ python "$src/apply-family-profile-diary-keys.py" projection/role-accounts.js pro
 cp workspace/employee.js stage/employee.js
 python "$releaseDir/apply-full-employee-agreement.py" stage/employee.js
 python "$releaseDir/apply-employee-designation-fix.py" stage
+python "$releaseDir/apply-worker-conversion.py" stage
 cp final/role-accounts.js stage/role-accounts.js
 # Preserve the immutable prior rules file for exact transition comparison.
 cp prior.rules "${rules}.pre-universal"

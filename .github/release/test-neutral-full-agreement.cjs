@@ -8,20 +8,20 @@ const {chromium}=require('playwright');
   await page.addStyleTag({content:['styles.css','academic.css','language.css','compact.css'].map(n=>fs.readFileSync(path.join(process.argv[2],n),'utf8')).join('\n')});
   await page.addScriptTag({content:`
  const WORKSPACE='owner',auth={role:'Owner',id:'O1'},S={academic:{sessions:[]},school:{name:'Synthetic Test School',owner:'Synthetic Owner'},employeeDirectory:{records:{O1:{id:'O1',role:'Owner',employeeId:'EMP1',name:'Synthetic Owner'}},next:{Teacher:1,Employee:1},accepted:{}}};
- const trace={allocations:[],saves:0,assessments:[],private:[],activation:0,reuse:[],roleActions:[],active:false,full:false};
- const BOOT={cloud:true,advanceStaffIdentity:async(seed,used,role,id,requested,preview)=>{if(preview)return {employeeId:'EMP2',next:{ids:{O1:'EMP1'}}};trace.allocations.push({role,id,requested});const key=role==='Admin'?'A2':'E1';return {id:key,employeeId:requested||'EMP2',next:{ids:{O1:'EMP1',[key]:requested||'EMP2'}}}},advanceAgreementDraftScope:()=> 'synthetic-owner-uid',advanceSalaryPolicyRead:async()=>({pointRate:100,revision:0}),advanceSalaryAssessmentRead:async()=>null,advanceSalaryAssessmentWrite:async(id,expected,record,files)=>trace.assessments.push({id,expected,record,files}),advanceEmploymentPrivateRead:async()=>({}),advanceEmploymentPrivateWrite:async(id,key,expected,record)=>trace.private.push({id,key,expected,record}),teacherAgreementPrivateRead:async()=>({}),advanceMonthlyPolicyRead:async()=>null,advanceMonthlyPolicyWrite:async()=>{},flush:async()=>{}};
+ const trace={allocations:[],saves:0,assessments:[],private:[],activation:0,reuse:[],roleActions:[],active:false,full:false,payroll:[],payReads:[]};
+ const BOOT={cloud:true,advanceStaffIdentity:async(seed,used,role,id,requested,preview)=>{if(preview)return {employeeId:'EMP2',next:{ids:{O1:'EMP1'}}};trace.allocations.push({role,id,requested});const key=role==='Admin'?'A2':'E1';return {id:key,employeeId:requested||'EMP2',next:{ids:{O1:'EMP1',[key]:requested||'EMP2'}}}},staffPayRead:async id=>{trace.payReads.push(id);return trace.payroll},advanceAgreementDraftScope:()=> 'synthetic-owner-uid',advanceSalaryPolicyRead:async()=>({pointRate:100,revision:0}),advanceSalaryAssessmentRead:async()=>null,advanceSalaryAssessmentWrite:async(id,expected,record,files)=>trace.assessments.push({id,expected,record,files}),advanceEmploymentPrivateRead:async()=>({}),advanceEmploymentPrivateWrite:async(id,key,expected,record)=>trace.private.push({id,key,expected,record}),teacherAgreementPrivateRead:async()=>({}),advanceMonthlyPolicyRead:async()=>null,advanceMonthlyPolicyWrite:async()=>{},flush:async()=>{}};
  let tab=16,group=3,academicContentOpen=true,ownerSettingsOpen=false,isOwner=true;
  const advanceAdminGatePermissions=()=>({'25':'write'});window.confirm=()=>true;
  const showDialog=(title,html)=>{document.querySelector('#employee-directory-page').replaceChildren();const d=document.querySelector('#dialog');d.innerHTML=html;d.showModal()};
  const imageFile=async(file)=>{if(file?.size)throw Error('Unexpected synthetic photo');return ''};
  const owner=()=>isOwner,advanceSchoolOwnerAuthority=()=>owner(),editor=()=>true,allowed=()=>true,advanceFullAdmin=()=>false,advanceFullTeacher=()=>false,advancePermissionRows=()=>[],today=()=> '2026-12-08',toast=()=>{},render=()=>{},save=()=>{trace.saves++;return true},mockSession=()=>({id:'s1',name:'2026',start:'2026-01-01',end:'2026-12-31',classes:[{id:'play',name:'Play',active:true}]});
- window.AdvanceTeacherAgreement={staffSession:mockSession,session:mockSession,dates:(s,j,m)=>({start:j,min:'2026-01',max:'2026-12',month:m||'2026-12'})};
+ window.AdvanceTeacherAgreement={read:()=>null,staffSession:mockSession,session:mockSession,dates:(s,j,m)=>({start:j,min:'2026-01',max:'2026-12',month:m||'2026-12'})};
  window.AdvanceRoles={profileControls:async()=>{},afterAgreement:async()=>{trace.activation++},employeeReleasedNumberInventory:async()=>[{employeeId:'EMP7',oldId:'E9'}],ownerCall:async request=>{if(request.action!=='employeeReuseNumber'){
  trace.roleActions.push(request);
  if(request.action==='status')return {status:trace.active?'active':'not-provisioned',permissions:{}};
  if(request.action==='employeeRoleTransitionStatus')return null;
  if(request.action==='create'||request.action==='syncAdmin')return {};
- if(request.action==='employeeRoleTransition')return {id:'A1',oldId:request.id,loginId:'EMP5',role:'Admin',status:'pending',identityKey:S.employeeDirectory.records.E1.identityKey};
+ if(request.action==='employeeRoleTransition'){const old=S.employeeDirectory.records[request.id];return {id:request.role==='Admin'?'A1':'T1',oldId:request.id,loginId:old.employeeId,role:request.role,status:'pending',identityKey:old.identityKey};}
  if(request.action==='authorityStatus')return {active:trace.active,fullOwnerAuthority:trace.full,roleAuthority:false};
  if(request.action==='fullOwnerAuthority'){if(!trace.active)throw Error('Must activate Admin');trace.full=request.enabled;return {};}
  throw Error('Unexpected role action '+request.action);
@@ -91,9 +91,26 @@ const {chromium}=require('playwright');
   const reused=await page.evaluate(()=>({r:S.employeeDirectory.records.E10,trace}));
   assert.equal(reused.r.employeeId,'EMP7');assert.equal(reused.r.payPackage,'gold');assert.equal(reused.r.designation,'');assert.match(reused.r.identityKey,/^[0-9a-f-]{36}$/);assert.notEqual(reused.r.identityKey,result.r.identityKey);assert.equal(reused.trace.reuse.length,1);assert.equal(reused.trace.allocations.length,1);assert.equal(reused.trace.activation,0);
   // An existing Worker is visibly changed to Admin with same public number.
-  await page.evaluate(()=>{tab=19;window.AdvanceEmployee.profileView('E1')});
+  await page.evaluate(()=>{S.academic.sessions=[mockSession()];tab=19;window.AdvanceEmployee.agreement('Employee','E1',null,true)});
+  await page.waitForSelector('form[data-agreement-revision]');
+  assert.equal(await page.locator('[name=employeeRole]:visible').count(),0);
+  assert.equal(await page.locator('[name=employeeRole][value=Owner]').isDisabled(),true);
   const change=page.locator('[data-employee-designation=true]');
   await change.getByLabel('Change designation',{exact:true}).selectOption('Admin');
+  // Reject a Worker with existing payroll in an active session, with no transaction.
+  await page.evaluate(()=>{trace.payroll=[{staffId:'E1',month:'2026-12'}]});
+  await change.getByRole('button',{name:'Save new designation',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('[data-employee-designation] [role=status]').textContent.includes('payroll history'));
+  assert.equal(await page.evaluate(()=>trace.roleActions.filter(x=>x.action==='employeeRoleTransition').length),0);
+  await page.evaluate(()=>{trace.payroll=[];S.academic.sessions[0].attendance={E1:{present:1}}});
+  await change.getByRole('button',{name:'Save new designation',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('[data-employee-designation] [role=status]').textContent.includes('linked school records'));
+  assert.equal(await page.evaluate(()=>trace.roleActions.filter(x=>x.action==='employeeRoleTransition').length),0);
+  await page.evaluate(()=>{delete S.academic.sessions[0].attendance;trace.active=true});
+  await change.getByRole('button',{name:'Save new designation',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('[data-employee-designation] [role=status]').textContent.includes('active or historical identity'));
+  assert.equal(await page.evaluate(()=>trace.roleActions.filter(x=>x.action==='employeeRoleTransition').length),0);
+  await page.evaluate(()=>{trace.active=false});
   await change.getByRole('button',{name:'Save new designation',exact:true}).click();
   await change.getByRole('button',{name:'Open Admin profile',exact:true}).click();
   const changed=await page.evaluate(()=>({old:S.employeeDirectory.records.E1,next:S.employeeDirectory.records.A1}));
@@ -106,6 +123,15 @@ const {chromium}=require('playwright');
   await checkbox.check();await page.waitForFunction(()=>trace.full===true);
   await page.waitForFunction(()=>!document.querySelector('[name=full-owner-authority]').disabled);
   await checkbox.uncheck();await page.waitForFunction(()=>trace.full===false);
+  // A second unused Worker is converted to Teacher in the same active session.
+  await page.evaluate(()=>{trace.active=false;tab=19;window.AdvanceEmployee.agreement('Employee','E10',null,true)});
+  await page.waitForSelector('form[data-agreement-revision]');
+  await change.getByLabel('Change designation',{exact:true}).selectOption('Teacher');
+  await change.getByRole('button',{name:'Save new designation',exact:true}).click();
+  await change.getByRole('button',{name:'Open Teacher profile',exact:true}).click();
+  const teacher=await page.evaluate(()=>({old:S.employeeDirectory.records.E10,next:S.employeeDirectory.records.T1}));
+  assert.equal(teacher.old.status,'Deleted');assert.equal(teacher.next.employeeId,'EMP7');assert.equal(teacher.next.role,'Teacher');assert.equal(teacher.next.identityKey,reused.r.identityKey);
+  assert.equal(await page.locator('.emp-card').filter({hasText:'EMP7'}).count(),1);
   // Directly register a new Admin from the form choice, not a Worker.
   await page.evaluate(()=>{tab=16;trace.active=false;window.AdvanceEmployee.resetRegistration();window.AdvanceEmployee.mountDirectory()});
   await form.locator('[name=employeeRole][value=Admin]').check();
@@ -125,6 +151,6 @@ const {chromium}=require('playwright');
   const direct=await page.evaluate(()=>({r:S.employeeDirectory.records.A2,trace}));
   assert.equal(direct.r.role,'Admin');assert.equal(direct.r.designation,'Admin');assert.equal(direct.r.employeeId,'EMP8');assert.equal(direct.trace.allocations[1].role,'Admin');assert.equal(direct.trace.activation,0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-  assert.deepEqual(errors,[]);console.log('PASS: direct Admin designation; Worker → Admin same EMP; Owner Authority enable/revoke after activation; A–D EMP form; 96 points × 100 − 600 = 9000; manual EMP5; verified EMP7 reuse; Platinum and Gold selected; confidential and salary writes simulated; synthetic role and authority calls only; no cloud or authentication calls.');
+  assert.deepEqual(errors,[]);console.log('PASS: direct Admin designation; active-session unused Worker → Admin and Teacher same EMP; active, linked and paid Worker denied; Owner Authority enable/revoke after activation; A–D EMP form; 96 points × 100 − 600 = 9000; manual EMP5; verified EMP7 reuse; Platinum and Gold selected; confidential and salary writes simulated; synthetic role and authority calls only; no cloud or authentication calls.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
