@@ -88,3 +88,6 @@ jobs:
           export TOSS_ROLE_RECOVERY_SOURCE="$PWD/workspace-incarnation-stage/role-accounts.js"
           export TOSS_ROLE_RECOVERY_RULES="$PWD/role-recovery-stage/firestore-with-reset.rules"
           npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test role-slot-password-reset.emulator.cjs'
+      - name: Verify revision-bound demo-only workspace cleanup candidates
+        working-directory: spark-universal
+        run: node --test role-workspace-cleanup.test.cjs
