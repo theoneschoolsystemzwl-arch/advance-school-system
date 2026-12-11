@@ -65,3 +65,12 @@ jobs:
           npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test visitor-slot-lifecycle.emulator.cjs'
           export TOSS_VISITOR_FULL_RULES="$PWD/manual-stage/visitor-ui/firestore.rules"
           npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test visitor-incarnation.integration.test.cjs'
+      - name: Test actual EMP and AC recoverable first enrollment
+        working-directory: spark-universal
+        run: |
+          set -euo pipefail
+          python apply-role-recovery-enrollment.py stage/role-accounts.js manual-stage/visitor-ui/firestore.rules role-recovery-stage
+          node --check role-recovery-stage/role-accounts.js
+          export TOSS_ROLE_RECOVERY_SOURCE="$PWD/role-recovery-stage/role-accounts.js"
+          export TOSS_ROLE_RECOVERY_RULES="$PWD/role-recovery-stage/firestore.rules"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only auth,firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test role-recovery-enrollment.emulator.cjs'
