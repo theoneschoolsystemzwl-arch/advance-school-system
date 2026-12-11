@@ -1,9 +1,9 @@
-name: TOSS worker conversion (synthetic only)
+name: TOSS inline employee designation (synthetic only)
 on:
   push:
-    branches: [development/worker-conversion-active-session]
+    branches: [development/inline-employee-designation-save]
     paths:
-      - '.github/release/apply-worker-conversion.py'
+      - '.github/release/apply-inline-employee-designation.py'
       - '.github/release/test-neutral-full-agreement.cjs'
       - '.github/release/test-four-section-agreement.cjs'
       - '.github/workflows/worker-conversion-preflight.yml'
@@ -25,7 +25,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/employee-agreement
           BASE=https://advance-school-system-zwl-2026.web.app
-          RELEASE=301c5d0df6adb5cf535a3da8721b654516528eda
+          RELEASE=bf34d55e3dec93ed2e2185ad149c40f7fb940ca6
           for f in release-version.json employee.js styles.css academic.css language.css compact.css academic.js bootstrap.js; do
             curl -fsSL -H 'Cache-Control: no-cache' "$BASE/$f?v=$RELEASE" -o "/tmp/employee-agreement/$f"
           done
@@ -33,7 +33,7 @@ jobs:
           curl -fsSL -H 'Cache-Control: no-cache' "$BASE/release-version.json?v=$RELEASE" -o /tmp/manifest-after.json
           cmp /tmp/manifest-after.json /tmp/employee-agreement/release-version.json
           grep -Fq toss-fee-autosave-3sec-v1 /tmp/employee-agreement/academic.js
-          python3 .github/release/apply-worker-conversion.py /tmp/employee-agreement
+          python3 .github/release/apply-inline-employee-designation.py /tmp/employee-agreement
           node --check /tmp/employee-agreement/bootstrap.js
           TOSS_MANUAL_BOOTSTRAP=/tmp/employee-agreement/bootstrap.js node --test spark-universal/manual-employee-number.test.cjs
           node --check /tmp/employee-agreement/employee.js
