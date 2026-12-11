@@ -47,6 +47,7 @@ python "$src/apply-projection-identity-keys.py" family-message/role-accounts.js 
 python "$src/apply-family-profile-diary-keys.py" projection/role-accounts.js projection/firestore.rules final
 cp workspace/employee.js stage/employee.js
 python "$releaseDir/apply-full-employee-agreement.py" stage/employee.js
+python "$releaseDir/apply-employee-designation-fix.py" stage
 cp final/role-accounts.js stage/role-accounts.js
 # Preserve the immutable prior rules file for exact transition comparison.
 cp prior.rules "${rules}.pre-universal"
@@ -58,6 +59,7 @@ cp final/firestore.rules "$rules"
 # Run the exact generated EMP form against a synthetic browser workspace before deployment.
 npm install --prefix "$tmp/agreement-test" --no-save --package-lock=false playwright@1.51.1
 NODE_PATH="$tmp/agreement-test/node_modules" node "$releaseDir/test-neutral-full-agreement.cjs" "$root"
+TOSS_MANUAL_BOOTSTRAP="$root/bootstrap.js" node --test "$src/manual-employee-number.test.cjs"
 # Reuse the passed synthetic authorization suite on the actual final build.
 cd "$src"
 npm install --no-save --package-lock=false firebase@12.9.0 @firebase/rules-unit-testing@5.0.0
