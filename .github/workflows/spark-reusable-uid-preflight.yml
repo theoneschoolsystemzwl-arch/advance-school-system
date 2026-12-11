@@ -99,3 +99,11 @@ jobs:
           node --check family-message-stage/role-accounts.js
           export TOSS_FAMILY_MESSAGE_RULES="$PWD/family-message-stage/firestore.rules"
           npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test family-message-incarnation.rules.test.cjs'
+      - name: Verify dashboard and role panel isolation after identifier reuse
+        working-directory: spark-universal
+        run: |
+          set -euo pipefail
+          python apply-projection-identity-keys.py family-message-stage/role-accounts.js family-message-stage/firestore.rules projection-identity-stage
+          node --check projection-identity-stage/role-accounts.js
+          export TOSS_FAMILY_MESSAGE_RULES="$PWD/projection-identity-stage/firestore.rules"
+          npx --yes firebase-tools@14.27.0 emulators:exec --only firestore --project demo-spark-alias-test --config firebase.emulator.json 'node --test projection-identity-keys.rules.test.cjs'
