@@ -71,6 +71,38 @@ test('actual EMP and AC same-person reset blocks old school sessions and passwor
    assert.deepEqual(await listUsers(),before);
    await authSdk.signOut(member.auth);
   }
+  // Recovery-enabled, unactivated Worker: designation change must not create
+  // an Auth UID or accept the retired activation secret. Active recovered
+  // Worker is still blocked until the same-UID transfer lifecycle is reviewed.
+  const registryRef=dbSdk.doc(own.db,'advanceStaffRegistry','identity');
+  const registry=(await dbSdk.getDocFromServer(registryRef)).data();
+  const key=webcrypto.randomUUID();
+  ctx.S.employeeDirectory.records.E1={employeeId:'EMP3',identityKey:key};
+  await dbSdk.setDoc(registryRef,{...registry,ids:{...registry.ids,E1:'EMP3'},nextEmp:4,nextRole:{...registry.nextRole,E:2},revision:registry.revision+1});
+  const worker=await api.ownerCall({action:'create',id:'E1',name:'Synthetic Worker'});
+  const listUsers=async()=>{const q=await fetch('http://'+process.env.FIREBASE_AUTH_EMULATOR_HOST+'/identitytoolkit.googleapis.com/v1/projects/'+projectId+'/accounts:batchGet',{headers:{Authorization:'Bearer owner'}});assert.ok(q.ok);return (await q.json()).users.map(u=>u.localId).sort()};
+  const before=await listUsers();
+  const transferred=await api.ownerCall({action:'employeeRoleTransition',id:'E1',role:'Admin'});
+  assert.equal(transferred.loginId,'EMP3');assert.match(transferred.password,/^R-/);
+  assert.deepEqual(await listUsers(),before);
+  assert.equal((await dbSdk.getDocFromServer(dbSdk.doc(own.db,'advanceSparkAccounts','E1'))).data().status,'blocked');
+  const targetRef=dbSdk.doc(own.db,'advanceSparkAccounts',transferred.id);
+  const target=(await dbSdk.getDocFromServer(targetRef)).data();
+  assert.equal(target.status,'pending');assert.equal(target.uid,'');assert.equal(target.profile.identityKey,key);
+  ctx.S.employeeDirectory.records[transferred.id]={employeeId:'EMP3',identityKey:key};
+  const rotated=await api.ownerCall({action:'reset',id:transferred.id,loginId:'EMP3'});
+  assert.match(rotated.password,/^R-/);assert.notEqual(rotated.password,transferred.password);
+  assert.deepEqual(await listUsers(),before);
+  await assert.rejects(api.claimAccount(x,api.parseLogin('EMP3'),api.readCode(worker.password),'retired-worker-password'));
+  await assert.rejects(api.claimAccount(x,api.parseLogin('EMP3'),api.readCode(transferred.password),'retired-transfer-password'));
+  assert.deepEqual(await listUsers(),before);
+  assert.equal(await api.claimAccount(x,api.parseLogin('EMP3'),api.readCode(rotated.password),'synthetic-new-admin-password'),transferred.id);
+  assert.equal((await dbSdk.getDocFromServer(targetRef)).data().status,'active');
+  await assertFails(dbSdk.getDocFromServer(dbSdk.doc(member.db,'advanceSparkAccounts','E1')));
+  await assert.rejects(api.ownerCall({action:'employeeRoleTransition',id:transferred.id,role:'Teacher'}),/Same-UID/);
+  await assert.rejects(api.ownerCall({action:'reset',id:transferred.id,loginId:'EMP3'}),/same-UID/);
+  await authSdk.signOut(member.auth);
+  console.log('PASS recoverable pending Worker transfer: no UID created by designation or code rotation, retired codes rejected, original employment key retained, active same-UID transfer denied');
   await assertFails(dbSdk.updateDoc(recovery,{mailbox:'another@gmail.com',updatedAt:dbSdk.serverTimestamp()}));
  }finally{await env.cleanup();for(const a of apps)await appSdk.deleteApp(a)}
 });
