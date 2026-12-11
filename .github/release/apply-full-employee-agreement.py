@@ -50,6 +50,7 @@ def apply(p):
  allocation=reserved;const id=reserved.id;if(intake&&!r&&d.records[id])throw Error('Employee record already exists');""")
     once("role,photo:image||r?.photo||source?.photo||",
          "role,...(intake?{designation:''}:{}),photo:image||r?.photo||source?.photo||")
+    once("unifiedStaffApplyIds(reserved.next.ids);r=entry;", "unifiedStaffApplyIds(reserved.next?.ids||{[id]:reserved.employeeId});r=entry;")
     once("ensureDirectory();profileView(id,!oldRecord);","ensureDirectory();profileView(id,!intake&&!oldRecord);")
     # Keep all legacy edit/visitor routes in their original layout. The new EMP
     # form has A personal, B skill assessment, C salary/package, D appointment.
