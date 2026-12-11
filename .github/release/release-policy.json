@@ -1,8 +1,26 @@
 {
   "kind": "bugfix",
-  "title": "Verify installed three-second fee auto-save marker",
-  "notesUr": "تین سیکنڈ کی خودکار فیس سیونگ کی تصدیقی علامت بحال؛ فیس کے حساب اور موجودہ ڈیٹا میں کوئی تبدیلی نہیں۔",
+  "title": "Master only: reviewed EMP and AC login, intake and password tools",
+  "notesUr": "صرف Master: EMP رجسٹریشن، Owner کے اختیار میں designation، AC مشترکہ Family Login، اہل Visitor اور Password reset فنکشنز۔ پرانے EMP/AC ریکارڈ کو اسی UID میں نئے شخص سے تبدیل کرنے کا مکمل فنکشن ابھی فعال نہیں۔",
   "requiredFeatures": [],
-  "masterOnly": false,
-  "excludedSchoolIds": []
+  "masterOnly": true,
+  "excludedSchoolIds": [
+    "S01",
+    "S02",
+    "S03",
+    "S04",
+    "S05",
+    "S06",
+    "S07",
+    "S08",
+    "S09",
+    "S10",
+    "S11",
+    "S12",
+    "S13",
+    "S14",
+    "S15",
+    "S16",
+    "S17"
+  ]
 }
