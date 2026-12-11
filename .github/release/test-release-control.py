@@ -8,7 +8,17 @@ m=load('master-release');c=load('customer-release')
 assert [m.version(x) for x in [1,2,11,12,13,21,22]]==['1.0','1.1','1.10','1.2.1','1.2.2','1.2.10','1.3.1']
 os.environ.pop('ADVANCE_SCHOOL_REGISTRY',None)
 reg=m.registry();assert len(reg['schools'])==7 and not any(c.eligible(s,{'requiredFeatures':[]}) for s in reg['schools'])
-configured=m.read(HERE/'release-policy.json');policy={**configured,'masterOnly':False};first=m.make_release({'version':'0'*40},'a'*40,policy,reg);assert first['softwareVersion']=='1.0'
+configured=m.read(HERE/'release-policy.json')
+# Fictional distribution fixture must not inherit the real release's hold list.
+# Independently verify the real hold before exercising eligible synthetic targets.
+if configured.get('masterOnly'):
+    actual=m.make_release({'version':'0'*40},'a'*40,configured,reg)
+    actual_gate=load('school-update-gate')
+    for i in range(1,18):
+        sid=f'S{i:02}'
+        assert not actual_gate.release_allows_distribution(actual,sid)
+        assert not c.eligible({'id':sid,'state':'active','approved':True,'entitlements':configured['requiredFeatures']},actual)
+policy={**configured,'masterOnly':False,'excludedSchoolIds':[]};first=m.make_release({'version':'0'*40},'a'*40,policy,reg);assert first['softwareVersion']=='1.0'
 second=m.make_release(first,'b'*40,policy,reg);assert second['softwareVersion']=='1.1'
 assert m.make_release(second,'b'*40,policy,reg)['releaseNumber']==2
 display=load('advance-version-display')
