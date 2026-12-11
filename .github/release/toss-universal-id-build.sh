@@ -3,6 +3,10 @@
 # No network, no Firebase data writes, and no deployment performed here.
 set -euo pipefail
 root="$(cd "${1:?generated hosting-public}" && pwd)"
+python3 - "$(dirname "$0")/release-policy.json" <<'PY'
+import json,sys
+assert json.load(open(sys.argv[1])).get("masterOnly") is True, "UID candidate requires Master-only rollout"
+PY
 rules="$(realpath "${2:?reviewed expected Firestore rules}")"
 src="$(cd "${3:?UID patch directory}" && pwd)"
 tmp="$(mktemp -d)"
@@ -20,12 +24,14 @@ for patch in employee-login role-transition employee-incarnation employee-recycl
   python "$src/apply-$patch.py" stage
 done
 python "$src/apply-family-shared-login.py" stage/role-accounts.js recycle.rules shared
-python "$src/apply-owner-reset-links.py" shared/role-accounts.js stage/role-accounts.js
+python "$src/apply-owner-reset-links.py" shared/role-accounts.js role-with-links.js
+cp role-with-links.js stage/role-accounts.js
 python "$src/apply-visitor-incarnation.py" stage/employee.js shared/firestore.rules visitor
 cp visitor/employee.js stage/employee.js
 python "$src/apply-family-incarnation.py" stage/academic.js stage/role-accounts.js visitor/firestore.rules family
 cp family/academic.js stage/academic.js
-python "$src/apply-family-projection-fence.py" family/role-accounts.js stage/role-accounts.js
+python "$src/apply-family-projection-fence.py" family/role-accounts.js role-with-family-fence.js
+cp role-with-family-fence.js stage/role-accounts.js
 python "$src/apply-manual-employee-number.py" stage/bootstrap.js stage/employee.js family/firestore.rules manual
 python "$src/apply-reusable-uid-fence.py" manual/firestore.rules fenced.rules
 cp manual/bootstrap.js stage/bootstrap.js
