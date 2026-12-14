@@ -1,0 +1,174 @@
+name: Image auto-fit - Master and Schools 01-17
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/toss-image-autofit.yml', '.github/image-autofit/**']
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Advance production hosting', 'Distribute verified Advance master release to schools', 'Update School Eight from verified master releases', 'Update School Nine from verified master releases', 'Update Schools Ten through Seventeen from verified master releases', 'Remove School Seventeen experimental AI']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify image fit without changing frames or unrelated images
+        run: |
+          python3 .github/image-autofit/test.py
+          npm install --prefix "$RUNNER_TEMP/image-fit-test" --no-save --package-lock=false playwright@1.51.1
+          CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser)" NODE_PATH="$RUNNER_TEMP/image-fit-test/node_modules" node .github/image-autofit/test-browser.cjs
+  first:
+    needs: preflight
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.name == 'Distribute verified Advance master release to schools')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    concurrency:
+      group: advance-customer-updates
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Verify and publish image auto-fit
+        env:
+          HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          failed=0
+          for slot in S01 S02 S03 S04 S05 S06 S07; do
+            echo "::group::$slot"
+            python3 .github/image-autofit/deploy.py "$slot" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
+  eight:
+    needs: preflight
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.name == 'Update School Eight from verified master releases')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    concurrency:
+      group: advance-customer-updates-eight
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Verify and publish image auto-fit
+        env:
+          HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          failed=0
+          for slot in S08; do
+            echo "::group::$slot"
+            python3 .github/image-autofit/deploy.py "$slot" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
+  nine:
+    needs: preflight
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.name == 'Update School Nine from verified master releases')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    concurrency:
+      group: advance-customer-updates-nine
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Verify and publish image auto-fit
+        env:
+          HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          failed=0
+          for slot in S09; do
+            echo "::group::$slot"
+            python3 .github/image-autofit/deploy.py "$slot" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
+  last:
+    needs: preflight
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.name == 'Update Schools Ten through Seventeen from verified master releases' || github.event.workflow_run.name == 'Remove School Seventeen experimental AI')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    concurrency:
+      group: advance-customer-updates-ten-seventeen
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: school-deploy@toss-school-one.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Verify and publish image auto-fit
+        env:
+          HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          failed=0
+          for slot in S17 S10 S11 S12 S13 S14 S15 S16; do
+            echo "::group::$slot"
+            python3 .github/image-autofit/deploy.py "$slot" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
+  master:
+    needs: preflight
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.name == 'Advance production hosting')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    concurrency:
+      group: advance-production-hosting
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: projects/175725072379/locations/global/workloadIdentityPools/school-github/providers/github-main
+          service_account: advance-hosting-deploy@advance-school-system-zwl-2026.iam.gserviceaccount.com
+          token_format: access_token
+      - name: Verify and publish image auto-fit
+        env:
+          HOSTING_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          failed=0
+          for slot in MASTER; do
+            echo "::group::$slot"
+            python3 .github/image-autofit/deploy.py "$slot" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
