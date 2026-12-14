@@ -2,7 +2,7 @@
 from pathlib import Path
 import gzip,hashlib,json,os,re,sys,time
 import urllib.request,urllib.parse,urllib.error
-from patch import apply,verify,CSS_NAME
+from patch import OLD_TAG,CSS_NAME
 WORDS=('one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen')
 SITES={f'S{i:02}':'toss-school-'+word for i,word in enumerate(WORDS,1)}
 SITES['MASTER']='advance-school-system-zwl-2026'
@@ -52,20 +52,21 @@ def run():
     release=fetch('release-version.json');meta=json.loads(release)
     assert meta['schoolId']==slot and meta['edition']==('master' if slot=='MASTER' else 'school')
     baseline=fetch('index.html');(work/'index.html').write_bytes(baseline)
-    for f in (CSS_NAME,):
-        if '/'+f in original:(work/f).write_bytes(fetch(f))
     assert current()==old
-    changed=apply(work);verify(work)
-    if not changed:
-        assert '/'+CSS_NAME in original
-        print('LIVE VERIFIED: image auto-fit already present',origin,flush=True);return
-    wanted=dict(original);uploads={};raw={}
-    for filename in ('index.html',CSS_NAME):
+    html=baseline.decode('utf-8')
+    assert len(OLD_TAG.findall(html))<=1
+    after=OLD_TAG.sub('',html).encode('utf-8')
+    assert b'id="toss-image-autofit"' not in after
+    if after==baseline and '/'+CSS_NAME not in original:
+        print('LIVE VERIFIED: image auto-fit already absent',origin,flush=True);return
+    (work/'index.html').write_bytes(after)
+    wanted=dict(original);wanted.pop('/'+CSS_NAME,None);uploads={};raw={}
+    for filename in ('index.html',):
         data=(work/filename).read_bytes();raw[filename]=data
         compressed=gzip.compress(data,compresslevel=9,mtime=0);digest=sha(compressed)
         wanted['/'+filename]=digest;uploads[digest]=compressed
-    assert set(wanted)==set(original)|{'/'+CSS_NAME}
-    assert {p for p in original if wanted[p]!=original[p]}<= {'/index.html','/'+CSS_NAME}
+    assert set(wanted)==set(original)-{'/'+CSS_NAME}
+    assert {p for p in wanted if wanted[p]!=original[p]}<= {'/index.html'}
     assert current()==old and fetch('index.html')==baseline and fetch('release-version.json')==release
     new=api(sp+'/versions','POST',{'config':info.get('config',{})})['name']
     assert re.fullmatch(re.escape(sp)+r'/versions/[A-Za-z0-9_-]+',new) and new!=old
@@ -96,5 +97,5 @@ def run():
         raise
     print('LIVE VERIFIED:',origin,new,'all other asset hashes retained:',len(original)-sum(p in original for p in ('/index.html','/'+CSS_NAME)),flush=True)
     with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
-        f.write(f'### Image auto-fit live verified - {slot}\n\n{origin}\n\nOnly index.html and image auto-fit CSS changed; {len(original)-sum(p in original for p in ('/index.html','/'+CSS_NAME))} other assets untouched; no database or account operations.\n')
+        f.write(f'### Accidental school image-fit removal live verified - {slot}\n\n{origin}\n\nOnly our image-fit link and CSS removed; {len(original)-sum(p in original for p in ('/index.html','/'+CSS_NAME))} other assets untouched; no database or account operations.\n')
 if __name__=='__main__':run()
