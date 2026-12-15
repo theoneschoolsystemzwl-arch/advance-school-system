@@ -706,8 +706,12 @@ const A={sessions:[h,x]};const WORKSPACE='owner',BOOT={cloud:true,flush:async()=
 class FormData{constructor(f){this.f=f.values}get(k){return this.f[k]??null}has(k){return Object.hasOwn(this.f,k)}}
 const form=values=>({dataset:{editSession:'2026',editAccount:'AC1'},values});
 const sync=()=>{reconcileHistoricalAdmissions();return true};
-`+s.match(/^function nextRoll[^\n]+/m)[0]+'\n'+['transferHistorical','historicalSessionEligible','reconcileHistoricalAdmissions','admissionParentDatePatch','saveParentAdmissionDate','saveSingleAdmissionPerson'].map(dateExtract).join('\n')+`
+`+s.match(/^function nextRoll[^\n]+/m)[0]+'\n'+['transferHistorical','historicalSessionEligible','reconcileHistoricalAdmissions','admissionParentDatePatch','saveParentAdmissionDate','historicalAdmissionDOBOptional','admissionBirthDateAllowed','saveSingleAdmissionPerson'].map(dateExtract).join('\n')+`
 (async()=>{
+ assert.equal(admissionBirthDateAllowed(h,'','2025-01-01'),true);
+ assert.equal(admissionBirthDateAllowed({...h,status:'Closed'},'','2025-01-01'),true);
+ assert.equal(admissionBirthDateAllowed(x,'','2026-01-01'),false);
+ assert.equal(admissionBirthDateAllowed(h,'2025-02-01','2025-01-01'),false);
  await saveSingleAdmissionPerson(form({admission:'2025-01-01',father_name:'Dad'}),'AC1','father','AC1-F');
  assert.equal(x.familyAccounts.AC1.admissionDate,'2025-01-01');assert.equal(registry.parents.AC1.admissionDate,'2025-01-01');assert.equal(x.familyAccounts.AC1.balanceCents,1000);assert.equal(A.sessions[0].familyAccounts.AC1.promotionStatus,'New Admission');assert.equal(A.sessions[0].familyEnrollments.ST1,undefined);
  await saveSingleAdmissionPerson(form({admission:'2025-01-01',st_1:'ST1',class_1:'p',dob_1:'2021-01-01',date_1:'2025-04-01',name_1:'Child',monthlyFee_1:'1500'}),'AC1','student','ST1',1);

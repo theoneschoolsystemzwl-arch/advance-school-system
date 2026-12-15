@@ -74,9 +74,15 @@ def rep(old,new,count=1):
     assert s.count(old)==count, (old[:100],s.count(old),count)
     return s.replace(old,new)
 anchor="function childBlock(x,i){"
-helpers="""function historicalAdmissionDOBOptional(x){return WORKSPACE==='owner'&&x?.status==='Closed'}
-function admissionBirthDateAllowed(x,dob,date){return dob?validISO(dob)&&dob<=today()&&dob<=date:historicalAdmissionDOBOptional(x)}
-function admissionDOBAttrs(x){return 'max="'+today()+'"'+(historicalAdmissionDOBOptional(x)?'':' required')}
+helpers="""function historicalAdmissionDOBOptional(x){
+ return WORKSPACE==='owner'&&owner()&&['Closed','Historical'].includes(x?.status)&&validISO(x.end)&&x.end<today()
+}
+function admissionBirthDateAllowed(x,dob,date){
+ return dob?validISO(dob)&&dob<=today()&&dob<=date:historicalAdmissionDOBOptional(x)
+}
+function admissionDOBAttrs(x){
+ return 'max="'+today()+'"'+(historicalAdmissionDOBOptional(x)?'':' required')
+}
 """
 s=rep(anchor,helpers+anchor)
 s=rep("""af('dob_'+i,'Date of Birth','date','','max="'+today()+'" required')""","""af('dob_'+i,'Date of Birth','date','',admissionDOBAttrs(x))""")
@@ -90,11 +96,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const code=fs.readFileSync('academic.js','utf8');
 const begin=code.indexOf('function historicalAdmissionDOBOptional('),end=code.indexOf('function childBlock(',begin);
 assert.ok(begin>=0&&end>begin);
-const sandbox={WORKSPACE:'owner',today:()=> '2026-12-15',validISO:x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x))};
+const sandbox={WORKSPACE:'owner',owner:()=>true,today:()=> '2026-12-15',validISO:x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x))};
 const q=vm.runInNewContext(code.slice(begin,end)+';({historicalAdmissionDOBOptional,admissionBirthDateAllowed,admissionDOBAttrs})',sandbox);
-const closed={status:'Closed'},active={status:'Active'},admission='2012-01-01';
+const closed={status:'Closed',end:'2012-12-31'},historical={status:'Historical',end:'2012-12-31'},active={status:'Active',end:'2026-12-31'},admission='2012-01-01';
 assert.equal(q.admissionBirthDateAllowed(closed,'',admission),true);
 assert.equal(q.admissionBirthDateAllowed(active,'',admission),false);
+assert.equal(q.admissionBirthDateAllowed(historical,'',admission),true);
+sandbox.owner=()=>false;assert.equal(q.admissionBirthDateAllowed(closed,'',admission),false);sandbox.owner=()=>true;
 assert.equal(q.admissionBirthDateAllowed(closed,'not-a-date',admission),false);
 assert.equal(q.admissionBirthDateAllowed(closed,'2013-01-01',admission),false);
 assert.equal(q.admissionBirthDateAllowed(closed,'2008-01-01',admission),true);
