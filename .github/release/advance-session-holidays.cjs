@@ -327,18 +327,21 @@ function transferPanel(){
  const dest=target?target.name:'No later session';
  return '<section class="panel"><h3>Data Transfer / Promotion</h3><p>Select source and destination. No automatic promotion or enrolment. Transfer each family once; unpaid balances are carried as opening balances.</p><h4>From session</h4><div class="actions">'+list.map(s=>btn(s.id,s.name,s.id===src.id,'source')).join('')+'</div><h4>To session</h4><div class="actions">'+list.filter(s=>s.start>src.end).map(s=>btn(s.id,s.name,s.id===target?.id,'target')).join('')+'</div><p><strong>'+esc(src.name)+' → '+esc(dest)+'</strong></p>'+(target?parents.map(a=>transferFamilyCard(src,target,a)).join(''):'<p>Create a later session first.</p>')+'<h4>Historical sessions</h4><p>Backfill missing parents and students from original admission dates, using later class history as an estimate. Existing records, financial transactions and exam results are not replaced.</p><button type="button" data-transfer-history>Backfill Historical Sessions</button></section>';
 }
+function historicalTransferPair(src,t){
+ return !!src&&!!t&&['Closed','Historical'].includes(src.status)&&['Closed','Historical'].includes(t.status)&&validISO(src.end)&&validISO(t.start)&&validISO(t.end)&&src.end<t.start&&t.end<today();
+}
 function transferFamilyCard(src,t,a){
  const no=a.number,p=a.profile||registry.parents[no],done=t.familyAccounts?.[no],leave=t.transferLeaves?.parents?.[no],kids=Object.values(src.familyEnrollments||{}).filter(e=>e.account===no),balance=transferBalance(src,no),open=transferAccount===no;
  const eligible=kids.filter(e=>!t.familyEnrollments?.[e.ad]&&!t.transferLeaves?.students?.[e.ad]);
  const complete=(!!done||!!leave)&&!eligible.length;
- const can=owner()&&editor(1)&&WORKSPACE==='owner'&&t.status!=='Closed'&&t.status!=='Historical';
- return '<article class="panel"><div class="row">'+pic(p.father?.photo||p.photo,'Parent photo')+'<div><strong>'+esc(no)+' · '+esc(p.father?.name||p.name||'Parent')+'</strong></div>'+(complete?transferMark(leave?'Leave recorded':'Transferred'):'')+'<button type="button" data-transfer-account="'+esc(no)+'" aria-expanded="'+open+'">'+(open?'Close':'Transfer')+'</button></div>'+(open?'<form data-transfer-family class="form"><input type="hidden" name="source" value="'+esc(src.id)+'"><input type="hidden" name="target" value="'+esc(t.id)+'"><input type="hidden" name="account" value="'+esc(no)+'"><fieldset '+(!can?'disabled':'')+'>'+ (done||leave?transferMark(leave?'Leave recorded':'Same account transferred'):check('parent','Transfer same parent account to '+t.name,a.status!=='Leave')+check('leave','Parent Leave (do not enrol children)',a.status==='Leave')+field('leaveDate','Leave date','date',a.leavingDate||src.end,'min="'+esc(src.start)+'" max="'+esc(src.end)+'"'))+'<p style="font-weight:bold;color:'+(balance>0?'#c24024':'inherit')+'">Closing balance: PKR '+esc(formatMoney(balance))+'</p>'+(done&&done.transferSource===src.id&&!Object.keys(done.feeLedgerMonths||{}).length?check('refreshBalance','Refresh opening balance from source (before first payment)',false):done?'':check('carry','Carry balance to first month of '+t.name,true))+'<h4>Students</h4>'+kids.map((e,i)=>{
+ const historical=historicalTransferPair(src,t),can=transferAuthorized()&&(!['Closed','Historical'].includes(t.status)||historical);
+ return '<article class="panel"><div class="row">'+pic(p.father?.photo||p.photo,'Parent photo')+'<div><strong>'+esc(no)+' · '+esc(p.father?.name||p.name||'Parent')+'</strong></div>'+(complete?transferMark(leave?'Leave recorded':'Transferred'):'')+'<button type="button" data-transfer-account="'+esc(no)+'" aria-expanded="'+open+'">'+(open?'Close':'Transfer')+'</button></div>'+(open?'<form data-transfer-family class="form"><input type="hidden" name="source" value="'+esc(src.id)+'"><input type="hidden" name="target" value="'+esc(t.id)+'"><input type="hidden" name="account" value="'+esc(no)+'"><fieldset '+(!can?'disabled':'')+'>'+ (done||leave?transferMark(leave?'Leave recorded':'Same account transferred'):check('parent','Transfer same parent account to '+t.name,a.status!=='Leave')+check('leave','Parent Leave (do not enrol children)',a.status==='Leave')+field('leaveDate','Leave date','date',a.leavingDate||src.end,'min="'+esc(src.start)+'" max="'+esc(src.end)+'"'))+(historical?'<p role="status"><strong>Historical transfer · Owner only</strong> — Select confirmed classes and fees. Missing values may remain unknown. Carry a balance only when verified.</p>':'')+'<p style="font-weight:bold;color:'+(balance>0?'#c24024':'inherit')+'">'+(historical?'Calculated source balance (verify first)':'Closing balance')+': PKR '+esc(formatMoney(balance))+'</p>'+(done&&done.transferSource===src.id&&!Object.keys(done.feeLedgerMonths||{}).length?check('refreshBalance','Refresh verified opening balance from source (before first payment)',false):done?'':check('carry','Carry balance to first month of '+t.name,!historical))+'<h4>Students</h4>'+kids.map((e,i)=>{
  const actual=t.familyEnrollments?.[e.ad],left=t.transferLeaves?.students?.[e.ad],r=e.profile||registry.students[e.ad]||{},choices=transferClassChoices(src,t,e);
- return '<div class="panel"><div class="row">'+pic(r.photo,'Student photo')+'<strong>'+esc(e.ad)+' · '+esc(r.name||'Student')+'</strong></div><small>Current class: '+esc(src.classes.find(c=>c.id===e.classId)?.name||'Unknown')+'</small>'+(actual?transferMark('Transferred · '+(t.classes.find(c=>c.id===actual.classId)?.name||'')+' · Roll '+actual.roll):left?transferMark('Leave recorded'):check('child'+i,'Transfer',false)+check('left'+i,'Leave',e.status==='Leave')+field('leftDate'+i,'Leave date','date',e.leavingDate||src.end,'min="'+esc(src.start)+'" max="'+esc(src.end)+'"')+select('class'+i,'Same class / New class',choices.list.map(c=>[c.id,c.name+(c.id===choices.same?' · Same class':c.id===choices.next?' · New class':'')]),choices.next)+select('feeMode'+i,'Student fees',[['same','Same fees'],['update','Update fees']],'same')+'<details><summary>Update fee amounts (PKR)</summary>'+feeFields.map(([k,label])=>field('fee_'+i+'_'+k,label,'number',Number(e.feeReferences?.[k]||0)/100,'min="0" step="0.01"')).join('')+'</details>')+'</div>';
+ return '<div class="panel"><div class="row">'+pic(r.photo,'Student photo')+'<strong>'+esc(e.ad)+' · '+esc(r.name||'Student')+'</strong></div><small>Current class: '+esc(src.classes.find(c=>c.id===e.classId)?.name||'Unknown')+'</small>'+(actual?transferMark('Transferred · '+(t.classes.find(c=>c.id===actual.classId)?.name||'')+' · Roll '+actual.roll):left?transferMark('Leave recorded'):check('child'+i,'Transfer',false)+check('left'+i,'Leave',e.status==='Leave')+field('leftDate'+i,'Leave date','date',e.leavingDate||src.end,'min="'+esc(src.start)+'" max="'+esc(src.end)+'"')+select('class'+i,'Same class / New class',[...(historical?[['__missing__','Missing historical class']]:[]),...choices.list.map(c=>[c.id,c.name+(c.id===choices.same?' · Same class':c.id===choices.next?' · New class':'')])],historical?'__missing__':choices.next)+select('feeMode'+i,'Student fees',[...(historical?[['missing','Missing historical fee']]:[]),['same','Same fees'],['update','Update fees']],historical?'missing':'same')+'<details><summary>Update fee amounts (PKR)</summary>'+feeFields.map(([k,label])=>field('fee_'+i+'_'+k,label,'number',Number(e.feeReferences?.[k]||0)/100,'min="0" step="0.01"')).join('')+'</details>')+'</div>';
  }).join('')+'<div data-transfer-error role="alert"></div><button class="primary" type="submit">Confirm Transfer / Leave</button></fieldset></form>':'')+'</article>';
 }
 function transferBuild(src,target,no,fd){
- const p=src.familyAccounts[no];if(!p||!registry.parents[no]||src.end>=target.start||['Closed','Historical'].includes(target.status))throw Error('Choose an editable later session.');
+ const p=src.familyAccounts[no],historical=historicalTransferPair(src,target);if(!p||!registry.parents[no]||src.end>=target.start||(['Closed','Historical'].includes(target.status)&&(!historical||!transferAuthorized())))throw Error('Choose an editable later session; past-session transfer requires Owner access.');
  const t=clone(target);t.familyAccounts??={};t.familyEnrollments??={};t.rollSequences??={};t.openingLedger??=[];t.transferLeaves??={parents:{},students:{}};t.transferLeaves.parents??={};t.transferLeaves.students??={};
  const left=t.transferLeaves.parents[no],existing=t.familyAccounts[no],leave=fd.has('leave'),parent=fd.has('parent');
  if((left||existing?.status==='Leave')&&parent)throw Error('Parent marked Leave; review the original record first.');
@@ -350,10 +353,10 @@ function transferBuild(src,target,no,fd){
  const amount=carry?balance:0;
  if(!existing&&!left){
   if(leave){const date=validLeave(String(fd.get('leaveDate')||''));t.transferLeaves.parents[no]={source:src.id,date};if(amount>0)t.familyAccounts[no]={number:no,profile:clone(p.profile||registry.parents[no]),admissionDate:p.admissionDate,status:'Leave',leavingDate:date,previousBalanceCents:amount,balanceCents:amount,transferDebtOnly:true,transferSource:src.id};}
-  else t.familyAccounts[no]={number:no,profile:clone(p.profile||registry.parents[no]),admissionDate:p.admissionDate,status:'Active',previousBalanceCents:amount,balanceCents:amount,balanceCarried:carry,transferSource:src.id,promotionStatus:'Promoted'};
+  else t.familyAccounts[no]={number:no,profile:clone(p.profile||registry.parents[no]),admissionDate:p.admissionDate,status:'Active',previousBalanceCents:amount,balanceCents:amount,balanceCarried:carry,transferSource:src.id,promotionStatus:'Promoted',...(historical?{historicalTransferReview:true,historicalOpeningUnverified:!carry}:{})};
   if(amount&&(!leave||amount>0))t.openingLedger.push({source:src.id,account:no,month:t.start.slice(0,7),amountCents:amount});
  }
- if(existing&&existing.transferSource===src.id&&fd.has('refreshBalance')){if(Object.keys(existing.feeLedgerMonths||{}).length)throw Error('Opening balance locked after a payment.');t.familyAccounts[no]={...existing,previousBalanceCents:balance,balanceCents:balance};t.openingLedger=t.openingLedger.filter(l=>!(l.source===src.id&&l.account===no));if(balance)t.openingLedger.push({source:src.id,account:no,month:t.start.slice(0,7),amountCents:balance});}
+ if(existing&&existing.transferSource===src.id&&fd.has('refreshBalance')){if(Object.keys(existing.feeLedgerMonths||{}).length)throw Error('Opening balance locked after a payment.');t.familyAccounts[no]={...existing,previousBalanceCents:balance,balanceCents:balance,...(historical?{historicalOpeningUnverified:false}:{})};t.openingLedger=t.openingLedger.filter(l=>!(l.source===src.id&&l.account===no));if(balance)t.openingLedger.push({source:src.id,account:no,month:t.start.slice(0,7),amountCents:balance});}
  const ids=[],leaves=[];
  for(const [i,e] of kids.entries()){
   if(t.familyEnrollments[e.ad]||t.transferLeaves.students[e.ad])continue;
@@ -362,10 +365,11 @@ function transferBuild(src,target,no,fd){
   if(stop){const date=validLeave(String(fd.get(leave?'leaveDate':'leftDate'+i)||left?.date||src.end));t.transferLeaves.students[e.ad]={source:src.id,date,account:no};leaves.push(e.ad);continue;}
   if(!take)continue;
   if(!t.familyAccounts[no]||t.familyAccounts[no].status==='Leave')throw Error('Transfer active parent first.');
-  const c=t.classes.find(c=>c.active!==false&&c.id===String(fd.get('class'+i)||''));if(!c)throw Error(e.ad+': choose a target class.');
-  const refs={...(e.feeReferences||{})};if(fd.get('feeMode'+i)==='update')for(const [k] of feeFields){const n=cents(fd.get('fee_'+i+'_'+k));if(n<0)throw Error('Fee cannot be negative.');refs[k]=n;}
-  const old=src.classes.find(c=>c.id===e.classId),same=wizardMasterName(old?.name||'')===wizardMasterName(c.name);
-  t.familyEnrollments[e.ad]={ad:e.ad,account:no,profile:clone(e.profile||registry.students[e.ad]),classId:c.id,sectionId:'',roll:nextRoll(t,c.id),admissionDate:e.admissionDate||registry.students[e.ad]?.admissionDate,status:'Active',promotionStatus:same?'Same Class':'Promoted',feeReferences:refs,transferSource:src.id};ids.push(e.ad);
+  const chosen=String(fd.get('class'+i)||''),missingClass=historical&&chosen==='__missing__',c=t.classes.find(c=>c.active!==false&&c.id===chosen);if(!c&&!missingClass)throw Error(e.ad+': choose a target class.');
+  const mode=String(fd.get('feeMode'+i)||''),missingFee=historical&&mode==='missing';if(historical&&!['same','update','missing'].includes(mode))throw Error(e.ad+': choose a historical fee mode.');
+  const refs=missingFee?{}:{...(e.feeReferences||{})};if(mode==='update')for(const [k] of feeFields){const raw=String(fd.get('fee_'+i+'_'+k)??'').trim();if(historical&&!raw){delete refs[k];continue;}if(raw&&!/^\d+(?:\.\d{1,2})?$/.test(raw))throw Error('Enter a valid non-negative fee.');const n=cents(raw);if(!Number.isSafeInteger(n)||n<0)throw Error('Fee cannot be negative.');refs[k]=n;}
+  const old=src.classes.find(c=>c.id===e.classId),same=!!c&&wizardMasterName(old?.name||'')===wizardMasterName(c.name);
+  t.familyEnrollments[e.ad]={ad:e.ad,account:no,profile:clone(e.profile||registry.students[e.ad]),classId:c?.id||'',sectionId:'',roll:c?nextRoll(t,c.id):0,admissionDate:e.admissionDate||registry.students[e.ad]?.admissionDate,status:'Active',promotionStatus:missingClass?'':same?'Same Class':'Promoted',feeReferences:refs,transferSource:src.id,...(historical?{historicalTransferReview:true}:{})};ids.push(e.ad);
  }
  return {target:t,journal:{source:src.id,target:t.id,account:no,children:ids,leaves,carry,balanceCents:amount,date:today()}};
 }
@@ -468,6 +472,7 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 const wizardMasterName=x=>String(x).toLowerCase().trim();
 const today=()=> '2026-12-06',validISO=d=>/^\\d{4}-\\d{2}-\\d{2}$/.test(d)&&!isNaN(Date.parse(d));
 const cents=v=>Math.round(Number(v)*100);
+let testTransferOwner=true;const transferAuthorized=()=>testTransferOwner;
 const feeFields=[['monthlyFee','Monthly Fee']];
 const registry={parents:{AC1:{number:'AC1',admissionDate:'2023-01-01'},AC2:{number:'AC2',admissionDate:'2026-01-01'}},students:{ST1:{ad:'ST1',account:'AC1',admissionDate:'2023-01-01'},ST2:{ad:'ST2',account:'AC1',admissionDate:'2026-01-01'},ST3:{ad:'ST3',account:'AC2',admissionDate:'2026-01-01'}}};
 const A={sessions:[]};
@@ -476,7 +481,7 @@ const src={id:'2026',name:'2026',start:'2026-01-01',end:'2026-12-31',status:'Act
 const dest={id:'2027',name:'2027',start:'2027-01-01',end:'2027-12-31',status:'Upcoming',classes:[{id:'a',name:'Play'},{id:'b',name:'Nursery'},{id:'c',name:'Prep'}],familyAccounts:{},familyEnrollments:{},rollSequences:{},openingLedger:[]};
 A.sessions=[src,dest];
 const form=o=>({has:k=>Object.hasOwn(o,k),get:k=>o[k]??null});
-`+singleLine('nextRoll')+'\n'+singleLine('membership')+'\n'+['transferBalance','transferClassChoices','transferBuild','transferHistorical'].map(transferExtract).join('\n')+`
+`+singleLine('nextRoll')+'\n'+singleLine('membership')+'\n'+['historicalTransferPair','transferBalance','transferClassChoices','transferBuild','transferHistorical'].map(transferExtract).join('\n')+`
 assert.equal(membership(dest,'parent','AC1'),null);
 assert.equal(membership(dest,'student','ST1'),null);
 assert.equal(transferClassChoices(src,dest,src.familyEnrollments.ST1).next,'c');
@@ -495,6 +500,24 @@ assert.equal(two.openingLedger.length,2);
 const repeated=transferBuild(src,two,'AC1',form({})).target;assert.equal(repeated.openingLedger.length,2);assert.equal(repeated.familyEnrollments.ST1.roll,1);
 assert.throws(()=>transferBuild(src,dest,'AC1',form({parent:true,leave:true})));
 assert.equal(JSON.stringify(src),before);assert.equal(JSON.stringify(dest),empty);
+const oldFrom={...src,id:'2023',name:'2023',start:'2023-01-01',end:'2023-12-31',status:'Closed'};
+const oldTo={...dest,id:'2024',name:'2024',start:'2024-01-01',end:'2024-12-31',status:'Closed'};
+const pastForm=form({parent:true,child0:true,class0:'c',feeMode0:'same',child1:true,class1:'__missing__',feeMode1:'missing'});
+const closedBefore=JSON.stringify(oldFrom),closedToBefore=JSON.stringify(oldTo);
+assert.equal(historicalTransferPair(oldFrom,oldTo),true);
+const past=transferBuild(oldFrom,oldTo,'AC1',pastForm).target;
+assert.equal(past.status,'Closed');assert.equal(past.familyAccounts.AC1.historicalTransferReview,true);assert.equal(past.familyAccounts.AC1.historicalOpeningUnverified,true);assert.equal(past.openingLedger.length,0);
+assert.equal(past.familyEnrollments.ST1.classId,'c');assert.equal(past.familyEnrollments.ST1.feeReferences.monthlyFee,50000);
+assert.equal(past.familyEnrollments.ST2.classId,'');assert.equal(past.familyEnrollments.ST2.roll,0);assert.equal(Object.keys(past.familyEnrollments.ST2.feeReferences).length,0);
+assert.equal(past.familyAccounts.AC2,undefined);assert.equal(past.familyEnrollments.ST3,undefined);
+assert.equal(JSON.stringify(oldFrom),closedBefore);assert.equal(JSON.stringify(oldTo),closedToBefore);
+assert.equal(transferBuild(oldFrom,{...oldTo,status:'Historical'},'AC1',pastForm).target.familyEnrollments.ST1.classId,'c');
+testTransferOwner=false;assert.throws(()=>transferBuild(oldFrom,oldTo,'AC1',pastForm),/Owner access/);testTransferOwner=true;
+assert.throws(()=>transferBuild(src,{...dest,status:'Closed'},'AC1',pastForm),/Owner access/);
+assert.throws(()=>transferBuild(oldFrom,oldTo,'AC1',form({parent:true,child0:true,class0:'wrong',feeMode0:'same'})),/target class/);
+assert.throws(()=>transferBuild(oldFrom,oldTo,'AC1',form({parent:true,child0:true,class0:'c',feeMode0:'update',fee_0_monthlyFee:'-10'})),/non-negative fee/);
+assert.throws(()=>transferBuild(oldFrom,past,'AC1',pastForm),/previously processed/);
+console.log('PASS: Owner-only closed-to-closed historical transfer, explicit missing class and fee, no unverified balance carry, unrelated families unchanged');
 const historical={...dest,id:'2024',start:'2024-01-01',end:'2024-12-31',status:'Historical'};
 const back=transferHistorical(historical,[src,dest]);assert.equal(back.added,2);assert.equal(back.session.familyEnrollments.ST1.promotionStatus,'Promoted');assert.equal(back.session.familyEnrollments.ST2,undefined);
 assert.equal(transferHistorical(back.session,[src,dest]).added,0);
@@ -721,3 +744,14 @@ const sync=()=>{reconcileHistoricalAdmissions();return true};
  console.log('PASS: individual Father/Student Save and dedicated Admission Date Save persist shared date and auto-populate old session');
 })()
 `,admissionDateVM).catch(e=>{console.error(e);process.exitCode=1});
+// Historical transfers must not present an unrecorded fee rate as a zero fee,
+// nor present an incomplete archive as a verified outstanding balance.
+replace("if(!p||!q)return dir;",String.raw`if(!p||!q)return dir;
+ const historicalReview=!!p.historicalTransferReview;
+ const historicalMissingFee=historicalReview&&q.kids.some(e=>!Object.prototype.hasOwnProperty.call(e.feeReferences||{},'monthlyFee'));
+ const historicalReviewNotice=historicalReview?'<section class="panel" role="status"><strong>Historical fee reconciliation pending</strong><p>Only archived entries and owner-confirmed payments are recorded. Unrecorded months are not confirmed unpaid; calculated balances are provisional. '+(p.historicalOpeningUnverified?'Opening balance not verified. ':'')+(historicalMissingFee?'One or more agreed monthly fees are missing. Update the student fee details before using the fee ledger.':'')+'</p></section>':'';`);
+replace("<small>Monthly Fee</small><strong>'+ledgerMoney(monthly)","<small>Monthly Fee</small><strong>'+(historicalMissingFee?'Missing':ledgerMoney(monthly))");
+replace("if(!q.months.length)return dir+family+", "if(historicalMissingFee)return dir+historicalReviewNotice+family;if(!q.months.length)return dir+historicalReviewNotice+family+");
+replace("return dir+family+months+", "return dir+historicalReviewNotice+family+months+");
+new vm.Script(s,{filename:path});fs.writeFileSync(path,s);
+console.log('PASS: historical fee review notice; missing monthly fees never shown as fully paid or zero-fee ledger');
