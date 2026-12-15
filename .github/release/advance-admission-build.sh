@@ -64,3 +64,45 @@ assert s.count(marker)==1
 s=s.replace(marker,json.loads(r'''"await test('Class correction keeps ST3, next new student uses ST4, duplicate child rejected',async()=>{const a='AC1',id='ST3',old=s.familyEnrollments[id],classA=s.classes[0],classB=s.classes[1],before=Object.keys(q.registry.students).sort().join(',');let f=form({st_1:id,class_1:classB.id,name_1:old.profile.name,dob_1:old.profile.dob,date_1:old.admissionDate},[1]);f.dataset={editAccount:a,editSession:s.id};await q.saveSingleAdmissionPerson(f,a,'student',id,1);assert.equal(s.familyEnrollments[id].classId,classB.id);assert.equal(s.familyEnrollments[id].profile.ad,id);assert.equal(q.registry.students[id].ad,id);f.values.class_1=classA.id;await q.saveSingleAdmissionPerson(f,a,'student',id,1);assert.equal(s.familyEnrollments[id].classId,classA.id);assert.equal(Object.keys(q.registry.students).sort().join(','),before);assert.equal(q.freeId('student'),'ST4');let vals={account:a,admission:'2026-01-01',father_name:'Updated Guardian'};for(const [i,ad] of ['ST1','ST2','ST3'].entries()){let e=s.familyEnrollments[ad],p=e.profile,n=i+1;Object.assign(vals,{['st_'+n]:ad,['class_'+n]:e.classId,['name_'+n]:p.name,['dob_'+n]:p.dob,['date_'+n]:e.admissionDate})}Object.assign(vals,{st_4:'',class_4:classB.id,name_4:vals.name_3,dob_4:vals.dob_3,date_4:'2026-12-01'});let add=form(vals,[1,2,3,4]);add.dataset=f.dataset;assert.throws(()=>q.readAdForm(add),/already exists as ST3/);vals.name_4='Different new student';assert.equal(q.readAdForm(add).children[3].p.ad,'ST4')});\n"''')+marker,1)
 p.write_text(s)
 PY
+
+# Historic owner admission: preserve unknown birth dates without manufacturing a date.
+python3 - <<'PY'
+from pathlib import Path
+p=Path('academic.js')
+s=p.read_text()
+def rep(old,new,count=1):
+    assert s.count(old)==count, (old[:100],s.count(old),count)
+    return s.replace(old,new)
+anchor="function childBlock(x,i){"
+helpers="""function historicalAdmissionDOBOptional(x){return WORKSPACE==='owner'&&x?.status==='Closed'}
+function admissionBirthDateAllowed(x,dob,date){return dob?validISO(dob)&&dob<=today()&&dob<=date:historicalAdmissionDOBOptional(x)}
+function admissionDOBAttrs(x){return 'max="'+today()+'"'+(historicalAdmissionDOBOptional(x)?'':' required')}
+"""
+s=rep(anchor,helpers+anchor)
+s=rep("""af('dob_'+i,'Date of Birth','date','','max="'+today()+'" required')""","""af('dob_'+i,'Date of Birth','date','',admissionDOBAttrs(x))""")
+s=rep("""af('dob_'+i,'Date of Birth','date',p.dob||'','max="'+today()+'" required')""","""af('dob_'+i,'Date of Birth','date',p.dob||'',admissionDOBAttrs(x))""")
+s=rep("!validISO(dob)||dob>today()","!admissionBirthDateAllowed(x,dob,date)",2)
+p.write_text(s)
+PY
+node --check academic.js
+node <<'JS'
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const code=fs.readFileSync('academic.js','utf8');
+const begin=code.indexOf('function historicalAdmissionDOBOptional('),end=code.indexOf('function childBlock(',begin);
+assert.ok(begin>=0&&end>begin);
+const sandbox={WORKSPACE:'owner',today:()=> '2026-12-15',validISO:x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x))};
+const q=vm.runInNewContext(code.slice(begin,end)+';({historicalAdmissionDOBOptional,admissionBirthDateAllowed,admissionDOBAttrs})',sandbox);
+const closed={status:'Closed'},active={status:'Active'},admission='2012-01-01';
+assert.equal(q.admissionBirthDateAllowed(closed,'',admission),true);
+assert.equal(q.admissionBirthDateAllowed(active,'',admission),false);
+assert.equal(q.admissionBirthDateAllowed(closed,'not-a-date',admission),false);
+assert.equal(q.admissionBirthDateAllowed(closed,'2013-01-01',admission),false);
+assert.equal(q.admissionBirthDateAllowed(closed,'2008-01-01',admission),true);
+assert.equal(q.admissionDOBAttrs(closed).includes('required'),false);
+assert.equal(q.admissionDOBAttrs(active).includes('required'),true);
+sandbox.WORKSPACE='demo';
+assert.equal(q.admissionBirthDateAllowed(closed,'',admission),false);
+assert.equal((code.match(/!admissionBirthDateAllowed\(x,dob,date\)/g)||[]).length,2);
+assert.equal((code.match(/,admissionDOBAttrs\(x\)\)/g)||[]).length,2);
+console.log('Historical open/closed birth-date validation and fields: passed');
+JS
