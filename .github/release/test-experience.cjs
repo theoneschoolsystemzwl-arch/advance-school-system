@@ -1,9 +1,12 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm'),p=process.argv[2];
 const s=fs.readFileSync(p+'/academic.js','utf8'),e=fs.readFileSync(p+'/employee.js','utf8'),d=fs.readFileSync(p+'/developer-release.js','utf8'),h=fs.readFileSync(p+'/index.html','utf8'),css=fs.readFileSync(p+'/compact.css','utf8');
 const slice=(a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)+1));
-const ctx={escape:String,esc:String,ac:(k,l,args='')=>'<button '+args+'>'+l+'</button>',profileArgs:(a,k,id)=>'data-account="'+a+'" data-kind="'+k+'" data-id="'+id+'"',parentFields:[],feeFields:[],registry:{parents:{AC1:{}},students:{}},today:()=> '2026-12-10',validISO:x=>!!x,af:()=>'',afselect:()=>'',photoField:()=>'',pic:()=>'',select:()=>'',familyPasswordButton:()=>'',picker:()=>'',wrap:(_,x)=>x,idNumber:s=>Number(s.slice(2)),admissionFeeInput:()=>''};
+const ctx={WORKSPACE:'owner',owner:()=>true,escape:String,esc:String,ac:(k,l,args='')=>'<button '+args+'>'+l+'</button>',profileArgs:(a,k,id)=>'data-account="'+a+'" data-kind="'+k+'" data-id="'+id+'"',parentFields:[],feeFields:[],registry:{parents:{AC1:{}},students:{}},today:()=> '2026-12-10',validISO:x=>!!x,af:()=>'',afselect:()=>'',photoField:()=>'',pic:()=>'',select:()=>'',familyPasswordButton:()=>'',picker:()=>'',wrap:(_,x)=>x,idNumber:s=>Number(s.slice(2)),admissionFeeInput:()=>''};
 vm.createContext(ctx);
-vm.runInContext(slice('function editPerson(','function admissionForm(')+slice('function recordSave(','function individualEditButtons('),ctx);
+vm.runInContext(slice('function historicalAdmissionDOBOptional(','function childBlock(')+slice('function editPerson(','function admissionForm(')+slice('function recordSave(','function individualEditButtons('),ctx);
+assert.doesNotMatch(ctx.admissionDOBAttrs({status:'Historical',end:'2012-12-31'}),/required/);
+assert.doesNotMatch(ctx.admissionDOBAttrs({status:'Closed',end:'2012-12-31'}),/required/);
+assert.match(ctx.admissionDOBAttrs({status:'Active',end:'2026-12-31'}),/required/);
 const x={id:'2026',name:'2026',classes:[],familyAccounts:{AC1:{profile:{father:{name:'F'},mother:{name:'M'}}}},familyEnrollments:{ST1:{ad:'ST1',account:'AC1',profile:{name:'One'}},ST2:{ad:'ST2',account:'AC1',profile:{name:'Two'}}}};
 const markup=ctx.editAdmissionForm(x,'AC1');
 assert.match(markup,/<section class="ad-block account">[\s\S]*?Save Parent Account AC1<\/button><\/div><\/section>/);
