@@ -1,0 +1,11 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const root=process.argv[2],app=fs.readFileSync(root+'/app.js','utf8'),academic=fs.readFileSync(root+'/academic.js','utf8'),role=fs.readFileSync(root+'/role-accounts.js','utf8'),boot=fs.readFileSync(root+'/bootstrap.js','utf8');
+const code=app.slice(app.indexOf('/* Published academic schedule — shared'),app.indexOf('function publicPage(){'));
+const ctx={window:{},document:{addEventListener(){}},queueMicrotask(){},BOOT:{publicPage:{calendar:JSON.stringify([{name:'Term 1',start:'2026-01-01',end:'2026-04-30',kind:'term'},{name:'Friday test',start:'2026-12-04',end:'2026-12-04',kind:'test'},{name:'Winter Vacation',start:'2026-12-20',end:'2026-12-31',kind:'vacation'},{name:'PRIVATE NAME',start:'2026-12-20',end:'2026-12-20',kind:'birthday'}])}},esc:v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;')};
+vm.createContext(ctx);vm.runInContext(code,ctx);
+let render=vm.runInContext('advancePublishedSchoolCalendarMarkup',ctx);
+assert.match(render('2026-12',false),/Academic calendar · 2026/);assert.match(render('2026-12',false),/Friday test/);assert.match(render('2026-12',false),/Winter Vacation/);assert.doesNotMatch(render('2026-12',false),/PRIVATE NAME/);assert.match(render('2026-01',false),/January 2026/);assert.equal((render('2026-12',false).match(/<option /g)||[]).length,12);
+ctx.BOOT.publicPage.calendar='[]';assert.match(render('',false),/No published academic calendar/);
+assert.match(app,/\+advancePublishedSchoolCalendarMarkup\(\)\+/);assert.match(academic,/window.AdvancePublicCalendarProjection=function/);assert.match(boot,/Window|window.AdvanceReadPublishedSchoolCalendar/);
+for(const marker of ['window.AdvanceSchoolPublishedCalendarRender(calendar)','window.AdvanceSchoolPublishedCalendarRender(out)','window.AdvanceSchoolPublishedCalendarRender(result)', "publishedCalendar=B('Calendar'"])assert.ok(role.includes(marker),marker);
+console.log('PASS: published 2026 calendar, January–December, scheduled events, private event excluded, public/parent/student/teacher link, empty state.');

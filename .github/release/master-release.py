@@ -554,6 +554,8 @@ def main():
     html=html.replace('</head>',f'<link rel="stylesheet" href="/advance-admissions-2027.css?v={sha}"></head>',1)
     html=html.replace('</body>',f'<script src="/advance-admissions-2027.js?v={sha}" defer></script></body>',1)
     page.write_text(html)
+    # Resolve the retired public calendar placeholder and link all member dashboards.
+    runpy.run_path(str(HERE/'advance-published-calendar.py'))['apply'](root)
     print(f"Release {data['displayVersion']} ({data['releaseNumber']})")
 
 if __name__=='__main__': main()
