@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   if (location.hostname !== 'advance-school-system-zwl-2026.web.app') return;
-  const poster = '/tab-cards/admissions-2027.jpg';
+  const poster = '/tab-cards/admissions-2027.jpg?v=muntaha-2027-v2';
   const choices = ['top','public-calendar','jobs','admissions','news'];
   const fromHash = () => choices.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'top';
   const reduceMotion=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -30,7 +30,7 @@
     return el;
   }
   function tabCard(file,alt,width,height){
-    const url='/tab-cards/'+file+'.jpg';
+    const url=file==='admissions-2027'?poster:'/tab-cards/'+file+'.jpg';
     return '<a class="toss-tab-card" href="'+url+'" target="_blank" rel="noopener" aria-label="'+alt+' — JPG"><img class="toss-tab-jpg" src="'+url+'" alt="'+alt+'" width="'+width+'" height="'+height+'" loading="eager" decoding="async"></a>';
   }
   function photoFor(index){
@@ -98,7 +98,7 @@
     if(jobActions!==jobs && jobActions!==jobsPanel)jobCopy.before(jobActions);
     const admission=block('section','admissions',
       '<div class="toss-tab-actions"><div class="toss-2027-apply-slot"></div><a href="'+poster+'" target="_blank" rel="noopener">JPG پمفلٹ</a><a href="#news">تمام خبریں</a></div>'+
-      tabCard('admissions-2027','The One School System Zafarwal — Muntaha Campus — Admissions Open 2027',1055,1491)+
+      tabCard('admissions-2027','The One School System Zafarwal — Muntaha Campus — Admissions Open 2027',1086,1448)+
       '<details class="toss-tab-readable"><summary>داخلے کی مکمل تفصیل</summary>'+scholarship+'<p>بین الاقوامی معیار کی تعلیم، جدید آن لائن سکول مینجمنٹ سافٹ ویئر۔ اپنے بچے کا داخلہ آن لائن بک کروانے کے لیے Apply Now دبائیں اور Apply for Admission منتخب کریں۔</p></details>');
     admission.classList.add('section');
     const admissionApply=applyNow.cloneNode(true);admissionApply.removeAttribute('id');
