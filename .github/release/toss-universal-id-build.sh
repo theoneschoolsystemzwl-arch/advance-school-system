@@ -255,9 +255,15 @@ let syncOK=true,rendered=0;const sync=()=>syncOK,render=()=>rendered++,toast=()=
 })().catch(e=>{console.error(e);process.exitCode=1});
 `,ctx);
 PARENT_LEAVE_JS
+# Master-only monthly report and navigation, validated on the generated assets.
+python3 "$releaseDir/advance-student-monthly-build.py" "$root"
+node --check "$root/academic.js"
+node --check "$root/role-accounts.js"
+node "$releaseDir/test-student-monthly.cjs" "$root"
 # Run the exact generated EMP form against a synthetic browser workspace before deployment.
 npm install --prefix "$tmp/agreement-test" --no-save --package-lock=false playwright@1.51.1
 NODE_PATH="$tmp/agreement-test/node_modules" node "$releaseDir/test-neutral-full-agreement.cjs" "$root"
+NODE_PATH="$tmp/agreement-test/node_modules" node "$releaseDir/test-student-monthly-mobile.cjs" "$root"
 TOSS_MANUAL_BOOTSTRAP="$root/bootstrap.js" node --test "$src/manual-employee-number.test.cjs"
 # Reuse the passed synthetic authorization suite on the actual final build.
 cd "$src"
