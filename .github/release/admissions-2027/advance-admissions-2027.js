@@ -1,11 +1,25 @@
-/* Master Zafarwal: public tab content only. No workspace or Firebase writes. */
+/* Master Zafarwal: public admission slides and tab content. No workspace or Firebase writes. */
 (() => {
   'use strict';
   if (location.hostname !== 'advance-school-system-zwl-2026.web.app') return;
   const poster = '/admissions-2027.webp';
   const choices = ['top','public-calendar','jobs','admissions','news'];
   const fromHash = () => choices.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'top';
-  let activeTab=fromHash(), mounted=null;
+  const reduceMotion=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const tabEvery=2000, slideEvery=5000;
+  let activeTab=fromHash(), mounted=null, tabAuto=!location.hash&&!reduceMotion, slideAuto=!reduceMotion, slideIndex=0, tabTimer=null, slideTimer=null;
+  const slides=[
+    ['NEW SESSION 2027','نیا تعلیمی سیشن 2027','بین الاقوامی معیار کی تعلیم، نیا انداز اور جدید تعلیمی نظام۔'],
+    ['ADMISSIONS OPEN 2027','آن لائن داخلے جاری ہیں','ویب ایپ پر Apply for Admission منتخب کرکے اپنے بچے کا داخلہ بک کروائیں۔'],
+    ['100% SCHOLARSHIP','پہلے 10 بچوں کے لیے 100% اسکالرشپ','سالانہ فیس مکمل معاف، مفت کتابیں اور مفت یونیفارم۔'],
+    ['50% SCHOLARSHIP','اگلے 20 بچوں کے لیے 50% رعایت','سالانہ فیس، کتابوں اور یونیفارم تینوں میں خصوصی رعایت۔'],
+    ['QUALITY EDUCATION','ظفروال میں انتہائی مناسب فیس','بین الاقوامی فلاحی تنظیموں کے تعاون سے پہلے 30 بچوں کے لیے خصوصی اسکالرشپ۔'],
+    ['DIGITAL CLASSROOM','ہر بچے کے لیے سکول سے منسلک ٹیبلٹ','آن لائن سبق، ڈائری، ہوم ورک اور کلاس ورک۔'],
+    ['PARENT MOBILE APP','والدین کا اپنا موبائل ڈیش بورڈ','روزانہ کارکردگی، حاضری، سکول الرٹس، نوٹیفکیشن اور براہِ راست رابطہ۔'],
+    ['MONTHLY PROGRESS','ماہانہ پروگریس رپورٹ','آن لائن اور پرنٹڈ رپورٹ، مہارتوں کا جائزہ اور ہر ماہ والدین و اساتذہ کی ملاقات۔'],
+    ['WEEKLY TESTS & EXAMS','فرائیڈے ٹیسٹ اور ٹرم وار امتحانات','روزانہ تعلیمی بہتری کا چارٹ، والدین کا آن لائن جائزہ اور تبصرہ۔'],
+    ['STAFF REQUIRED','ضرورتِ اسٹاف — آن لائن CV','اساتذہ اور موزوں امیدوار Apply for Job منتخب کر کے رجسٹر ہوں۔']
+  ];
   const offer = '<strong>پہلے 10 بچے:</strong> 100% سالانہ فیس معاف، مفت کتابیں اور مفت یونیفارم۔ <strong>اگلے 20 بچے:</strong> سالانہ فیس، کتابوں اور یونیفارم میں 50% رعایت۔';
   const scholarship = '<p>' + offer + '</p><p>بین الاقوامی فلاحی تنظیموں کے تعاون سے۔ ظفروال میں انتہائی مناسب فیس۔</p>';
   const dashboard = '<ul><li>ہر بچے کے لیے سکول سے منسلک ٹیبلٹ، آن لائن ڈائری، سبق، ہوم ورک اور کلاس ورک۔</li><li>روزانہ کارکردگی، حاضری و فیس ریکارڈ (صرف متعلقہ والدین کے ڈیش بورڈ میں)، سکول الرٹس اور موبائل ایپ پر نوٹیفکیشن۔</li><li>والدین کا اپنا ڈیش بورڈ، روزانہ ترقی کا چارٹ، براہِ راست رابطہ، جائزہ اور تبصرہ۔</li><li>ہفتہ وار فرائیڈے ٹیسٹ، ٹرم وار امتحانات، تعلیمی سطح اور مہارتوں کا جائزہ۔</li><li>ہر ماہ والدین و اساتذہ کی ملاقات، آن لائن اور پرنٹڈ ماہانہ پروگریس رپورٹ۔</li></ul>';
@@ -15,6 +29,25 @@
     el.id = id; el.className = 'toss-2027-campaign'; el.dir = 'rtl'; el.lang = 'ur'; el.innerHTML = html;
     return el;
   }
+  function photoFor(index){
+    const src=window.AdvanceMasterAdmissionsPhotos?.[index];
+    return typeof src==='string'&&(/^\/school-gallery\/(?:main-trio|banner-(?:0[1-9]|10))\.jpg$/.test(src)||/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src))?src:'/school-gallery/banner-'+String(index+1).padStart(2,'0')+'.jpg';
+  }
+  function drawSlide(gallery){
+    const [label,title,detail]=slides[slideIndex];
+    gallery.setAttribute('data-slide-index',String(slideIndex+1));gallery.setAttribute('data-slide-count',String(slides.length));
+    gallery.innerHTML='<div class="toss-slide-top"><strong dir="ltr">'+label+'</strong><span dir="ltr">'+(slideIndex+1)+' / '+slides.length+'</span></div><div class="toss-slide-body"><div class="toss-slide-photo"><img src="'+photoFor(slideIndex)+'" alt="The One School System school gallery — '+(slideIndex+1)+'" width="160" height="160"></div><div class="toss-slide-text" dir="rtl"><h2>'+title+'</h2><p>'+detail+'</p></div></div><div class="toss-slide-bottom" dir="ltr"><button type="button" data-toss-slide-action="previous" aria-label="Previous slide">‹</button><button type="button" data-toss-slide-action="toggle" aria-label="'+(slideAuto?'Pause slides':'Play slides')+'">'+(slideAuto?'⏸':'▶')+'</button><div class="toss-slide-progress" aria-hidden="true"><span style="width:'+((slideIndex+1)/slides.length*100)+'%"></span></div><button type="button" data-toss-slide-action="next" aria-label="Next slide">›</button></div>';
+  }
+  function moveSlide(gallery,delta){slideIndex=(slideIndex+delta+slides.length)%slides.length;drawSlide(gallery)}
+  function updateTabControl(){
+    if(!mounted?.control)return;
+    mounted.control.textContent=tabAuto?'⏸ خودکار ٹیبز':'▶ خودکار ٹیبز';
+    mounted.control.setAttribute('aria-label',tabAuto?'Pause automatic tabs':'Start automatic tabs');
+    mounted.control.setAttribute('aria-pressed',String(tabAuto));
+  }
+  function pauseTabs(){if(tabAuto){tabAuto=false;updateTabControl()}}
+  function visibleDialog(){return Array.from(document.querySelectorAll?.('[role="dialog"]')||[]).some(el=>el.getClientRects().length>0)}
+  function stopTimers(){if(tabTimer!==null)clearInterval(tabTimer);if(slideTimer!==null)clearInterval(slideTimer);tabTimer=slideTimer=null}
   function switchTab(id,updateHash=false) {
     if(!mounted || !choices.includes(id)) return;
     activeTab=id;
@@ -56,7 +89,7 @@
     const admissionApply=applyNow.cloneNode(true);admissionApply.removeAttribute('id');
     admission.querySelector('.toss-2027-apply-slot').append(admissionApply);
     jobsPanel.after(admission);
-    // A compact school profile is the default tab. No campaign banner above the navigation.
+    // Keep the compact school profile below the same original navigation.
     const school=block('section','toss-public-school',
       '<h2>دی ون سکول سسٹم ظفروال</h2><p dir="ltr"><b>Nation Building Through Quality Education</b></p>'+contact);
     school.classList.add('section');nav.after(school);
@@ -78,16 +111,25 @@
     nav.setAttribute('role','tablist');
     buttons.forEach((button,i)=>{
       button.setAttribute('role','tab');button.setAttribute('aria-controls',panels[choices[i]].id||choices[i]);
-      button.addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();switchTab(choices[i],true)},true);
+      button.addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();pauseTabs();switchTab(choices[i],true)},true);
     });
-    mounted={panels,buttons};
+    // Ten compact photo-and-news slides replace the old internal dashboard slideshow.
+    const gallery=block('section','toss-2027-gallery','');gallery.setAttribute('aria-label','Admissions 2027 — 10 public school news slides');
+    drawSlide(gallery);nav.before(gallery);
+    gallery.addEventListener('click',event=>{const action=event.target.closest?.('[data-toss-slide-action]')?.dataset.tossSlideAction;if(!action)return;event.preventDefault();event.stopImmediatePropagation();if(action==='toggle'){slideAuto=!slideAuto;drawSlide(gallery)}else moveSlide(gallery,action==='next'?1:-1)},true);
+    const control=document.createElement('button');control.id='toss-2027-tabs-toggle';control.type='button';control.className='toss-tabs-toggle';nav.after(control);
+    control.addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();tabAuto=!tabAuto;updateTabControl()},true);
+    Object.values(panels).forEach(panel=>{panel.addEventListener('pointerdown',pauseTabs,{passive:true});panel.addEventListener('touchstart',pauseTabs,{passive:true});panel.addEventListener('wheel',pauseTabs,{passive:true});panel.addEventListener('focusin',pauseTabs)});
+    stopTimers();mounted={panels,buttons,control,gallery};updateTabControl();
     switchTab(activeTab);
+    tabTimer=setInterval(()=>{if(!gallery.isConnected){stopTimers();return}if(tabAuto&&!document.hidden&&!visibleDialog())switchTab(choices[(choices.indexOf(activeTab)+1)%choices.length])},tabEvery);
+    slideTimer=setInterval(()=>{if(!gallery.isConnected){stopTimers();return}if(slideAuto&&!document.hidden&&!visibleDialog())moveSlide(gallery,1)},slideEvery);
   }
   function init(){
     const root=document.getElementById('root');if(!root)return;
     mount();
     new MutationObserver(mount).observe(root,{childList:true});
-    window.addEventListener('hashchange',()=>switchTab(fromHash()));
+    window.addEventListener('hashchange',()=>{pauseTabs();switchTab(fromHash())});
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

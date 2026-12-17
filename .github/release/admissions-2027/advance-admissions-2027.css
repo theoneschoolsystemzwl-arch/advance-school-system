@@ -16,3 +16,21 @@ html body #root .toss-2027-campaign a { color:#075337!important; font-weight:700
 #root #toss-2027-news { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:8px 0 }
 #root #toss-2027-news article { border:1px solid #c5a253; border-radius:10px; background:#fcfaf3!important; padding:12px; min-width:0; color:#12243a!important }
 @media(max-width:720px) { #root .toss-2027-admission-grid,#root #toss-2027-news { grid-template-columns:1fr } #root .toss-2027-poster-link img { max-width:390px } }
+
+/* Portrait-style school photos beside a compact, accessible public news carousel. */
+html body #root #toss-2027-gallery { overflow:hidden; margin:12px 0 8px; border:2px solid #c6a052; border-radius:15px; background:#f9f7ef!important; box-shadow:0 4px 12px #11243a18; }
+html body #root #toss-2027-gallery .toss-slide-top { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; background:linear-gradient(100deg,#083b2b,#0b5f40)!important; color:#fff!important; direction:ltr }
+html body #root #toss-2027-gallery .toss-slide-top :is(strong,span) { color:#fff!important; letter-spacing:.035em; font-size:clamp(12px,2.6vw,17px); font-weight:800; }
+#root #toss-2027-gallery .toss-slide-body { display:grid; grid-template-columns:clamp(105px,30vw,176px) minmax(0,1fr); align-items:center; min-height:145px; gap:13px; padding:10px 12px; direction:ltr }
+#root #toss-2027-gallery .toss-slide-photo { width:100%; aspect-ratio:1; border:2px solid #c6a052; border-radius:11px; overflow:hidden; background:#fff; }
+#root #toss-2027-gallery .toss-slide-photo img { display:block; width:100%; height:100%; object-fit:contain }
+html body #root #toss-2027-gallery .toss-slide-text h2 { color:#075337!important; font-family:'Noto Nastaliq Urdu','Noto Naskh Arabic',Arial,sans-serif; font-size:clamp(17px,3.5vw,28px)!important; line-height:1.55!important; margin:0 0 5px; font-weight:850; animation:toss-public-news-enter .42s ease-out }
+html body #root #toss-2027-gallery .toss-slide-text p { color:#1d2938!important; font-size:clamp(13px,2.7vw,16px)!important; line-height:1.6!important; margin:0; animation:toss-public-news-enter .5s ease-out }
+#root #toss-2027-gallery .toss-slide-bottom { display:flex; align-items:center; gap:7px; padding:5px 10px; border-top:1px solid #e4d8b6; background:#f2eee2!important }
+html body #root #toss-2027-gallery .toss-slide-bottom button { border:1px solid #c6a052!important; border-radius:7px!important; padding:3px 11px!important; min-height:32px!important; min-width:36px!important; background:#fff!important; color:#075337!important; font-size:16px!important; font-weight:800 }
+#root .toss-slide-progress { flex:1; min-width:0; height:5px; border-radius:9px; overflow:hidden; background:#dfd8c5 }
+#root .toss-slide-progress span { display:block; height:100%; background:#08714b; transition:width .3s }
+html body #root #toss-2027-tabs-toggle { display:block; margin:4px auto 8px; min-height:30px; padding:3px 12px; border:1px solid #c6a052!important; border-radius:8px!important; background:#fff!important; color:#075337!important; font-size:13px!important; font-weight:750 }
+@keyframes toss-public-news-enter { from { opacity:.25; transform:translateX(7px) } to { opacity:1; transform:translateX(0) } }
+@media(max-width:420px) { #root #toss-2027-gallery .toss-slide-body { grid-template-columns:100px minmax(0,1fr); gap:9px; min-height:140px; padding:8px; } }
+@media(prefers-reduced-motion:reduce) { #root #toss-2027-gallery * { animation:none!important; transition:none!important } }
