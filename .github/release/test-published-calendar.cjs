@@ -5,7 +5,7 @@ const ctx={window:{},document:{addEventListener(){}},queueMicrotask(){},BOOT:{pu
 vm.createContext(ctx);vm.runInContext(code,ctx);
 let render=vm.runInContext('advancePublishedSchoolCalendarMarkup',ctx);
 assert.match(render('2026-12',false),/Academic calendar · 2026/);assert.match(render('2026-12',false),/Friday test/);assert.match(render('2026-12',false),/Winter Vacation/);assert.doesNotMatch(render('2026-12',false),/PRIVATE NAME/);assert.match(render('2026-01',false),/January 2026/);assert.equal((render('2026-12',false).match(/<option /g)||[]).length,12);
-ctx.BOOT.publicPage.calendar='[]';assert.match(render('',false),/No published academic calendar/);
+assert.equal(ctx.window.AdvanceSchoolPublishedCalendarModel().sessionName,'2026');ctx.BOOT.publicPage.calendar='[]';assert.match(render('',false),/No published academic calendar/);
 assert.match(app,/\+advancePublishedSchoolCalendarMarkup\(\)\+/);assert.match(academic,/window.AdvancePublicCalendarProjection=function/);assert.match(boot,/Window|window.AdvanceReadPublishedSchoolCalendar/);
-for(const marker of ['window.AdvanceSchoolPublishedCalendarRender(calendar)','window.AdvanceSchoolPublishedCalendarRender(out)','window.AdvanceSchoolPublishedCalendarRender(result)', "publishedCalendar=B('Calendar'"])assert.ok(role.includes(marker),marker);
+for(const marker of ['window.AdvanceSchoolPublishedCalendarModel?.()||d','window.AdvanceSchoolPublishedCalendarRender(out)','window.AdvanceSchoolPublishedCalendarRender(result)', "publishedCalendar=B('School Calendar'"])assert.ok(role.includes(marker),marker);
 console.log('PASS: published 2026 calendar, January–December, scheduled events, private event excluded, public/parent/student/teacher link, empty state.');

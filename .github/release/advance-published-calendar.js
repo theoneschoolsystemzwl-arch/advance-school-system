@@ -36,6 +36,11 @@ async function advanceRefreshPublishedSchoolCalendar(force=false){
  advanceCalendarRequest=(async()=>{try{const raw=await window.AdvanceReadPublishedSchoolCalendar();advancePublicCalendarRaw=raw;advanceCalendarError=false}catch{advanceCalendarError=true}finally{advanceCalendarRequest=null;for(const node of document.querySelectorAll('[data-published-school-calendar]'))advanceReplacePublishedCalendar(node,node.dataset.calendarMonth)}})();
  await advanceCalendarRequest;
 }
+window.AdvanceSchoolPublishedCalendarModel=function(){
+ const calendar=advancePublishedSchoolRows();if(!calendar.length)return null;
+ const start=calendar.reduce((a,b)=>a<b.start?a:b.start,calendar[0].start),end=calendar.reduce((a,b)=>a>b.end?a:b.end,calendar[0].end);
+ return {start,end,sessionName:start.slice(0,4)+(start.slice(0,4)===end.slice(0,4)?'':' – '+end.slice(0,4)),calendar};
+};
 window.AdvanceSchoolPublishedCalendarRender=function(host){host.innerHTML=advancePublishedSchoolCalendarMarkup()};
 document.addEventListener('click',e=>{const button=e.target.closest?.('[data-school-calendar-month],[data-school-calendar-retry]');if(!button)return;e.preventDefault();if(button.hasAttribute('data-school-calendar-retry')){void advanceRefreshPublishedSchoolCalendar(true);return}const host=button.closest('[data-published-school-calendar]');if(host&&button.dataset.schoolCalendarMonth)advanceReplacePublishedCalendar(host,button.dataset.schoolCalendarMonth)});
 document.addEventListener('change',e=>{const select=e.target.closest?.('[data-school-calendar-select]');if(!select)return;const host=select.closest('[data-published-school-calendar]');if(host)advanceReplacePublishedCalendar(host,select.value)});
