@@ -1,7 +1,7 @@
 {
   "kind": "development",
-  "title": "Master: Student Diary and Monthly Student Report",
-  "notesUr": "صرف ماسٹر: اسٹوڈنٹ ٹیب میں ڈائری اور ماہانہ رپورٹ، فرائیڈے ٹیسٹ، حاضری، فیس، ٹیچر اسکور اور کلاس پوزیشن۔",
+  "title": "Master: A4 student reports for mobile",
+  "notesUr": "صرف ماسٹر: تین چھوٹے اسٹوڈنٹ ٹیب، جماعت پھر طالب علم، بارہ موبائل فِٹ A4 رپورٹس، زوم، پرنٹ اور PDF ڈاؤن لوڈ۔",
   "requiredFeatures": [],
   "masterOnly": true,
   "excludedSchoolIds": [

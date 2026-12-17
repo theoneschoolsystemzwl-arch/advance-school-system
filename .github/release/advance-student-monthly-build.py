@@ -24,14 +24,21 @@ academic.write_text(replace(s,anchor,(here/'advance-student-monthly.js').read_te
 diary.write_text(d)
 with (root/'compact.css').open('a') as f:
     f.write("""
-.student-month-nav,.student-month-grid{display:flex;flex-wrap:wrap;gap:.6rem;margin:.65rem 0}
-.student-month-nav button{flex:1 1 8rem;min-height:42px}
-.student-month-nav button[aria-pressed=true]{border:2px solid #ab8124}
-.student-month-grid>*{flex:1 1 9rem;min-width:0}
-.student-month-grid article{padding:.65rem;border:1px solid currentColor;border-radius:12px}
-.student-month-grid article strong{display:block;font-size:1.55rem}
-.student-month-grid article p{margin:.35rem 0 0}
-.student-month-page select{width:100%}
+.student-month-nav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0 9px}
+html body #root .student-month-nav button{margin:0;min-width:0;min-height:34px!important;padding:4px 2px!important;font-size:clamp(10px,3vw,13px)!important;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
+.student-month-nav button[aria-pressed=true],.sm-choices button[aria-pressed=true],.sm-months button[aria-pressed=true]{outline:2px solid #a37822;outline-offset:-2px}
+.student-month-page h2,.student-month-page h3{margin:.45rem 0}
+.sm-heading,.sm-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px;margin:6px 0}
+.sm-choices{display:flex;flex-wrap:wrap;gap:5px;max-height:13rem;overflow:auto}
+html body #root .sm-choices button{min-height:35px;padding:4px 8px;font-size:13px;flex:1 1 5rem;overflow-wrap:anywhere;white-space:normal;min-width:0}
+.sm-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:6px 0}
+html body #root .sm-months button,html body #root .sm-controls button{min-height:34px;padding:3px 4px;margin:0;font-size:13px;min-width:0}
+.sm-controls{justify-content:center;flex-wrap:nowrap}
+.sm-controls button{flex:1;min-width:38px}
+.sm-controls output{width:3.4em;text-align:center}
+.sm-frame{width:100%;max-width:660px;margin:4px auto;overflow:auto;overscroll-behavior:contain;max-height:75svh;background:#e8eeef}
+html body #root .sm-frame .sm-image{max-width:none!important;max-height:none!important;width:var(--sm-zoom,100%)!important;height:auto!important;display:block;margin:0 auto;aspect-ratio:1240/1754;border-radius:0}
+.sm-status{font-size:.82rem;margin:.3rem 0}
 .student-month-page form{display:flex;align-items:end;gap:.5rem;flex-wrap:wrap}
 .student-month-page form label{flex:1 1 10rem}
 """)

@@ -28,10 +28,13 @@ assert.equal(go("studentMonthModel(fixture,'2026-06','c','2026-01-31').rows.leng
 delete x.fridayExamResults[dates[3]].ST1;
 m=go("studentMonthModel(fixture,'2026-01','c','2026-01-31')");
 assert.equal(m.rows[0].unmarked,1);assert.equal(m.rows[0].rank,null);
-assert.match(go("studentMonthPage(fixture)"),/December 2026/);
 assert.match(go("studentMonthPage(fixture)"),/Student Diary/);
-assert.match(go("studentMonthPage(fixture)"),/37.5%/);
+assert.doesNotMatch(go("studentMonthPage(fixture)"),/sm-image/);
 assert.match(go("studentMonthClass='d';studentMonthPage(fixture)"),/&lt;unsafe&gt;/);
+c.S={school:{name:'Synthetic school'}};
+go("studentMonthPaint=()=> 'data:image/jpeg;base64,AA';");
+assert.match(go("studentMonthClass='c';studentMonthId='ST1';studentMonthPage(fixture)"),/37.5%/);
+assert.match(go("studentMonthPage(fixture)"),/Dec<\/button>/);
 c.tab=7;assert.equal(go('studentMonthToolbar()'),'');
 c.tab=8;c.allowed=n=>n!==12;assert.doesNotMatch(go('studentMonthToolbar()'),/Student Report/);
 console.log('Student Report: production routes, calendar exclusions, 50%/37.5%, fee isolation, pending scores, monthly close, class ranking and access verified.');
