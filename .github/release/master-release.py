@@ -532,6 +532,14 @@ def main():
     import shutil
     campaign=HERE/'admissions-2027'
     subprocess.run(['node',str(campaign/'test-admissions-2027.cjs')],check=True)
+    # Keep dashboard-like public cards out of Master landing/news without changing saved settings.
+    app=root/'app.js'; source=app.read_text()
+    marker='function advancePublicDisplayConfig(){'
+    assert source.count(marker)==1, 'Unexpected public display renderer'
+    filter_source=(campaign/'public-slide-filter.js').read_text()
+    source=source.replace(marker,filter_source+'\nfunction advancePublicDisplayConfigUnfiltered(){',1)
+    app.write_text(source)
+    subprocess.run(['node','--check',str(app)],check=True)
     for name in ('admissions-2027.webp','advance-admissions-2027.js','advance-admissions-2027.css'):
         shutil.copyfile(campaign/name,root/name)
     subprocess.run(['node','--check',str(root/'advance-admissions-2027.js')],check=True)

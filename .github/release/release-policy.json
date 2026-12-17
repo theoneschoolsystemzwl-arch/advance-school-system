@@ -1,7 +1,7 @@
 {
   "kind": "development",
-  "title": "Master Zafarwal: Admissions Open 2027 public campaign",
-  "notesUr": "صرف ماسٹر ظفروال کے عوامی صفحے پر 2027 ایڈمیشن پمفلٹ، 10 بچوں کے لیے 100% اور اگلے 20 بچوں کے لیے 50% اسکالرشپ، آن لائن داخلے، اسٹاف/CV اور نیوز شامل۔ دیگر سکولوں، داخلہ ریکارڈ اور فائر بیس ڈیٹا میں کوئی تبدیلی نہیں۔",
+  "title": "Master Zafarwal: admissions, staff and news in existing public tabs",
+  "notesUr": "صرف ماسٹر ظفروال: اوپر کا اضافی اشتہار ختم، پمفلٹ Admissions، اسٹاف Jobs اور نئی خبریں News ٹیب میں۔ عوامی صفحہ سے فیس وصولی، بقایاجات، حاضری اور داخلی کارڈز فلٹر کیے گئے۔ اسکول کے اصل ڈیٹا، پرائیویٹ ڈیش بورڈ اور دیگر سکولوں میں کوئی تبدیلی نہیں۔",
   "requiredFeatures": [],
   "masterOnly": true,
   "excludedSchoolIds": [
