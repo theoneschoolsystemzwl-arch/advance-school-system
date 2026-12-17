@@ -10,7 +10,7 @@ function fixture(host,publicPage=true,hash=''){
  const root=make('root'),jobs=make('jobs'),news=make('news'),heading=make(),nav=make(),calendar=make('public-calendar'),adAnchor=make('admissions'),apply=make(),buttons=Array.from({length:5},()=>make());
  apply.textContent='Apply Now';
  if(publicPage){
-  elements.set('.icon-strip',nav);elements.set('#jobs',jobs);elements.set('#admissions',adAnchor);elements.set('#news',news);elements.set('#public-calendar',calendar);elements.set('h2',heading);elements.set('.section-head',heading);elements.set('button',apply)
+  elements.set('.icon-strip',nav);elements.set('#jobs',jobs);elements.set('#admissions',adAnchor);elements.set('#news',news);elements.set('#public-calendar',calendar);elements.set('h1',heading);elements.set('h2',heading);elements.set('.section-head',heading);elements.set('button',apply)
  }
  const loc={hostname:host,hash};
  const context={location:loc,history:{replaceState(a,b,v){loc.hash=v}},window:{addEventListener(k,f){hashListener=f}},document:{readyState:'complete',getElementById(id){return id==='root'?root:null},createElement(){creates++;return make()}},setInterval(f,ms){const id=++timerId;timers.set(id,{f,ms});return id},clearInterval(id){timers.delete(id)},MutationObserver:class{constructor(f){observer=f}observe(){}}};
@@ -18,7 +18,8 @@ function fixture(host,publicPage=true,hash=''){
  return {elements,buttons,loc,click(i){buttons[i].listeners.click({preventDefault(){},stopImmediatePropagation(){}})},tick(ms){for(const t of timers.values())if(t.ms===ms)t.f()},rerender:()=>observer?.(),count:()=>creates};
 }
 const master=fixture('advance-school-system-zwl-2026.web.app');
-for(const id of ['#toss-public-school','#admissions','#toss-2027-news','#toss-2027-job-copy','#toss-2027-gallery','#toss-2027-tabs-toggle','#toss-2027-stage','#toss-2027-calendar-card'])assert(master.elements.has(id),id);
+for(const id of ['#toss-public-school','#admissions','#toss-2027-news','#toss-2027-job-copy','#toss-2027-gallery','#toss-2027-tabs-toggle','#toss-2027-stage','#toss-2027-calendar-card','#toss-2027-campus-heading'])assert(master.elements.has(id),id);
+assert.match(master.elements.get('#toss-2027-campus-heading').innerHTML,/MUNTAHA CAMPUS/);assert.match(master.elements.get('#toss-2027-campus-heading').innerHTML,/NEW STYLE · NEW OPENING/);
 assert(!master.elements.has('#toss-2027-poster'),'No above-tab poster');
 assert(!master.elements.get('#toss-public-school').hidden);
 for(const id of ['#admissions','#jobs','#news','#public-calendar'])assert(master.elements.get(id).hidden,id);
@@ -27,7 +28,7 @@ const css=fs.readFileSync(path.join(__dirname,'advance-admissions-2027.css'),'ut
 for(const [id,file] of [['#toss-public-school','school-profile'],['#toss-2027-calendar-card','calendar-2027'],['#toss-2027-job-copy','jobs-2027'],['#admissions','admissions-2027'],['#toss-2027-news','news-2027']]){assert(master.elements.get(id).innerHTML.includes('/tab-cards/'+file+'.jpg'));const jpg=fs.readFileSync(path.join(__dirname,'tab-cards',file+'.jpg'));assert(jpg.length>10000);assert.equal(jpg.readUInt16BE(0),0xffd8)}
 const gallery=master.elements.get('#toss-2027-gallery');assert.equal(gallery.attrs['data-slide-count'],'10');
 const galleryCopy=[];for(let i=1;i<=10;i++){assert.equal(gallery.attrs['data-slide-index'],String(i));assert(gallery.innerHTML.includes('/school-gallery/banner-'+String(i).padStart(2,'0')+'.jpg'));galleryCopy.push(gallery.innerHTML);master.tick(5000)}
-assert.equal(gallery.attrs['data-slide-index'],'1');assert.equal(new Set(galleryCopy).size,10);assert(galleryCopy[2].includes('100%'));assert(galleryCopy[3].includes('50%'));
+assert.equal(gallery.attrs['data-slide-index'],'1');assert.equal(new Set(galleryCopy).size,10);assert(galleryCopy[1].includes('درخواست دیں'));assert(galleryCopy[2].includes('100%'));assert(galleryCopy[3].includes('50%'));
 master.tick(2000);assert(!master.elements.get('#public-calendar').hidden);master.tick(2000);assert(!master.elements.get('#jobs').hidden);
 master.click(3);
 assert.equal(master.loc.hash,'#admissions');assert(!master.elements.get('#admissions').hidden);assert(master.elements.get('#toss-public-school').hidden);

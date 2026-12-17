@@ -9,8 +9,8 @@
   const tabEvery=2000, slideEvery=5000;
   let activeTab=fromHash(), mounted=null, tabAuto=!location.hash&&!reduceMotion, slideAuto=!reduceMotion, slideIndex=0, tabTimer=null, slideTimer=null;
   const slides=[
-    ['NEW SESSION 2027','نیا تعلیمی سیشن 2027','بین الاقوامی معیار کی تعلیم، نیا انداز اور جدید تعلیمی نظام۔'],
-    ['ADMISSIONS OPEN 2027','آن لائن داخلے جاری ہیں','ویب ایپ پر Apply for Admission منتخب کرکے اپنے بچے کا داخلہ بک کروائیں۔'],
+    ['NEW SESSION 2027','منتہیٰ کیمپس — سیشن 2027','نئے انداز سے نئی شروعات، بین الاقوامی معیار کی تعلیم اور جدید تعلیمی نظام۔'],
+    ['ADMISSIONS OPEN 2027','آن لائن داخلے کے لیے درخواست دیں','ویب ایپ پر Apply for Admission منتخب کرکے اپنے بچے کا داخلہ بک کروائیں۔'],
     ['100% SCHOLARSHIP','پہلے 10 بچوں کے لیے 100% اسکالرشپ','سالانہ فیس مکمل معاف، مفت کتابیں اور مفت یونیفارم۔'],
     ['50% SCHOLARSHIP','اگلے 20 بچوں کے لیے 50% رعایت','سالانہ فیس، کتابوں اور یونیفارم تینوں میں خصوصی رعایت۔'],
     ['QUALITY EDUCATION','ظفروال میں انتہائی مناسب فیس','بین الاقوامی فلاحی تنظیموں کے تعاون سے پہلے 30 بچوں کے لیے خصوصی اسکالرشپ۔'],
@@ -79,6 +79,11 @@
     const applyNow=jobs.querySelector('button');
     const calendar=root.querySelector('#public-calendar');
     if(buttons.length!==5||!applyNow||!calendar)return;
+    const publicHeading=root.querySelector('h1');
+    if(publicHeading){
+      const campus=block('div','toss-2027-campus-heading','<strong>MUNTAHA CAMPUS</strong><span>NEW STYLE · NEW OPENING</span>');
+      campus.dir='ltr';campus.lang='en';publicHeading.after(campus);
+    }
     const jobsPanel=jobs.closest('.section')||jobs;
     const oldAdAnchor=jobs.querySelector('#admissions');
     oldAdAnchor.removeAttribute('id');
@@ -87,23 +92,23 @@
     if(jobsHeading)jobsHeading.textContent='ضرورتِ اسٹاف — Staff Required';
     for(const p of jobs.querySelectorAll(':scope > p'))p.remove();
     const jobCopy=block('div','toss-2027-job-copy',
-      tabCard('jobs-2027','Staff required — online job application and CV submission',1200,800)+'<details class="toss-tab-readable"><summary>ملازمت کی تفصیل</summary><p>ویب ایپ پر Apply Now دبائیں، Apply for Job منتخب کر کے رجسٹریشن کریں اور اپنی CV آن لائن جمع کروائیں۔</p></details>');
+      tabCard('jobs-2027','Staff required — online job application and CV submission',1200,856)+'<details class="toss-tab-readable"><summary>ملازمت کی تفصیل</summary><p>ویب ایپ پر Apply Now دبائیں، Apply for Job منتخب کر کے رجسٹریشن کریں اور اپنی CV آن لائن جمع کروائیں۔</p></details>');
     if(jobsHeading){jobsHeading.classList.add('toss-tab-sr-only');jobsHeading.after(jobCopy)}else jobs.prepend(jobCopy);
     const jobActions=applyNow.closest('.actions')||applyNow;
     if(jobActions!==jobs && jobActions!==jobsPanel)jobCopy.before(jobActions);
     const admission=block('section','admissions',
       '<div class="toss-tab-actions"><div class="toss-2027-apply-slot"></div><a href="'+poster+'" target="_blank" rel="noopener">JPG پمفلٹ</a><a href="#news">تمام خبریں</a></div>'+
-      tabCard('admissions-2027','The One School System Zafarwal — Admissions Open 2027',1055,1491)+
+      tabCard('admissions-2027','The One School System Zafarwal — Muntaha Campus — Admissions Open 2027',1055,1491)+
       '<details class="toss-tab-readable"><summary>داخلے کی مکمل تفصیل</summary>'+scholarship+'<p>بین الاقوامی معیار کی تعلیم، جدید آن لائن سکول مینجمنٹ سافٹ ویئر۔ اپنے بچے کا داخلہ آن لائن بک کروانے کے لیے Apply Now دبائیں اور Apply for Admission منتخب کریں۔</p></details>');
     admission.classList.add('section');
     const admissionApply=applyNow.cloneNode(true);admissionApply.removeAttribute('id');
     admission.querySelector('.toss-2027-apply-slot').append(admissionApply);
     jobsPanel.after(admission);
     const school=block('section','toss-public-school',
-      tabCard('school-profile','The One School System Zafarwal — school profile, management and contact',1200,850)+
+      tabCard('school-profile','The One School System Zafarwal — Muntaha Campus — school profile, management and contact',1200,906)+
       '<div class="toss-tab-actions"><a href="tel:+923078267787">03078267787</a><a href="mailto:theoneschoolsystemzwl@gmail.com">Email رابطہ</a></div><details class="toss-tab-readable"><summary>سکول کا تعارف اور پتہ</summary><p dir="ltr"><b>Nation Building Through Quality Education</b></p>'+contact+'</details>');
     school.classList.add('section');nav.after(school);
-    calendar.prepend(block('div','toss-2027-calendar-card',tabCard('calendar-2027','Academic calendar — published schedule below',1200,740)));
+    calendar.prepend(block('div','toss-2027-calendar-card',tabCard('calendar-2027','Academic calendar — published schedule below',1200,796)));
     let news=root.querySelector('#news');
     if(!news) {
       news=document.createElement('section');news.id='news';news.className='section';
@@ -112,7 +117,7 @@
     }
     const campaignNews=block('div','toss-2027-news',
       '<div class="toss-tab-actions"><a href="#admissions">آن لائن داخلے</a><a href="#jobs">آن لائن CV</a></div>'+
-      tabCard('news-2027','2027 school news — scholarships, digital classrooms, progress and assessments',1200,1320)+
+      tabCard('news-2027','2027 school news — scholarships, digital classrooms, progress and assessments',1200,1376)+
       '<details class="toss-tab-readable"><summary>تفصیلی خبریں</summary>'+
       '<article><h3>داخلہ اسکالرشپ 2027 — پہلے 30 بچے</h3>'+scholarship+'<a href="#admissions">آن لائن داخلے کی درخواست دیں</a> · <a href="'+poster+'" target="_blank" rel="noopener">پمفلٹ دیکھیں</a></article>'+
       '<article><h3>جدید ڈیجیٹل تعلیمی سہولیات</h3>'+dashboard+'</article>'+
