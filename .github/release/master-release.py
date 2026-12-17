@@ -527,6 +527,19 @@ def main():
         subprocess.run(['node','--check',str(root/name)],check=True)
     subprocess.run(['node',str(HERE/'test-experience.cjs'),str(root)],check=True)
     subprocess.run(['node',str(HERE/'test-staff-save-package-config.cjs'),str(root)],check=True)
+    # Master Zafarwal public admissions campaign — only public hosting assets.
+    # The runtime hostname gate prevents campaign display in numbered school editions.
+    import shutil
+    campaign=HERE/'admissions-2027'
+    subprocess.run(['node',str(campaign/'test-admissions-2027.cjs')],check=True)
+    for name in ('admissions-2027.webp','advance-admissions-2027.js','advance-admissions-2027.css'):
+        shutil.copyfile(campaign/name,root/name)
+    subprocess.run(['node','--check',str(root/'advance-admissions-2027.js')],check=True)
+    page=root/'index.html'; html=page.read_text()
+    assert html.count('</head>')==1 and html.count('</body>')==1
+    html=html.replace('</head>',f'<link rel="stylesheet" href="/advance-admissions-2027.css?v={sha}"></head>',1)
+    html=html.replace('</body>',f'<script src="/advance-admissions-2027.js?v={sha}" defer></script></body>',1)
+    page.write_text(html)
     print(f"Release {data['displayVersion']} ({data['releaseNumber']})")
 
 if __name__=='__main__': main()

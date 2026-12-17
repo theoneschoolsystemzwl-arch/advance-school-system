@@ -1,7 +1,7 @@
 {
-  "kind": "bugfix",
-  "title": "Master only: permit missing birth dates in closed historical admissions",
-  "notesUr": "صرف Master: بند تاریخی سیشن میں نامعلوم تاریخِ پیدائش خالی رہ سکتی ہے؛ موجودہ سیشن میں تاریخِ پیدائش لازمی ہے۔ اصل تاریخ میسر ہونے پر بعد میں درست درج کی جا سکتی ہے۔ دیگر داخلہ اور شناخت کی جانچ برقرار۔",
+  "kind": "development",
+  "title": "Master Zafarwal: Admissions Open 2027 public campaign",
+  "notesUr": "صرف ماسٹر ظفروال کے عوامی صفحے پر 2027 ایڈمیشن پمفلٹ، 10 بچوں کے لیے 100% اور اگلے 20 بچوں کے لیے 50% اسکالرشپ، آن لائن داخلے، اسٹاف/CV اور نیوز شامل۔ دیگر سکولوں، داخلہ ریکارڈ اور فائر بیس ڈیٹا میں کوئی تبدیلی نہیں۔",
   "requiredFeatures": [],
   "masterOnly": true,
   "excludedSchoolIds": [

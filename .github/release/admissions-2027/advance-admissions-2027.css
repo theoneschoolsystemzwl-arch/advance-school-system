@@ -1,0 +1,17 @@
+/* 2027 public campaign; intentionally isolated from existing school dashboard CSS. */
+html body #root .toss-2027-campaign { box-sizing:border-box; color:#12243a!important; font-family:inherit; line-height:1.65; overflow-wrap:anywhere; min-width:0 }
+#root #toss-2027-poster { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,360px); align-items:center; gap:16px; margin:12px 0; padding:16px; border:2px solid #c5a253; border-radius:14px; background:#f9f7ef!important }
+html body #root .toss-2027-campaign :is(h2,h3,p,li,span,strong,b) { color:#12243a!important; text-shadow:none!important }
+#root .toss-2027-campaign h2 { font-size:clamp(21px,3vw,32px); margin:0 0 6px }
+#root .toss-2027-campaign h3 { font-size:1.05rem; margin:0 0 5px }
+#root .toss-2027-campaign p { margin:6px 0 }
+#root .toss-2027-campaign ul { padding-inline-start:1.35rem; margin:6px 0 }
+#root .toss-2027-campaign .toss-2027-kicker { color:#075337!important; font-weight:900; font-size:clamp(20px,3.3vw,34px); margin:0 }
+#root .toss-2027-poster-link { display:block; text-align:center; min-width:0 }
+#root .toss-2027-poster-link img { display:block; width:100%; height:auto; max-width:420px; margin:auto; border-radius:8px; border:1px solid #c5a253 }
+#root .toss-2027-actions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 }
+html body #root .toss-2027-actions a { display:inline-flex; padding:10px 14px; background:#075337!important; color:#fff!important; font-weight:800; border-radius:8px; text-decoration:none; border:1px solid #c5a253 }
+html body #root .toss-2027-campaign a:not(.toss-2027-actions a) { color:#075337!important; font-weight:700 }
+#root #toss-2027-applications, #root #toss-2027-news { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:8px 0 }
+#root .toss-2027-application-card,#root #toss-2027-news article { border:1px solid #c5a253; border-radius:10px; background:#fcfaf3!important; padding:12px; min-width:0; color:#12243a!important }
+@media(max-width:720px) { #root #toss-2027-poster { grid-template-columns:1fr; padding:10px } #root .toss-2027-poster-link img { max-width:390px } #root #toss-2027-applications,#root #toss-2027-news { grid-template-columns:1fr } }
