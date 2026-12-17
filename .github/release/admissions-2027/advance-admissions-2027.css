@@ -34,3 +34,29 @@ html body #root #toss-2027-tabs-toggle { display:block; margin:4px auto 8px; min
 @keyframes toss-public-news-enter { from { opacity:.25; transform:translateX(7px) } to { opacity:1; transform:translateX(0) } }
 @media(max-width:420px) { #root #toss-2027-gallery .toss-slide-body { grid-template-columns:100px minmax(0,1fr); gap:9px; min-height:140px; padding:8px; } }
 @media(prefers-reduced-motion:reduce) { #root #toss-2027-gallery * { animation:none!important; transition:none!important } }
+
+/* Keep the public gallery and all five tab panels at invariant heights.
+   Long information scrolls inside the stage, never reflows the outer page. */
+html body #root #toss-2027-gallery { overflow-anchor:none }
+html body #root #toss-2027-gallery .toss-slide-top { box-sizing:border-box; height:44px; white-space:nowrap; overflow:hidden }
+html body #root #toss-2027-gallery .toss-slide-top strong { overflow:hidden; text-overflow:ellipsis }
+html body #root #toss-2027-gallery .toss-slide-body { box-sizing:border-box; height:210px; min-height:210px; max-height:210px; overflow:hidden }
+html body #root #toss-2027-gallery .toss-slide-bottom { box-sizing:border-box; min-height:45px; height:45px }
+html body #root #toss-2027-stage { position:relative; isolation:isolate; height:clamp(310px,55vh,550px); height:clamp(310px,55svh,550px); max-width:100%; box-sizing:border-box; overflow:hidden; overflow-anchor:none; margin:0 0 12px; border:1px solid #c5a253; border-radius:13px; background:#fcfaf3!important }
+html body #root #toss-2027-stage > [data-toss-public-panel] { position:absolute!important; inset:0; height:100%!important; min-height:0!important; max-height:none!important; width:100%!important; box-sizing:border-box!important; margin:0!important; padding:8px!important; border:0!important; border-radius:12px; overflow-y:auto!important; overflow-x:hidden!important; scrollbar-gutter:stable; overscroll-behavior:contain; overflow-anchor:none; background:#fcfaf3!important }
+html body #root #toss-2027-stage > [data-toss-public-panel][hidden] { display:none!important }
+html body #root #toss-2027-stage #toss-2027-job-copy { border:0!important; padding:0; margin:0; background:transparent!important }
+html body #root #toss-2027-stage #toss-2027-news { display:block; margin:0; padding:0 }
+html body #root .toss-tab-card { display:block; width:100%; margin:0 auto 6px; text-align:center; max-width:760px }
+html body #root .toss-tab-jpg { display:block; width:100%; height:auto; max-width:100%; object-fit:contain; border-radius:10px; margin:0 auto; }
+html body #root .toss-tab-actions { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:7px; margin:0 0 7px; }
+html body #root .toss-tab-actions a { display:inline-flex; align-items:center; min-height:34px; border:1px solid #c5a253; background:#fff; border-radius:7px; padding:3px 9px; text-decoration:none; font-size:13px }
+html body #root .toss-tab-readable { padding:8px 6px; border-top:1px solid #dfd6c1; text-align:start }
+html body #root .toss-tab-readable summary { cursor:pointer; color:#075337; font-weight:700 }
+html body #root #toss-2027-news details article { margin:7px 0 }
+html body #root .toss-tab-sr-only { position:absolute!important; width:1px!important; height:1px!important; padding:0!important; margin:-1px!important; overflow:hidden!important; clip-path:inset(50%)!important; white-space:nowrap!important; border:0!important }
+@media(max-width:420px) {
+ html body #root #toss-2027-gallery .toss-slide-body { height:170px; min-height:170px; max-height:170px }
+ html body #root #toss-2027-gallery .toss-slide-text h2 { font-size:clamp(16px,4.4vw,21px)!important; line-height:1.45!important; }
+ html body #root #toss-2027-gallery .toss-slide-text p { font-size:clamp(12px,3.4vw,15px)!important; line-height:1.5!important }
+}

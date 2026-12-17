@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   if (location.hostname !== 'advance-school-system-zwl-2026.web.app') return;
-  const poster = '/admissions-2027.webp';
+  const poster = '/tab-cards/admissions-2027.jpg';
   const choices = ['top','public-calendar','jobs','admissions','news'];
   const fromHash = () => choices.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'top';
   const reduceMotion=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -29,6 +29,10 @@
     el.id = id; el.className = 'toss-2027-campaign'; el.dir = 'rtl'; el.lang = 'ur'; el.innerHTML = html;
     return el;
   }
+  function tabCard(file,alt,width,height){
+    const url='/tab-cards/'+file+'.jpg';
+    return '<a class="toss-tab-card" href="'+url+'" target="_blank" rel="noopener" aria-label="'+alt+' — JPG"><img class="toss-tab-jpg" src="'+url+'" alt="'+alt+'" width="'+width+'" height="'+height+'" loading="eager" decoding="async"></a>';
+  }
   function photoFor(index){
     const src=window.AdvanceMasterAdmissionsPhotos?.[index];
     return typeof src==='string'&&(/^\/school-gallery\/(?:main-trio|banner-(?:0[1-9]|10))\.jpg$/.test(src)||/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src))?src:'/school-gallery/banner-'+String(index+1).padStart(2,'0')+'.jpg';
@@ -50,9 +54,11 @@
   function stopTimers(){if(tabTimer!==null)clearInterval(tabTimer);if(slideTimer!==null)clearInterval(slideTimer);tabTimer=slideTimer=null}
   function switchTab(id,updateHash=false) {
     if(!mounted || !choices.includes(id)) return;
+    const changed=activeTab!==id;
     activeTab=id;
     for(const [key,panel] of Object.entries(mounted.panels)) {
       panel.hidden=key!==id;
+      if(changed && key===id)panel.scrollTop=0;
     }
     mounted.buttons.forEach((button,i)=>{
       const isActive=choices[i]===id;
@@ -81,18 +87,23 @@
     if(jobsHeading)jobsHeading.textContent='ضرورتِ اسٹاف — Staff Required';
     for(const p of jobs.querySelectorAll(':scope > p'))p.remove();
     const jobCopy=block('div','toss-2027-job-copy',
-      '<h3>اساتذہ اور دیگر موزوں امیدواروں کے لیے</h3><p>ویب ایپ پر Apply Now دبائیں، Apply for Job منتخب کر کے رجسٹریشن کریں اور اپنی CV آن لائن جمع کروائیں۔</p>');
-    if(jobsHeading)jobsHeading.after(jobCopy);else jobs.prepend(jobCopy);
+      tabCard('jobs-2027','Staff required — online job application and CV submission',1200,800)+'<details class="toss-tab-readable"><summary>ملازمت کی تفصیل</summary><p>ویب ایپ پر Apply Now دبائیں، Apply for Job منتخب کر کے رجسٹریشن کریں اور اپنی CV آن لائن جمع کروائیں۔</p></details>');
+    if(jobsHeading){jobsHeading.classList.add('toss-tab-sr-only');jobsHeading.after(jobCopy)}else jobs.prepend(jobCopy);
+    const jobActions=applyNow.closest('.actions')||applyNow;
+    if(jobActions!==jobs && jobActions!==jobsPanel)jobCopy.before(jobActions);
     const admission=block('section','admissions',
-      '<h2>داخلے جاری ہیں — ADMISSIONS OPEN 2027</h2><div class="toss-2027-admission-grid"><div><h3>پہلے 30 بچوں کے لیے خصوصی اسکالرشپ</h3>'+scholarship+'<p>بین الاقوامی معیار کی تعلیم، جدید آن لائن سکول مینجمنٹ سافٹ ویئر۔</p><p>اپنے بچے کا داخلہ آن لائن بک کروانے کے لیے Apply Now دبائیں اور Apply for Admission منتخب کریں۔</p><div class="toss-2027-apply-slot"></div><p><a href="#news">جدید سہولیات اور تمام داخلہ خبریں دیکھیں</a></p></div><a class="toss-2027-poster-link" href="'+poster+'" target="_blank" rel="noopener"><img width="1055" height="1491" src="'+poster+'" alt="The One School System Zafarwal Admissions Open 2027"><span>مکمل پمفلٹ کھولیں</span></a></div>');
+      '<div class="toss-tab-actions"><div class="toss-2027-apply-slot"></div><a href="'+poster+'" target="_blank" rel="noopener">JPG پمفلٹ</a><a href="#news">تمام خبریں</a></div>'+
+      tabCard('admissions-2027','The One School System Zafarwal — Admissions Open 2027',1055,1491)+
+      '<details class="toss-tab-readable"><summary>داخلے کی مکمل تفصیل</summary>'+scholarship+'<p>بین الاقوامی معیار کی تعلیم، جدید آن لائن سکول مینجمنٹ سافٹ ویئر۔ اپنے بچے کا داخلہ آن لائن بک کروانے کے لیے Apply Now دبائیں اور Apply for Admission منتخب کریں۔</p></details>');
     admission.classList.add('section');
     const admissionApply=applyNow.cloneNode(true);admissionApply.removeAttribute('id');
     admission.querySelector('.toss-2027-apply-slot').append(admissionApply);
     jobsPanel.after(admission);
-    // Keep the compact school profile below the same original navigation.
     const school=block('section','toss-public-school',
-      '<h2>دی ون سکول سسٹم ظفروال</h2><p dir="ltr"><b>Nation Building Through Quality Education</b></p>'+contact);
+      tabCard('school-profile','The One School System Zafarwal — school profile, management and contact',1200,850)+
+      '<div class="toss-tab-actions"><a href="tel:+923078267787">03078267787</a><a href="mailto:theoneschoolsystemzwl@gmail.com">Email رابطہ</a></div><details class="toss-tab-readable"><summary>سکول کا تعارف اور پتہ</summary><p dir="ltr"><b>Nation Building Through Quality Education</b></p>'+contact+'</details>');
     school.classList.add('section');nav.after(school);
+    calendar.prepend(block('div','toss-2027-calendar-card',tabCard('calendar-2027','Academic calendar — published schedule below',1200,740)));
     let news=root.querySelector('#news');
     if(!news) {
       news=document.createElement('section');news.id='news';news.className='section';
@@ -100,12 +111,15 @@
       admission.after(news);
     }
     const campaignNews=block('div','toss-2027-news',
+      '<div class="toss-tab-actions"><a href="#admissions">آن لائن داخلے</a><a href="#jobs">آن لائن CV</a></div>'+
+      tabCard('news-2027','2027 school news — scholarships, digital classrooms, progress and assessments',1200,1320)+
+      '<details class="toss-tab-readable"><summary>تفصیلی خبریں</summary>'+
       '<article><h3>داخلہ اسکالرشپ 2027 — پہلے 30 بچے</h3>'+scholarship+'<a href="#admissions">آن لائن داخلے کی درخواست دیں</a> · <a href="'+poster+'" target="_blank" rel="noopener">پمفلٹ دیکھیں</a></article>'+
       '<article><h3>جدید ڈیجیٹل تعلیمی سہولیات</h3>'+dashboard+'</article>'+
       '<article><h3>ضرورتِ اسٹاف اور آن لائن CV</h3><p>ویب ایپ پر Apply Now کھولیں، Apply for Job منتخب کریں، رجسٹر ہوں اور CV جمع کروائیں۔</p><a href="#jobs">ملازمت کے لیے درخواست دیں</a></article>'+
-      '<article><h3>انتظامیہ و رابطہ</h3>'+contact+'</article>');
+      '<article><h3>انتظامیہ و رابطہ</h3>'+contact+'</article></details>');
     const newsHeading=news.querySelector('.section-head')||news.querySelector('h2');
-    if(newsHeading)newsHeading.after(campaignNews);else news.prepend(campaignNews);
+    if(newsHeading){newsHeading.classList.add('toss-tab-sr-only');newsHeading.after(campaignNews)}else news.prepend(campaignNews);
     const panels={top:school,'public-calendar':calendar,jobs:jobsPanel,admissions:admission,news};
     Object.values(panels).forEach(panel=>panel.setAttribute('data-toss-public-panel',''));
     nav.setAttribute('role','tablist');
@@ -119,6 +133,14 @@
     gallery.addEventListener('click',event=>{const action=event.target.closest?.('[data-toss-slide-action]')?.dataset.tossSlideAction;if(!action)return;event.preventDefault();event.stopImmediatePropagation();if(action==='toggle'){slideAuto=!slideAuto;drawSlide(gallery)}else moveSlide(gallery,action==='next'?1:-1)},true);
     const control=document.createElement('button');control.id='toss-2027-tabs-toggle';control.type='button';control.className='toss-tabs-toggle';nav.after(control);
     control.addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();tabAuto=!tabAuto;updateTabControl()},true);
+    // A fixed-size stage keeps the viewport stationary even when content lengths differ.
+    const stage=document.createElement('div');stage.id='toss-2027-stage';control.after(stage);
+    Object.values(panels).forEach(panel=>stage.append(panel));
+    stage.addEventListener('click',event=>{
+      const href=event.target.closest?.('a[href^="#"]')?.getAttribute('href');
+      if(!href||!choices.includes(href.slice(1)))return;
+      event.preventDefault();event.stopImmediatePropagation();pauseTabs();switchTab(href.slice(1),true);
+    },true);
     Object.values(panels).forEach(panel=>{panel.addEventListener('pointerdown',pauseTabs,{passive:true});panel.addEventListener('touchstart',pauseTabs,{passive:true});panel.addEventListener('wheel',pauseTabs,{passive:true});panel.addEventListener('focusin',pauseTabs)});
     stopTimers();mounted={panels,buttons,control,gallery};updateTabControl();
     switchTab(activeTab);

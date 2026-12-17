@@ -542,6 +542,12 @@ def main():
     subprocess.run(['node','--check',str(app)],check=True)
     for name in ('admissions-2027.webp','advance-admissions-2027.js','advance-admissions-2027.css'):
         shutil.copyfile(campaign/name,root/name)
+    card_dir=root/'tab-cards'
+    card_dir.mkdir(exist_ok=True)
+    for filename in ('school-profile.jpg','calendar-2027.jpg','jobs-2027.jpg','admissions-2027.jpg','news-2027.jpg'):
+        card=campaign/'tab-cards'/filename
+        assert card.stat().st_size>10000 and card.read_bytes()[:2]==b'\xff\xd8', 'Invalid JPG campaign card'
+        shutil.copyfile(card,card_dir/filename)
     subprocess.run(['node','--check',str(root/'advance-admissions-2027.js')],check=True)
     page=root/'index.html'; html=page.read_text()
     assert html.count('</head>')==1 and html.count('</body>')==1
